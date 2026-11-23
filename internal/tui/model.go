@@ -175,7 +175,11 @@ type Model struct {
 	// awaitingBg：最近一次模型调用没有请求工具。这时还有后台任务的话，内核正在等它们，而不是在生成。
 	awaitingBg bool
 	follow     bool // transcript 是否自动跟随底部
-	unseen     bool // 暂停跟随期间是否有新内容到达
+	// 滚轮的平滑滚动（见 scroll.go）：scrolling 表示正在往 scrollTarget 滑；scrollGen 区分新旧两段动画的帧。
+	scrolling    bool
+	scrollTarget int
+	scrollGen    int
+	unseen       bool // 暂停跟随期间是否有新内容到达
 
 	showThink bool            // 是否展开思维链全文（/think 切换）
 	mouse     bool            // 是否开启鼠标上报（/mouse 切换）；开启后滚轮可滚动，但终端自带的拖选需要按住 Shift

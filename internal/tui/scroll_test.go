@@ -25,16 +25,74 @@ func scrolled(t *testing.T) *Model {
 	return m
 }
 
+// settle 把滚动动画的帧一帧帧走完，返回走了几帧。测试里没有真的计时器，直接送帧消息。
+func settle(t *testing.T, m *Model) int {
+	t.Helper()
+	frames := 0
+	for m.scrolling {
+		m.Update(scrollTickMsg{m.scrollGen})
+		if frames++; frames > 100 {
+			t.Fatal("滚动动画停不下来")
+		}
+	}
+	return frames
+}
+
 func TestWheelUpScrollsAndPausesFollow(t *testing.T) {
 	m := scrolled(t)
 	bottom := m.vp.YOffset()
 	m.Update(wheel(tea.MouseWheelUp))
+	settle(t, m)
 	if m.follow || m.vp.YOffset() != bottom-wheelStep {
 		t.Fatalf("滚轮上滚一格应上移 %d 行并暂停跟随: follow=%v offset %d→%d", wheelStep, m.follow, bottom, m.vp.YOffset())
 	}
 	m.Update(wheel(tea.MouseWheelDown))
+	settle(t, m)
 	if !m.follow || m.vp.YOffset() != bottom {
 		t.Fatalf("滚回底部应恢复跟随: follow=%v offset=%d", m.follow, m.vp.YOffset())
+	}
+}
+
+// 滚轮不一下跳到位：第一帧当场走一部分，剩下的分几帧滑完。
+func TestWheelScrollsSmoothly(t *testing.T) {
+	m := scrolled(t)
+	bottom := m.vp.YOffset()
+	_, cmd := m.Update(wheel(tea.MouseWheelUp))
+	first := bottom - m.vp.YOffset()
+	if first <= 0 || first >= wheelStep || cmd == nil {
+		t.Fatalf("第一帧应只走一部分并约好下一帧：走了 %d 行，cmd=%v", first, cmd != nil)
+	}
+	if frames := settle(t, m); frames == 0 {
+		t.Fatal("剩下的应在后面的帧里走完")
+	}
+	if m.vp.YOffset() != bottom-wheelStep {
+		t.Fatalf("最终位置 = %d，期望 %d", m.vp.YOffset(), bottom-wheelStep)
+	}
+}
+
+// 快速连续滚动时目标累加，最后停在所有格数加起来的位置。
+func TestRapidWheelAccumulates(t *testing.T) {
+	m := scrolled(t)
+	bottom := m.vp.YOffset()
+	for range 5 {
+		m.Update(wheel(tea.MouseWheelUp))
+	}
+	settle(t, m)
+	if got := bottom - m.vp.YOffset(); got != 5*wheelStep {
+		t.Fatalf("连滚 5 格应上移 %d 行，实际 %d", 5*wheelStep, got)
+	}
+}
+
+// 键盘翻页直接定位并停下动画；被取代的旧帧到了也不再动。
+func TestKeyboardScrollStopsAnimation(t *testing.T) {
+	m := scrolled(t)
+	m.Update(wheel(tea.MouseWheelUp))
+	gen := m.scrollGen
+	m.scrollKey("pgup")
+	at := m.vp.YOffset()
+	m.Update(scrollTickMsg{gen})
+	if m.scrolling || m.vp.YOffset() != at {
+		t.Fatalf("翻页后动画应停下：scrolling=%v offset %d→%d", m.scrolling, at, m.vp.YOffset())
 	}
 }
 

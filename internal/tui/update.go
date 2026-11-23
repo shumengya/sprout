@@ -47,11 +47,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		switch msg.Button {
 		case tea.MouseWheelUp:
-			m.scrollBy(-wheelStep)
+			return m, m.wheel(-wheelStep)
 		case tea.MouseWheelDown:
-			m.scrollBy(wheelStep)
+			return m, m.wheel(wheelStep)
 		}
 		return m, nil
+
+	case scrollTickMsg:
+		if !m.scrolling || msg.gen != m.scrollGen {
+			return m, nil
+		}
+		return m, m.scrollStep()
 
 	case tea.MouseClickMsg:
 		m.onMouseClick(msg)
