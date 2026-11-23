@@ -49,7 +49,7 @@ func skillRoots(dataDir, cwd, home string, scanAgents bool) []skills.Root {
 			roots = append(roots, skills.Root{Dir: dir, Source: src})
 		}
 	}
-	if filepath.IsAbs(cwd) {
+	if filepath.IsAbs(cwd) && !projectIsDataDir(cwd, dataDir) {
 		add(filepath.Join(cwd, ".sprout", "skills"), skills.SourceProject)
 	}
 	add(filepath.Join(dataDir, "skills"), skills.SourceUser)

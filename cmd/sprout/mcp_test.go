@@ -197,6 +197,10 @@ func TestSkillRootsOrderAndAgentsToggle(t *testing.T) {
 	if got := skillRoots(dataDir, "work/dir", home, true); len(got) != 2 {
 		t.Errorf("相对 cwd 不扫项目级: %+v", got)
 	}
+	// 数据目录是 ~/.sprout 且在主目录里启动：.sprout/skills 只按用户级算一次。
+	if got := skillRoots(filepath.Join(home, ".sprout"), home, home, false); len(got) != 1 || got[0].Source != skills.SourceUser {
+		t.Errorf("工作目录的 .sprout 就是数据目录时 = %+v", got)
+	}
 }
 
 // 数据目录下的技能首次扫描时自动登记进 skills.jsonc；注册表里的开关决定是否交给模型。

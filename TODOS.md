@@ -49,7 +49,8 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 ### 配置与数据目录（`internal/agent/config`）
 - [x] `models.jsonc`（JSONC，注释与尾逗号）；语法/类型错误定位到 `文件:行:列`（列按字符计）。
 - [x] 校验一次汇总所有问题；API Key 环境变量优先、`apiKey` 兜底；`tools:false` 的模型不下发工具。
-- [x] 数据目录 `--data-dir` > `SPROUT_DATA_DIR` > `<exeDir>/data/.sprout`；`go run` 临时二进制或不可写时报错，不回退 `~/.sprout`。
+- [x] 数据目录 `--data-dir` > `SPROUT_DATA_DIR` > `sprout datadir` 的选择 > `<exeDir>/data/.sprout`；`go run` 临时二进制或不可写时报错，不静默回退。
+- [x] `sprout datadir [home|install]`：查看数据目录，或把默认位置改成 `~/.sprout` / 改回程序目录；选择记在 `<exeDir>/data/datadir`，只改位置不搬数据（`docs/cli.md`）。
 - [x] 首次运行生成带注释的模板（不覆盖已有文件）；模板与 `examples/models.example.jsonc` 由测试保证一致。
 
 ### 会话（`internal/agent/session`）

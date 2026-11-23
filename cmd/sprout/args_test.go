@@ -86,6 +86,20 @@ func TestParseModelsUpdate(t *testing.T) {
 	}
 }
 
+func TestParseDataDirArgs(t *testing.T) {
+	for argv, want := range map[string]string{"datadir": "", "datadir home": "home", "datadir install": "install"} {
+		a, err := parseArgs(strings.Fields(argv))
+		if err != nil || !a.dataDirCmd || a.dataDirChoice != want {
+			t.Errorf("%q 解析不对: %+v %v", argv, a, err)
+		}
+	}
+	for _, argv := range [][]string{{"datadir", "usr"}, {"datadir", "home", "多余"}} {
+		if _, err := parseArgs(argv); !errors.Is(err, errUsage) {
+			t.Errorf("%v 应是用法错误，得到 %v", argv, err)
+		}
+	}
+}
+
 func TestParseServeArgs(t *testing.T) {
 	a, err := parseArgs([]string{"--data-dir", "D:/x", "serve", "-c", "--effort", "high"})
 	if err != nil || !a.serve || a.dataDir != "D:/x" || a.resume != "latest" || a.effort != "high" || a.runPrompt != nil {

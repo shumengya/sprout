@@ -81,6 +81,11 @@ func realMain(argv []string, stdin *os.File, stdout, stderr io.Writer) (code int
 	if a.selfUpdate {
 		return runUpdate(version, a.updateRepo, nil, a.updateCheckOnly, stdout, stderr)
 	}
+	// datadir 本身就是在选数据目录，不能先解析它（选择写坏了时还得靠它改回来）。
+	if a.dataDirCmd {
+		current := func() (config.DataDirStatus, error) { return config.CurrentDataDir(a.dataDir) }
+		return runDataDir(a.dataDirChoice, current, config.SetDataDirChoice, stdout, stderr)
+	}
 
 	// 自己更新过的 Windows 会把旧程序改名成 .old 留在旁边；上次可能因为进程还在而没删掉，
 	// 这里顺手清理一次。其他平台没有这个文件，失败也无所谓。

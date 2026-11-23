@@ -7,7 +7,7 @@
 | 命令 | 参数 | 作用 | 备注 |
 | --- | --- | --- | --- |
 | `sprout` | 无 | 启动 TUI | 默认入口 |
-| `sprout` | `--data-dir DIR` | 指定数据目录 | 也可 `--data-dir=DIR`。优先级：该选项 > `SPROUT_DATA_DIR` > `<程序目录>/data/.sprout`。`go run` 须显式指定 |
+| `sprout` | `--data-dir DIR` | 指定数据目录 | 也可 `--data-dir=DIR`。优先级：该选项 > `SPROUT_DATA_DIR` > `sprout datadir` 的选择 > `<程序目录>/data/.sprout`。`go run` 须显式指定 |
 | `sprout` / `sprout run` | `--effort 档位` | 指定启动时的思考程度，覆盖上次 `/effort` 记下的档位（`settings.jsonc`）和 `models.jsonc` 里的 `effort.default`；本次指定的值不会被记住 | 档位不存在、或当前模型没声明 `effort` 时报错退出（退出码 1），不静默忽略 |
 | `sprout` | `-c`、`--continue` | 恢复当前目录最近会话后启动 TUI | 等价 `--resume latest`。失败则提示并新开会话 |
 | `sprout` | `--resume ID` | 恢复指定会话后启动 TUI | `latest`、列表序号、或 ID 前缀。失败则提示并新开会话 |
@@ -23,6 +23,7 @@
 | `sprout mcp login` | `<服务端> [--data-dir DIR]` | 对 `mcp.jsonc` 里配了 `oauth` 的远程服务端做 OAuth 登录：打开浏览器授权，令牌存进数据目录的 `mcp-auth.json` | 浏览器打不开时打印地址让用户手动复制；等 5 分钟，Ctrl+C 取消。服务端名不存在、是 stdio 服务端或没配 `oauth` 时报错（退出码 1）。正在运行的 sprout 在 `/mcp` 面板按 `r` 重连生效。见 `docs/mcp.md`「OAuth」 |
 | `sprout mcp logout` | `<服务端> [--data-dir DIR]` | 删掉该服务端保存的令牌与客户端注册信息 | 没有登录过时只提示，退出码仍为 0 |
 | `sprout update` | `[--repo OWNER/NAME] [--check]` | 查询 GitHub Releases 的最新版本；有新版本时下载本平台产物，校验 `SHA256SUMS.txt`、试运行后替换当前程序，重启生效 | 默认源是 `github.com/shumengya/sprout`，`--repo` 可指向 fork。`--check` 只报告、不下载。程序目录不可写（如 Program Files）时报错，不动原程序。开发构建（`dev`）只报告最新发布，不判版本高低 |
+| `sprout datadir` | `[home \| install]` | 不带参数：显示数据目录、来源和两个可选位置。`home`：之后默认用 `~/.sprout`；`install`：改回 `<程序目录>/data/.sprout` | 选择写在 `<程序目录>/data/datadir`，`--data-dir`、`SPROUT_DATA_DIR` 仍优先。只改位置不搬数据：旧目录有内容而新目录为空时提示手动复制。目标目录建不了或不可写时报错，不改选择。`go run` 下不可用。数据目录是 `~/.sprout` 时在主目录启动，`~/.sprout/skills`、`agents/` 按全局算，不算项目级 |
 | `sprout` | `--version` | 打印版本 | — |
 | `sprout` | `-h`、`--help` | 打印用法 | — |
 

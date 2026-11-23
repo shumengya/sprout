@@ -37,7 +37,7 @@
 | 模型配置 | `models.jsonc`（JSONC，可写注释） | 供应商、模型、能力、默认参数集中配置；用户配置统一 JSONC |
 | 内部状态 | JSON / JSONL | 用户很少直接编辑，保持严格、好解析 |
 | 会话 | JSONL 追加写，按工作目录分组 | 无 CGO、可恢复、可重放；目录形如 `<exeDir>/data/.sprout/sessions/--<工作目录 slug>--/<时间戳>_<id>.jsonl` |
-| 数据目录 | `<exeDir>/data/.sprout`（安装级/系统级） | 跟随二进制，不写用户 home 或项目目录；`--data-dir` / `SPROUT_DATA_DIR` 可覆盖 |
+| 数据目录 | `<exeDir>/data/.sprout`（安装级/系统级） | 默认跟随二进制；`sprout datadir home` 可改用 `~/.sprout`，`--data-dir` / `SPROUT_DATA_DIR` 可覆盖 |
 | 工具 | `bash`、`powershell`、`read`、`write`、`edit`、`delete` | 六个内置工具地位相同，都由数据目录的 `tools.jsonc` 显式启用（`"enable": true`）才会交给模型；只有 `bash` / `powershell` 额外要求本机装有可用的 shell，见 `docs/tools.md` |
 | 系统提示词 | 数据目录的 `SYSTEMPROMPT.md`（Go `text/template` 模板） | 缺失或为空时写入内置模板；环境、工具、识图等动态内容用 `{{.Cwd}}`、`{{if .Has "bash"}}` 等占位，见 `docs/system-prompt.md` |
 | 用户说明 | 数据目录与工作目录各级的 `AGENTS.md` | 全局说明 + 从上到下的项目说明，追加在系统提示词末尾，见 `docs/system-prompt.md` |
@@ -152,7 +152,7 @@ sprout update          # 更新到 GitHub Releases 上的最新版本（校验�
 
 在 TUI 里输入 `/install-sprout` 可以把当前程序注册成全局 `sprout` 命令（Windows 改用户 PATH，Linux / macOS 在 `~/.local/bin` 建符号链接），`/uninstall-sprout` 卸载。注册是原地调用，配置和会话仍在程序所在目录。
 
-首次运行会在 `<程序所在目录>/data/.sprout/models.jsonc` 生成带注释的配置，填入 API Key（或设置对应环境变量，如 `DEEPSEEK_API_KEY`）后重启即可。可用 `--data-dir` 或 `SPROUT_DATA_DIR` 指定数据目录；用 `go run` 开发时必须显式指定，例如 `go run ./cmd/sprout --data-dir ./data/.sprout`。
+首次运行会在 `<程序所在目录>/data/.sprout/models.jsonc` 生成带注释的配置，填入 API Key（或设置对应环境变量，如 `DEEPSEEK_API_KEY`）后重启即可。想把全局配置放在 `~/.sprout` 时运行 `sprout datadir home`（`sprout datadir install` 改回，只改位置不搬数据）。也可用 `--data-dir` 或 `SPROUT_DATA_DIR` 指定数据目录；用 `go run` 开发时必须显式指定，例如 `go run ./cmd/sprout --data-dir ./data/.sprout`。
 
 其他程序可以用 `sprout serve` 通过 stdin / stdout 上的 JSON-RPC 2.0 驱动 Sprout，协议见 `docs/rpc.md`。
 

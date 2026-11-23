@@ -15,10 +15,11 @@ import (
 // loadSubagents 读取子代理定义：内置类型，加上数据目录 agents/ 与工作目录 .sprout/agents/ 里的 *.md。
 // 项目级优先于用户级，用户级优先于内置。写错的定义只跳过并提示，不挡住启动。
 func loadSubagents(dataDir, cwd string, cfg *config.File) ([]subagent.Definition, []string) {
-	defs, problems := subagent.Load([]subagent.Root{
-		{Dir: config.SubagentsDir(dataDir), Source: subagent.SourceUser},
-		{Dir: config.ProjectSubagentsDir(cwd), Source: subagent.SourceProject},
-	})
+	roots := []subagent.Root{{Dir: config.SubagentsDir(dataDir), Source: subagent.SourceUser}}
+	if !projectIsDataDir(cwd, dataDir) {
+		roots = append(roots, subagent.Root{Dir: config.ProjectSubagentsDir(cwd), Source: subagent.SourceProject})
+	}
+	defs, problems := subagent.Load(roots)
 	// 模型引用写错要启动时就让用户看到；派出时同样会报错，所以定义照常保留。
 	for _, d := range defs {
 		if d.Model == "" {

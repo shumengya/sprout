@@ -43,7 +43,7 @@ go vet ./...
 | LLM 协议 | OpenAI Chat Completions → OpenAI Responses → Anthropic Messages → Google Gemini，四种均已实现；其他供应商通过 `models.jsonc` 配置，不写死在代码里 |
 | 模型参数 | `contextWindow`、`maxOutput` 优先级：`models.jsonc` 手写 > models.dev 本地缓存 > 默认值（400000 / 16000）；价格只来自 models.dev，没有默认值。缓存由 `sprout models update` 更新，启动不联网 |
 | 会话 | JSONL 追加写，按 agent 工作目录分组：`<数据目录>/sessions/--<工作目录 slug>--/<yyyymmdd-hhmmss>_<id>.jsonl`（slug 规则见 `session.Slug`）；元数据都在会话文件里（`session` 头、`name` 记录），没有分组索引，旧版的 `meta.json` 只读 |
-| 数据目录 | 默认 `<exeDir>/data/.sprout`（安装级/系统级，跟随二进制）；`--data-dir` / `SPROUT_DATA_DIR` 覆盖；默认不写 `~/.sprout` |
+| 数据目录 | 默认 `<exeDir>/data/.sprout`（安装级/系统级，跟随二进制）；`sprout datadir home` 改用 `~/.sprout`（选择记在 `<exeDir>/data/datadir`）；`--data-dir` / `SPROUT_DATA_DIR` 覆盖 |
 | 工具 | 内置 `bash`、`powershell`、`read`、`write`、`edit`、`delete`，另可在 `tools.jsonc` 里用 `exec` 把外部命令包装成工具；条目必须 `"enable": true` 才注册给模型（见 `docs/tools.md`） |
 | MCP | 自带最小客户端（`internal/agent/mcp`，stdio + Streamable HTTP），配置在数据目录 `mcp.jsonc`；工具注册为 `mcp__<服务端>__<工具>`；启动时**后台**连接（界面不等服务端），连好后重建 agent 接入工具；协商版本缓存在 `<数据目录>/mcp-versions.json`；OAuth 令牌存在 `<数据目录>/mcp-auth.json`，只能由 `sprout mcp login` 在终端登录；elicitation / sampling 只在界面接了处理函数时才在握手里声明；当前自写客户端，是否引入外部库按「架构边界」里的依赖成本规则判断（见 `docs/mcp.md`） |
 | Skills | 注册表 `<数据目录>/skills.jsonc`：只有注册的技能才生效，每条含 `path` 与 `enable`；扫描 `<工作目录>/.sprout/skills`、`<工作目录>/.agents/skills`、`<数据目录>/skills`、`~/.agents/skills` 发现的技能自动登记，已有条目不覆盖；`scanAgents` 为 false 时不加载 `.agents` 下的技能。只把元数据追加进系统提示词，正文由模型用 `read` 按需读取；`/技能名 任务` 手动触发时由 TUI 读出正文交给模型（见 `docs/skills.md`） |
@@ -53,7 +53,7 @@ go vet ./...
 | TUI | Bubble Tea v2 + lipgloss + bubbles；不用 tview |
 | 平台 | Windows 优先开发，目标 Linux / macOS / Android Termux |
 
-数据目录默认 `<exeDir>/data/.sprout`，不写 `~/.sprout`。后续如需用户级/项目级覆盖，再在安装级之上叠加。
+数据目录默认 `<exeDir>/data/.sprout`；用户执行过 `sprout datadir home` 才用 `~/.sprout`，不要自动判断或回退到那里。后续如需项目级覆盖，再在全局之上叠加。
 
 ## 项目特有的坑
 

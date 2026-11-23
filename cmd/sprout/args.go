@@ -50,6 +50,9 @@ type args struct {
 	// mcpAuth 是 `sprout mcp login|logout <名字>` 的动作，mcpServer 是服务端名。
 	mcpAuth   string
 	mcpServer string
+	// dataDirCmd 表示 `sprout datadir [home|install]`；dataDirChoice 为空时只显示当前数据目录。
+	dataDirCmd    bool
+	dataDirChoice string
 }
 
 // stringList 收集可重复出现的字符串选项（--image a --image b）。
@@ -81,6 +84,8 @@ const usage = `用法:
   sprout mcp login [--data-dir DIR] 服务端名      在浏览器里完成 OAuth 授权，令牌存进数据目录的 mcp-auth.json
   sprout mcp logout [--data-dir DIR] 服务端名     删除保存的 OAuth 令牌
   sprout update [--repo OWNER/NAME] [--check]     更新到 GitHub Releases 上的最新版本（--check 只检查）
+  sprout datadir [home | install]                 查看数据目录；home 改用 ~/.sprout，install 改回程序目录的 data/.sprout
+                                                   （只改位置，不搬旧数据）
   sprout --version
 
 选项:
@@ -89,8 +94,8 @@ const usage = `用法:
   --image 文件     随提问发送一张图片（png/jpeg/gif/webp），可重复；仅 run 模式支持
   -i, --interactive  run 的交互模式
   --effort 档位    思考程度，如 auto / low / high / max；可选档位由 models.jsonc 里该模型的 effort 声明决定
-  --data-dir DIR   数据目录（配置、会话、日志）。优先级: --data-dir > SPROUT_DATA_DIR > <程序所在目录>/data/.sprout
-                   用 go run 启动时必须显式指定，例如 --data-dir ./data/.sprout
+  --data-dir DIR   数据目录（配置、会话、日志）。优先级: --data-dir > SPROUT_DATA_DIR > sprout datadir 的选择
+                   > <程序所在目录>/data/.sprout。用 go run 启动时必须显式指定，例如 --data-dir ./data/.sprout
 
 模型参数:
   contextWindow 与 maxOutput 在 models.jsonc 里手写的值优先；没写的从 models.dev 的本地缓存补，
@@ -146,6 +151,17 @@ func parseArgs(argv []string) (args, error) {
 	}
 	if rest[0] == "mcp" {
 		return parseMCPArgs(&a, rest[1:])
+	}
+	if rest[0] == "datadir" {
+		switch {
+		case len(rest) == 1:
+		case len(rest) == 2 && (rest[1] == "home" || rest[1] == "install"):
+			a.dataDirChoice = rest[1]
+		default:
+			return a, fmt.Errorf("%w: sprout datadir 只接受 home 或 install", errUsage)
+		}
+		a.dataDirCmd = true
+		return a, nil
 	}
 	if rest[0] == "serve" {
 		sfs := flag.NewFlagSet("sprout serve", flag.ContinueOnError)
