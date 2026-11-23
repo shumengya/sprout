@@ -53,6 +53,19 @@ func (s *Server) resumeSession(params json.RawMessage) (any, func(), *Error) {
 	return restoredResult(r), nil, nil
 }
 
+// currentSession 实现 session/current：按会话文件重放当前会话，结果格式与 session/resume 相同。
+// 只读，但要在空闲时调：一轮进行中会话文件只写了一半。
+func (s *Server) currentSession() (any, func(), *Error) {
+	if s.busy() {
+		return nil, nil, errBusy()
+	}
+	r, err := s.b.CurrentSession()
+	if err != nil {
+		return nil, nil, errorf(CodeSession, "%v", err)
+	}
+	return restoredResult(r), nil, nil
+}
+
 func (s *Server) sessionTree() (any, func(), *Error) {
 	if err := s.unavailable(); err != nil {
 		return nil, nil, err

@@ -108,9 +108,9 @@ bridge 是 `internal/webui` 的核心，职责：
 
 ### 4.1 `turn/start` 接受图片数据
 
-浏览器拿不到本地路径，`images[]` 的每一项除了现有的 `{path}`，也可以是 `{data, mediaType?, name?}`：`data` 是 base64（不含 `data:` 前缀），
-`mediaType` 缺省时按内容嗅探，`name` 只用于展示。之后走同一套 `media` 处理：嗅探类型、超限自动缩放、读不了时整个请求返回 `-32602`。
-单张图片解码前不超过 20 MB，超过直接拒绝，不去缩放。
+浏览器拿不到本地路径，`images[]` 的每一项除了现有的 `{path}`，也可以是 `{data, name?}`：`data` 是 base64（不含 `data:` 前缀），
+`name` 只用于展示。之后走同一套 `media` 处理：按内容嗅探类型、超限自动缩放、读不了时整个请求返回 `-32602`。
+单张图片的大小上限由 `media` 决定，整个请求另受 `POST /api/rpc` 的请求体上限约束（§5.1）。
 
 ### 4.2 `turn/queue`：排队
 
@@ -118,7 +118,7 @@ bridge 是 `internal/webui` 的核心，职责：
 
 - 内核在当前这批工具执行完后取走全部排队输入（`Input.Queued`），每条推一个 `user.queued` 事件；模型给最终答案时还没被取走的，
   在这一轮的 `turn.finished` 之后由服务端按顺序作为新的一轮自动开始（各自有 `turn.started` 和新的轮号）。
-- 空闲时调用返回 `-32602`，提示直接用 `turn/start`。`turn/cancel` 不清空队列：取消的是这一轮的回答，不是这些提问。
+- 空闲时调用等同 `turn/start`，结果是 `{turn}`：客户端以为还在忙、其实这一轮刚结束时不用重发。`turn/cancel` 不清空队列：取消的是这一轮的回答，不是这些提问。
 - `turn/unqueue` 清空队列，结果是 `{removed}`。
 - 队列变化推一个 `queue` 通知 `{items: [{text, images}]}`（`images` 只有 `name`、`mediaType`、`bytes`，不带 base64），所有标签页据此显示排队条。
 
@@ -153,11 +153,12 @@ bridge 用它维护快照：
 ## 5. 命令行与 HTTP
 
 ```
-sprout web [--data-dir DIR] [--addr 127.0.0.1:3939] [--open] [-c | --resume ID] [--effort 档位] [--allow-origin URL]
+sprout web [--data-dir DIR] [--addr HOST:PORT] [--open=false] [-c | --resume ID] [--effort 档位]
 ```
 
-- 默认监听 `127.0.0.1:3939`。端口被占用时报错退出并提示用 `--addr` 换端口，不自动换（书签和已打开的页面会对不上）。
-- 启动后在终端打印带令牌的地址（§6），`--open` 时顺便用 `platform.OpenURL` 打开浏览器。
+- 默认监听 `127.0.0.1:3939`。端口被占用时报错退出并提示换端口，不自动换（书签和已打开的页面会对不上）。
+- 启动后在终端打印带令牌的地址（§6），并默认用 `platform.OpenURL` 打开浏览器；打不开时只打印地址。
+- 常用设置写在数据目录的 `webui.jsonc`（首次运行生成带注释的模板，§5.2），命令行参数优先于它。
 - `-c` / `--resume` / `--effort` 与 `sprout serve` 相同。
 - Ctrl+C 退出：取消进行中的一轮，最多等 5 秒让会话记录写完，关闭所有 SSE 连接，退出码 130。
 - 日志照旧写数据目录的 `logs/`；终端只打印地址、监听失败这类启动信息，以及每次有新标签页通过鉴权（便于发现异常访问）。
@@ -176,6 +177,23 @@ sprout web [--data-dir DIR] [--addr 127.0.0.1:3939] [--open] [-c | --resume ID] 
   按扩展名只放行图片类型，响应带 `X-Content-Type-Options: nosniff`。
 - 静态文件：带哈希的 `assets/*` 设 `Cache-Control: public, max-age=31536000, immutable`，`index.html` 设 `no-cache`，升级后刷新即可拿到新前端。
 - `POST /api/rpc` 的请求体上限 32 MB（够放几张图片的 base64），超过返回 `413`。
+
+### 5.2 `webui.jsonc`
+
+```jsonc
+{
+  // 监听地址。默认只给本机用；改成 0.0.0.0:3939 会对局域网开放（见 docs/m4-webui.md §6.2）。
+  "addr": "127.0.0.1:3939",
+  // 启动后自动用默认浏览器打开页面。
+  "openBrowser": true,
+  // 额外放行的来源，只在开发前端时需要（Vite 开发服务器）。
+  "allowOrigins": [],
+}
+```
+
+- 和其他配置文件一样是 JSONC，写错时启动报错并指出位置；文件不存在或为空时写入模板。模板与 `examples/webui.example.jsonc` 由测试保证一致。
+- `addr` 必须是 `host:port`；`allowOrigins` 的每一项必须是 `http://` 或 `https://` 开头、不带路径的来源。
+- 界面偏好（主题、侧栏）不放这里，存在浏览器的 `localStorage`。
 
 ## 6. 安全
 
@@ -201,12 +219,12 @@ Sprout 默认完全权限：能调 WebUI 接口的人就能让模型执行任意
 
 - 令牌比较用 `subtle.ConstantTimeCompare`。Cookie 名 `sprout_session`，`HttpOnly`、`Path=/`，监听在回环地址上时不设 `Secure`（没有 HTTPS）。
 - CSP：`default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'`。前端不内联脚本。
-- 不提供 CORS。开发时 Vite 跑在另一个端口、把 `/api` 代理到 Go 服务，用 `--allow-origin http://localhost:5173` 显式放行这一个来源：
+- 不提供 CORS。开发时 Vite 跑在另一个端口、把 `/api` 代理到 Go 服务，在 `webui.jsonc` 的 `allowOrigins` 里写上 `http://localhost:5173` 显式放行这一个来源：
   它的 `Origin` 和 `Host` 加进白名单，令牌照样要。对浏览器来说请求是发给 Vite 的同源请求，所以仍然不需要 CORS。
 
 ### 6.2 局域网访问
 
-`--addr 0.0.0.0:3939` 或具体网卡地址时，启动会在终端打印醒目的警告：局域网内拿到令牌的人可以在这台机器上执行任意命令，且没有 HTTPS，令牌可能被同网段的人截获。
+`addr` 设成 `0.0.0.0:3939` 或具体网卡地址时，启动会在终端打印醒目的警告：局域网内拿到令牌的人可以在这台机器上执行任意命令，且没有 HTTPS，令牌可能被同网段的人截获。
 令牌、来源、`Host` 校验照旧生效（`Host` 额外接受监听的地址；监听 `0.0.0.0` 时接受本机各网卡的地址）。M4 不做 HTTPS，需要远程访问时建议走 SSH 端口转发（`ssh -L 3939:127.0.0.1:3939`）。
 
 ## 7. 前端
@@ -265,8 +283,8 @@ web/
 ### 7.4 开发流程
 
 ```bash
-go run ./cmd/sprout web --data-dir ./data/.sprout --allow-origin http://localhost:5173   # 后端
-pnpm --dir web dev                                                                          # 前端，打开终端里打印的地址，把端口换成 5173
+go run ./cmd/sprout web --data-dir ./data/.sprout --open=false   # 后端；webui.jsonc 的 allowOrigins 里加上 http://localhost:5173
+pnpm --dir web dev                                                 # 前端，打开终端里打印的地址，把端口换成 5173
 ```
 
 `pnpm --dir web build` 后 `go build ./cmd/sprout` 就带上新前端。
@@ -328,8 +346,8 @@ cmd/sprout/web.go   # sprout web：装配 app，在 io.Pipe 上跑 rpc.Server，
 不借鉴的：Gin 与 SQLite（§2）、`0.0.0.0` + CORS `*` + 不校验来源（§6）、嵌入字体（§3.2）、网页终端（§1）、一个巨大的 Context 加去重修补（§7.2），
 以及 pi 特有的 extension UI、steer / follow-up 区分、agent profiles（Sprout 对应的是排队和子代理类型）。
 
-## 12. 待确认
+## 12. 已确认（2026-11-23）
 
-- 默认端口 `3939` 是否合适。
-- `turn/queue` 放进 M4 第一版，还是先只做「生成中禁止发送」。
-- 是否需要局域网访问（§6.2）；不需要的话可以只允许回环地址，`--addr` 也只接受回环地址。
+- 默认端口 `3939`。
+- `turn/queue` 放进第一版。
+- 默认只监听本机、启动后自动打开浏览器，两者都可以在 `webui.jsonc` 里改（§5.2）；局域网访问按 §6.2 保留，需要用户自己改 `addr`。

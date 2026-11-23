@@ -11,6 +11,7 @@ import (
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
 	"github.com/shumengya/sprout/internal/agent/platform"
+	"github.com/shumengya/sprout/internal/agent/session"
 	"github.com/shumengya/sprout/internal/cli"
 	"github.com/shumengya/sprout/internal/rpc"
 )
@@ -87,6 +88,19 @@ func (b *rpcBackend) ResumeSession(selector string) (rpc.Restored, error) {
 		return rpc.Restored{}, err
 	}
 	return rpc.Restored{ID: st.ID, Path: st.Path, Notice: notice, Turns: st.Turns, Events: st.Events}, nil
+}
+
+// CurrentSession 按会话文件重放当前会话。记录器只在第一次有内容时才建文件，还没落盘就是空会话。
+func (b *rpcBackend) CurrentSession() (rpc.Restored, error) {
+	a := b.a
+	if a.rec == nil || a.rec.Path() == "" {
+		return rpc.Restored{}, nil
+	}
+	st, err := session.Load(a.rec.Path())
+	if err != nil {
+		return rpc.Restored{}, err
+	}
+	return rpc.Restored{ID: st.ID, Path: st.Path, Turns: st.Turns, Events: st.Events}, nil
 }
 
 func (b *rpcBackend) SessionTree() (rpc.Tree, error) {

@@ -7,13 +7,11 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
-	"github.com/shumengya/sprout/internal/media"
 )
 
 // ProtocolVersion 是本协议的版本号，initialize 返回给客户端。字段只增不改时不升级。
@@ -33,6 +31,8 @@ type Backend interface {
 	ListSessions(all bool) ([]SessionInfo, error)
 	// ResumeSession 按选择器恢复会话：latest、ListSessions(false) 里的序号、ID 前缀或会话文件路径。
 	ResumeSession(selector string) (Restored, error)
+	// CurrentSession 按会话文件重放当前会话（只读）。还没有任何记录落盘时返回空的 Restored。
+	CurrentSession() (Restored, error)
 	// SessionTree 读出当前会话的轮次树（所有分支都在同一个会话文件里）。
 	SessionTree() (Tree, error)
 	// NavigateSession 把当前会话的位置移到第 turn 轮之后（0 为会话开头），之后的提问从那里开出新分支。
@@ -127,6 +127,12 @@ type Server struct {
 	turn   int
 	cancel context.CancelFunc
 	done   chan struct{} // 非 nil 表示有一轮在进行；Run 返回后关闭
+
+	// 排队（见 queue.go）：queue 由读循环追加、agent 主 goroutine 取走，所以单独加锁；
+	// 一轮结束时还有剩下的，就往 kick 里放信号，由读循环开始下一轮（Backend 的方法只能在读循环里调用）。
+	qmu   sync.Mutex
+	queue []agent.Input
+	kick  chan struct{}
 }
 
 // NewServer 创建服务端。log 为 nil 时不记日志。
@@ -134,7 +140,7 @@ func NewServer(b Backend, out io.Writer, log *slog.Logger) *Server {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Server{b: b, out: out, log: log, closed: make(chan struct{})}
+	return &Server{b: b, out: out, log: log, closed: make(chan struct{}), kick: make(chan struct{}, 1)}
 }
 
 // Serve 逐行读取请求，直到输入结束、收到 shutdown 或 ctx 取消。
@@ -177,6 +183,8 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, wait time.Duration) er
 			if !ok || s.handle(line) {
 				return nil
 			}
+		case <-s.kick:
+			s.startQueued()
 		}
 	}
 }
@@ -276,6 +284,12 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return info, nil, nil
 	case "turn/start":
 		return s.startTurn(params)
+	case "turn/queue":
+		return s.queueTurn(params)
+	case "turn/unqueue":
+		return s.unqueue()
+	case "session/current":
+		return s.currentSession()
 	case "turn/cancel":
 		s.mu.Lock()
 		cancel := s.cancel
@@ -320,6 +334,10 @@ func (s *Server) begin() (context.Context, func(last func())) {
 		cancel()
 		last()
 		close(done)
+		// 排队的输入在这一轮（或压缩）结束后接着发：信号交给读循环，由它开始下一轮。
+		if s.queueLen() > 0 {
+			s.kickQueue()
+		}
 	}
 }
 
@@ -329,41 +347,26 @@ func (s *Server) busy() bool {
 	return s.done != nil
 }
 
-type startParams struct {
-	Text   string `json:"text"`
-	Images []struct {
-		Path string `json:"path"`
-	} `json:"images"`
-}
-
 func (s *Server) startTurn(params json.RawMessage) (any, func(), *Error) {
-	var p startParams
-	if err := decodeParams(params, &p); err != nil {
-		return nil, nil, err
-	}
-	if strings.TrimSpace(p.Text) == "" && len(p.Images) == 0 {
-		return nil, nil, errorf(CodeInvalidParams, "text 与 images 不能都为空")
+	in, perr := parseInput(params)
+	if perr != nil {
+		return nil, nil, perr
 	}
 	if s.busy() {
 		return nil, nil, errBusy()
 	}
+	return s.launchChecked(in)
+}
+
+// launchChecked 在确认可用后开始一轮，返回 {turn} 与启动函数。调用方已确认空闲，且在读循环里调用。
+func (s *Server) launchChecked(in agent.Input) (any, func(), *Error) {
 	if info := s.b.Info(); !info.Available {
 		return nil, nil, errorf(CodeUnavailable, "%s", info.Disabled)
-	}
-	in := agent.Input{Text: p.Text}
-	for _, im := range p.Images {
-		if strings.TrimSpace(im.Path) == "" {
-			return nil, nil, errorf(CodeInvalidParams, "images[].path 不能为空")
-		}
-		img, _, err := media.LoadImage(im.Path)
-		if err != nil {
-			return nil, nil, errorf(CodeInvalidParams, "%v", err)
-		}
-		in.Images = append(in.Images, img)
 	}
 	for _, n := range s.b.Prepare() {
 		s.notify("notice", map[string]string{"message": n})
 	}
+	in.Queued = s.takeQueue
 
 	s.mu.Lock()
 	s.turn++

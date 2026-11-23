@@ -22,11 +22,14 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | 方法 | 参数 | 结果 |
 | --- | --- | --- |
 | `initialize` | `{capabilities?: {elicitation?, sampling?}}` | 见下 |
-| `turn/start` | `{text, images?: [{path}]}` | `{turn}`：本轮编号，从 1 递增 |
+| `turn/start` | `{text, images?: [{path} \| {data, name?}]}` | `{turn}`：本轮编号，从 1 递增 |
+| `turn/queue` | 同 `turn/start` | 一轮进行中：`{queued}`，排进队列后队列里共有几条；空闲时等同 `turn/start`，结果是 `{turn}` |
+| `turn/unqueue` | 无 | `{removed}`：清空排队、还没交给模型的输入 |
 | `turn/cancel` | 无 | `{cancelled}`：有一轮在进行时为 true |
 | `session/new` | 无 | `{}`：开始空白会话，旧会话文件保留 |
 | `session/list` | `{all?}` | `{sessions: [...]}`：当前工作目录的会话（`all` 为 true 时是全部目录），最近使用的在前 |
 | `session/resume` | `{selector}` | `{id, path, notice, turns, events}`：恢复会话，`events` 是重放出的历史事件 |
+| `session/current` | 无 | 同 `session/resume`：按会话文件重放当前会话，只读；还没有任何记录落盘时 `events` 为空数组，`id`、`path` 为空串 |
 | `session/tree` | 无 | `{current, nodes: [{turn, parent, prompt, reply, images, time}]}`：当前会话的轮次树，所有分支都在同一个会话文件里 |
 | `session/navigate` | `{turn}` | `{id, path, notice, turns, events}`：把当前会话的位置移到第 `turn` 轮之后（0 为会话开头），之后的提问从那里开出新分支 |
 | `session/rename` | `{path, name}` | `{}`：`name` 为空表示清除名字 |
@@ -55,10 +58,17 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 
 `turn/start`：
 
-- `text` 与 `images` 不能都为空。图片只接受本地路径（相对路径以服务进程的工作目录为准），按内容嗅探类型，超过 3 MB 或长边超过 2000 像素时自动缩放压缩（规则见 `docs/m2-vision.md` §6.1）；
-  读不了时整个请求返回 `-32602`，不会开始这一轮。文本里写的图片路径**不会**自动附加（与 TUI / `run` 不同），程序调用方应显式放进 `images`。
-- 响应先于本轮的任何事件写出。一轮进行中再调用返回 `-32001`，服务端不排队。
+- `text` 与 `images` 不能都为空。图片每一项二选一：`path` 是本地路径（相对路径以服务进程的工作目录为准）；`data` 是 base64（不含 `data:` 前缀），给拿不到本地路径的客户端（如浏览器）用，`name` 只用于展示。
+  两者都按内容嗅探类型，超过 3 MB 或长边超过 2000 像素时自动缩放压缩（规则见 `docs/m2-vision.md` §6.1）；读不了、两者都给或都没给时整个请求返回 `-32602`，不会开始这一轮。文本里写的图片路径**不会**自动附加（与 TUI / `run` 不同），程序调用方应显式放进 `images`。
+- 响应先于本轮的任何事件写出。一轮进行中再调用返回 `-32001`；要排队用 `turn/queue`。
 - 一轮结束以 `turn.finished` 事件为准；收到它之后服务端已经空闲，可以立刻开始下一轮。
+
+`turn/queue`（排队，规则与 TUI 一致）：
+
+- 一轮进行中（或 `session/compact` 进行中）排进队列。内核在当前这批工具执行完后、或等待后台任务时取走全部排队输入，每条推一个 `user.queued` 事件，属于当前这一轮。
+- 模型给出最终答案时还没被取走的，在这一轮的 `turn.finished` 之后由服务端按顺序作为新的一轮自动开始，各自有新的轮号和 `turn.started`。客户端恰好在这之前 `turn/start` 了新的一轮时，剩下的由那一轮取走或在它之后再开始。
+- `turn/cancel` 不清空队列：取消的是这一轮的回答，不是这些提问。要丢掉排队内容用 `turn/unqueue`。
+- 队列每次变化推一个 `queue` 通知（见「通知」）。
 
 会话方法：
 
@@ -94,7 +104,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | kind | 字段 |
 | --- | --- |
 | `turn.started` | `prompt`、`images: [{name, mediaType, bytes, path?, source?}]`（不含 base64） |
-| `user.queued` | 同 `turn.started`。`turn/start` 不支持排队，所以实时推送里不会出现；`session/resume` 重放 TUI 里排队过的会话时会有 |
+| `user.queued` | 同 `turn.started`。`turn/queue` 排进去的输入被内核取走时推送；`session/resume` 重放排队过的会话时也会有 |
 | `message.delta` / `reasoning.delta` | `text` |
 | `message.completed` | `content`、`reasoning`、`toolCalls: [{id, name, arguments}]`、`stopReason`、`reasoningTokensEst` |
 | `tool.requested` | `id`、`name`、`arguments`（原始 JSON 字符串） |
@@ -109,6 +119,8 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `subagent` | `id`（启动它的 `agent` 调用的 id；后台调用的子代理事件在 `tool.finished` 与 `background.finished` 之间到达）、`agent`（子代理类型）、`event`：子代理的一个事件，字段同本表，有 `kind` 但没有 `turn`。不推送增量；`session/resume` 重放出的只有内层为 `usage` 的这一种（见 `docs/subagents.md`） |
 
 **`notice`**：`{message}`，给用户看的提示，例如后台连接的 MCP 服务端失败。
+
+**`queue`**：`{items: [{text, images: [{name, mediaType, bytes}]}]}`，排队内容的完整列表（不含 base64），每次变化（排入、被取走、自动开始、清空）都推一次。
 
 ## 服务端请求
 

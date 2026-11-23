@@ -90,6 +90,16 @@ func (f *fakeBackend) ResumeSession(selector string) (Restored, error) {
 	}}, nil
 }
 
+func (f *fakeBackend) CurrentSession() (Restored, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var evs []event.Event
+	for _, in := range f.inputs {
+		evs = append(evs, event.TurnStarted{Prompt: in.Text}, event.TurnFinished{Reason: event.ReasonStop})
+	}
+	return Restored{ID: "cur", Path: "/s/cur.jsonl", Turns: len(f.inputs), Events: evs}, nil
+}
+
 func (f *fakeBackend) SessionTree() (Tree, error) {
 	return Tree{Current: 2, Nodes: []TreeNode{
 		{Turn: 1, Parent: 0, Prompt: "问1", Reply: "答1"},
