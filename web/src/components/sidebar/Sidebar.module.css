@@ -126,9 +126,19 @@
 .groupName {
   font-weight: 600;
   font-size: 13px;
+  flex: none;
+  max-width: 70%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.groupHint {
+  font-size: 11px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 .groupCurrent {
   background: color-mix(in srgb, var(--accent) 8%, transparent);

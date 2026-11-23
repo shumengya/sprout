@@ -125,6 +125,7 @@ function Sessions({ cwd, reload, busy, onError, onInfo, onNewSession }: Props) {
               <button type="button" className={styles.groupToggle} onClick={() => toggle(g)}>
                 <span className={`${styles.chevron} ${isOpen(g) ? styles.chevronOpen : ""}`}>›</span>
                 <span className={styles.groupName}>{g.name}</span>
+                {g.hint && <span className={styles.groupHint}>{g.hint}</span>}
               </button>
               {g.current ? (
                 <button type="button" className={styles.groupAdd} onClick={onNewSession} disabled={busy} title="在这个工作目录开始新会话">

@@ -66,3 +66,29 @@ describe("shortAge", () => {
     expect(shortAge(iso, now)).toBe(want);
   });
 });
+
+describe("同名的组", () => {
+  it("补上父目录名，不同名的组不加", () => {
+    const groups = groupSessions(
+      [
+        s("a", "D:\\SmyProjects\\agent-source\\sprout", "2026-11-22T10:00:00Z"),
+        s("b", "D:\\old\\sprout", "2026-11-21T10:00:00Z"),
+        s("c", "D:\\work\\other", "2026-11-20T10:00:00Z"),
+      ],
+      "",
+    );
+    expect(groups.map((g) => [g.name, g.hint])).toEqual([
+      ["sprout", "agent-source"],
+      ["sprout", "old"],
+      ["other", ""],
+    ]);
+  });
+
+  it("父目录名也一样时退回完整路径", () => {
+    const groups = groupSessions(
+      [s("a", "C:\\work\\sprout", "2026-11-22T10:00:00Z"), s("b", "D:\\work\\sprout", "2026-11-21T10:00:00Z")],
+      "",
+    );
+    expect(groups.map((g) => g.hint)).toEqual(["C:\\work\\sprout", "D:\\work\\sprout"]);
+  });
+});
