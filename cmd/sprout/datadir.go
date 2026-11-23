@@ -73,8 +73,17 @@ func dirEmpty(dir string) bool {
 }
 
 // projectIsDataDir 报告工作目录的 .sprout 是不是数据目录本身：数据目录选了 ~/.sprout 又在主目录里启动时就是。
-// 这时 .sprout 里的技能、子代理只按用户级算一次，不然在面板里会被标成项目级。
 // 不区分大小写：Windows 路径本就如此，其他平台同名不同大小写的目录极少见（同 loadInstructions）。
 func projectIsDataDir(cwd, dataDir string) bool {
 	return strings.EqualFold(filepath.Clean(filepath.Join(cwd, ".sprout")), filepath.Clean(dataDir))
+}
+
+// projectDir 返回工作目录的项目级 .sprout 目录（技能、子代理、mcp.jsonc 的项目配置都在这里）。
+// 没有项目级时返回空串：cwd 不是绝对路径（只在测试里出现），或 .sprout 就是数据目录，
+// 那时里面的东西只按全局算一次，不然在面板里会被标成项目级、注册表也会写成两份。
+func projectDir(dataDir, cwd string) string {
+	if !filepath.IsAbs(cwd) || projectIsDataDir(cwd, dataDir) {
+		return ""
+	}
+	return filepath.Join(cwd, ".sprout")
 }

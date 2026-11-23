@@ -112,7 +112,7 @@ func TestMCPLoginLogout(t *testing.T) {
 	}
 	run := func(action, name string) (int, string, string) {
 		var out, errb bytes.Buffer
-		code := runMCPAuth(dir, action, name, os.Getenv, nil, browser, &out, &errb)
+		code := runMCPAuth(dir, "", action, name, os.Getenv, nil, browser, &out, &errb)
 		return code, out.String(), errb.String()
 	}
 

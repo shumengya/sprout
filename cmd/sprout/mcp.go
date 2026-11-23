@@ -15,15 +15,48 @@ import (
 	"github.com/shumengya/sprout/internal/tui"
 )
 
-// loadMCPConfig 读取 mcp.jsonc。缺失或为空时先补一份注释模板（全部注释掉，不启用任何服务端）。
+// loadMCPConfig 读取数据目录的 mcp.jsonc，再叠上项目的 <工作目录>/.sprout/mcp.jsonc：
+// 同名服务端以项目的为准，项目里的服务端和全局的一样按 enable 连接。
 //
-// 模板里全部是注释，不启用任何服务端；已有内容时原样保留。
-func loadMCPConfig(dataDir string) (*config.MCPFile, error) {
+// 数据目录那份缺失或为空时先补一份注释模板（全部注释掉，不启用任何服务端）；
+// 项目那份不存在就算没有，不往项目里写模板。
+func loadMCPConfig(dataDir, cwd string) (*config.MCPFile, error) {
 	path := config.MCPPath(dataDir)
 	if _, err := config.EnsureMCPTemplate(path); err != nil {
 		return nil, err
 	}
-	return config.LoadMCP(path)
+	f, err := config.LoadMCP(path)
+	if err != nil {
+		return nil, err
+	}
+	if projectDir(dataDir, cwd) == "" {
+		return f, nil
+	}
+	pf, err := config.LoadMCP(config.ProjectMCPPath(cwd))
+	if err != nil {
+		return nil, err
+	}
+	if len(pf.Servers) > 0 && f.Servers == nil {
+		f.Servers = make(map[string]config.MCPServer, len(pf.Servers))
+	}
+	for name, s := range pf.Servers {
+		f.Servers[name] = s
+	}
+	return f, nil
+}
+
+// mcpConfigPath 返回服务端 name 写在哪份 mcp.jsonc 里，面板改开关时写回那一份：
+// 项目那份有它就是项目的（同名时项目的生效），否则是数据目录的。
+func mcpConfigPath(dataDir, cwd, name string) string {
+	if projectDir(dataDir, cwd) != "" {
+		p := config.ProjectMCPPath(cwd)
+		if pf, err := config.LoadMCP(p); err == nil {
+			if _, ok := pf.Servers[name]; ok {
+				return p
+			}
+		}
+	}
+	return config.MCPPath(dataDir)
 }
 
 // mcpConnectTimeout 是启动时等待所有 MCP 服务端就绪的总上限。
@@ -365,10 +398,10 @@ func (s mcpStore) SetServer(name string, enable bool) (string, error) {
 		return "", fmt.Errorf("当前模型不支持工具调用，MCP 服务端用不上")
 	}
 	a.waitMCP()
-	if err := config.SetMCPServerEnabled(config.MCPPath(a.dataDir), name, enable); err != nil {
+	if err := config.SetMCPServerEnabled(mcpConfigPath(a.dataDir, a.cwd, name), name, enable); err != nil {
 		return "", err
 	}
-	f, err := config.LoadMCP(config.MCPPath(a.dataDir))
+	f, err := loadMCPConfig(a.dataDir, a.cwd)
 	if err != nil {
 		return "", err
 	}
@@ -440,10 +473,10 @@ func (a *app) mcpVersionsLocked() *mcp.Versions {
 func (s mcpStore) SetTool(server, toolName string, enable bool) (string, error) {
 	a := s.a
 	a.waitMCP()
-	if err := config.SetMCPToolExcluded(config.MCPPath(a.dataDir), server, toolName, !enable); err != nil {
+	if err := config.SetMCPToolExcluded(mcpConfigPath(a.dataDir, a.cwd, server), server, toolName, !enable); err != nil {
 		return "", err
 	}
-	f, err := config.LoadMCP(config.MCPPath(a.dataDir))
+	f, err := loadMCPConfig(a.dataDir, a.cwd)
 	if err != nil {
 		return "", err
 	}
@@ -479,14 +512,14 @@ func clientTools(c *mcp.Client) []mcp.ToolInfo {
 	return c.Tools()
 }
 
-// Refresh 重读 mcp.jsonc，断开并重连全部已启用的服务端。
+// Refresh 重读数据目录与项目的 mcp.jsonc，断开并重连全部已启用的服务端。
 //
 // 重新读盘是有意的：用户可能在编辑器里改过地址、命令或开关，
 // 只重连旧配置会让这些改动看起来没生效。
 func (s mcpStore) Refresh() (string, error) {
 	a := s.a
 	a.waitMCP()
-	f, err := config.LoadMCP(config.MCPPath(a.dataDir))
+	f, err := loadMCPConfig(a.dataDir, a.cwd)
 	if err != nil {
 		return "", err
 	}

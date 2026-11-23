@@ -16,7 +16,7 @@ Sprout 内置一个最小化的 MCP（Model Context Protocol）客户端，把�
 
 ## 配置：`mcp.jsonc`
 
-放在数据目录（默认 `<exeDir>/data/.sprout/mcp.jsonc`），首次启动生成一份全部注释掉的模板。JSONC：支持 `//`、`/* */` 与尾逗号，与 `models.jsonc` 同一套解析和报错定位。`examples/mcp.example.jsonc` 与内置模板逐字一致，由测试保证。
+放在数据目录（默认 `<exeDir>/data/.sprout/mcp.jsonc`），首次启动生成一份全部注释掉的模板。项目里还可以放一份 `<工作目录>/.sprout/mcp.jsonc`，格式相同，只在这个目录启动时读：它叠在全局之上，同名服务端整条以项目的为准，和全局的一样按 `enable` 连接。项目那份不存在就算没有，不生成模板；只看启动时的工作目录，不往上级找；工作目录的 `.sprout` 就是数据目录时不再读第二遍。JSONC：支持 `//`、`/* */` 与尾逗号，与 `models.jsonc` 同一套解析和报错定位。`examples/mcp.example.jsonc` 与内置模板逐字一致，由测试保证。
 
 ```jsonc
 {
@@ -54,7 +54,7 @@ Sprout 内置一个最小化的 MCP（Model Context Protocol）客户端，把�
 
 `${VAR}` 会展开成当前进程的环境变量（`url`、`args`、`env`、`headers` 里的值），用来避免把令牌明文写进配置文件。展开发生在装载阶段，启动后改环境变量不影响已连接的会话。
 
-配置缺失视为“没有 MCP 服务端”，不是错误；字段写错（同时写了 `url` 与 `command`、启用了却没写地址、URL 不是 http/https、服务端名不合法）会在启动时报出全部问题并退出。
+配置缺失视为“没有 MCP 服务端”，不是错误；两份里任一份字段写错（同时写了 `url` 与 `command`、启用了却没写地址、URL 不是 http/https、服务端名不合法）会在启动时报出全部问题并退出。
 
 ## 协议与传输
 
@@ -236,7 +236,9 @@ MCP 服务端                                                    已启用 1/2
 - Elicitation 只支持 `form` 模式，不支持 `url` 模式；Sampling 不支持工具调用（`tools` / `toolChoice`），图片、音频等非文本输入换成占位文字，只生成文本。
 - 工具列表有缓存（`<数据目录>/mcp-tools.json`）：服务端返回的 `ttlMs` 决定有效期，没给时按 10 分钟；`ttlMs: 0` 表示不缓存。指纹按连接目标计算，改地址或命令后旧缓存自动失效。`/mcp` 面板的 `r` 会先清缓存再重连。`ttlMs` 与 `cacheScope` 里只用了 `ttlMs`，`cacheScope`（`public` / `private`）忽略——缓存只在本机、单用户。
 - OAuth 只做公开客户端（PKCE，无 client secret），不支持 Client ID Metadata Document；登录只能在终端用 `sprout mcp login`，TUI 与 `sprout serve` 里不触发浏览器授权。令牌文件明文存储（靠文件权限保护），没有接系统钥匙串。
-- 开关只有 TUI 的 `/mcp` 面板；没有 WebUI 管理面板（WebUI 是 M4）。面板不做配置编辑（加服务端、改地址），这些仍要手改 `mcp.jsonc`。
+- 开关只有 TUI 的 `/mcp` 面板；没有 WebUI 管理面板（WebUI 是 M4）。面板不做配置编辑（加服务端、改地址），这些仍要手改 `mcp.jsonc`。开关写回服务端所在的那份（项目里有就写项目的）；面板不标服务端来自哪份。
+- 项目 `mcp.jsonc` 里 `enable: true` 的服务端启动即连接，stdio 服务端会运行它写的命令，没有信任确认（项目暂不做权限模块）。在不信任的仓库里启动 sprout 前先看一眼 `.sprout/mcp.jsonc`。
+- OAuth 令牌按服务端名存。项目与全局有同名但地址不同的服务端时，令牌只对登录时的地址有效：在项目里登录后，回到别的目录要重新登录全局那个，反之亦然。`sprout mcp login` 读的是当前目录下合并后的配置。
 - 没有 `resources/subscribe`；`notifications/tools/list_changed` 已处理：收到后客户端在后台重新 `tools/list`，TUI 在空闲时重建 agent，工具变化不需要重启。
 - 通知只在已有请求的 SSE 流里接收（Streamable HTTP 没有单独开长连接），stdio 服务端则直接读 stdin/stdout。HTTP 服务端如果只在独立的 GET 流里发通知，改动要等到下一次工具调用后才生效。
 

@@ -24,16 +24,28 @@ const SkillsTemplate = `{
     // "pdf": {"path": "D:/work/my-skills/pdf", "enable": true}
   },
 
-  // 是否自动加载 .agents/skills（项目里与用户主目录下的）并登记到上面的注册表。
+  // 是否自动加载 .agents/skills（项目里与用户主目录下的）并登记到注册表：主目录下的登记在这里，
+  // 项目里的（含项目 .sprout/skills）登记在项目的 .sprout/skills.jsonc，只在那个项目生效。
   // 数据目录 skills/ 下的技能总是自动登记，不受这一项影响。设为 false 后，
   // 位于 .agents 目录下的技能一律不加载，注册表里的条目保留，改回 true 即可恢复。
   "scanAgents": true
 }
 `
 
+// ProjectSkillsTemplate 是项目注册表 <工作目录>/.sprout/skills.jsonc 的初始内容。
+// 只在项目里扫到第一个技能、要登记时才生成，不往没有技能的项目里写文件。
+const ProjectSkillsTemplate = `{
+  // 项目技能注册表：登记本项目 .sprout/skills 与 .agents/skills 里的技能，只在这个目录启动 sprout 时生效。
+  // 可以随项目提交，团队共用同一份开关。path 的相对路径按本文件所在的 .sprout 目录解析。
+  // 是否加载 .agents/skills 由数据目录 skills.jsonc 的 scanAgents 决定，这里不写。
+  "skills": {}
+}
+`
+
 // SkillEntry 是注册表里的一条技能。
 type SkillEntry struct {
-	// Path 是技能目录（含 SKILL.md 的那一层）；相对路径按数据目录解析。
+	// Path 是技能目录（含 SKILL.md 的那一层）；相对路径按注册表所在目录解析
+	// （数据目录，或项目的 .sprout 目录）。
 	// 为空表示按名字在各扫描位置里找，只在旧配置里出现。
 	Path string `json:"path"`
 	// Enable 为 false 时技能不交给模型，但注册信息保留，面板里还能重新打开。
@@ -52,18 +64,33 @@ type SkillsFile struct {
 // SkillsPath 是 skills.jsonc 的路径。
 func SkillsPath(dataDir string) string { return joinDataDir(dataDir, "skills.jsonc") }
 
+// ProjectSkillsPath 是工作目录里项目技能注册表的路径。
+func ProjectSkillsPath(cwd string) string { return filepath.Join(cwd, ".sprout", "skills.jsonc") }
+
 // ScansAgents 报告是否加载 .agents/skills 下的技能。没写这一项时为 true：
 // 引入开关之前的行为就是扫这些目录，老配置不该突然少掉技能。
 func (f *SkillsFile) ScansAgents() bool { return f == nil || f.ScanAgents == nil || *f.ScanAgents }
 
 // EnsureSkillsTemplate 在文件缺失或为空时写入模板，返回是否新建。
 func EnsureSkillsTemplate(path string) (created bool, err error) {
+	return ensureSkillsFile(path, SkillsTemplate)
+}
+
+// EnsureProjectSkillsTemplate 同 EnsureSkillsTemplate，写的是项目模板；.sprout 目录不存在时一并创建。
+func EnsureProjectSkillsTemplate(path string) (created bool, err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, err
+	}
+	return ensureSkillsFile(path, ProjectSkillsTemplate)
+}
+
+func ensureSkillsFile(path, tmpl string) (created bool, err error) {
 	if info, statErr := os.Stat(path); statErr == nil && info.Size() > 0 {
 		return false, nil
 	} else if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
 		return false, fmt.Errorf("检查技能配置失败: %w", statErr)
 	}
-	return true, os.WriteFile(path, []byte(SkillsTemplate), 0o600)
+	return true, os.WriteFile(path, []byte(tmpl), 0o600)
 }
 
 // LoadSkills 读取 skills.jsonc。文件不存在时视为还没有注册任何技能。
@@ -122,6 +149,7 @@ func SetScanAgents(path string, on bool) error {
 }
 
 // AddSkill 把技能 name 注册进表里，dir 是它的技能目录；已注册就不动。
+// dir 是相对路径时原样写入（按注册表所在目录解析），项目注册表靠它在别的机器上也能用。
 // 返回是否真的写入。
 func AddSkill(path, name, dir string) (bool, error) {
 	f, err := LoadSkills(path)
@@ -134,11 +162,7 @@ func AddSkill(path, name, dir string) (bool, error) {
 	if dir == "" {
 		return false, errors.New("注册技能需要目录路径")
 	}
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return false, err
-	}
-	entry := fmt.Sprintf(`{"path": %s, "enable": true}`, strconv.Quote(filepath.ToSlash(abs)))
+	entry := fmt.Sprintf(`{"path": %s, "enable": true}`, strconv.Quote(filepath.ToSlash(dir)))
 	if err := editJSONC(path, "skills.jsonc", []byte(SkillsTemplate), func(text []byte, v *hujson.Value) ([]byte, error) {
 		return addSkillMember(text, v, name, entry)
 	}, checkSkills); err != nil {

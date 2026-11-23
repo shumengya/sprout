@@ -224,13 +224,13 @@ func TestSkillCatalogAutoRegistersDataDirSkills(t *testing.T) {
 	if len(problems) != 0 {
 		t.Fatalf("不应有问题: %v", problems)
 	}
-	if len(list) != 2 || len(cfg.Skills) != 2 {
+	if len(list) != 2 || len(cfg.global.Skills) != 2 {
 		t.Fatalf("技能 = %+v，注册表 = %+v", list, cfg)
 	}
 	if !cfg.ScansAgents() {
 		t.Error("模板默认开启 scanAgents")
 	}
-	for name, e := range cfg.Skills {
+	for name, e := range cfg.global.Skills {
 		if e.Path == "" || !e.Enable {
 			t.Errorf("自动注册应写路径并启用: %s = %+v", name, e)
 		}
@@ -248,17 +248,17 @@ func TestSkillCatalogAutoRegistersDataDirSkills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := cfg.Skills["demo"]; e.Enable {
+	if e := cfg.global.Skills["demo"]; e.Enable {
 		t.Error("重扫不该把停用的技能改回启用")
 	}
-	if len(list) != 2 || len(cfg.Skills) != 2 {
+	if len(list) != 2 || len(cfg.global.Skills) != 2 {
 		t.Errorf("重扫后技能 = %+v，注册表 = %+v", list, cfg)
 	}
 }
 
 func TestLoadMCPConfigCreatesTemplateOnce(t *testing.T) {
 	dataDir := t.TempDir()
-	f, err := loadMCPConfig(dataDir)
+	f, err := loadMCPConfig(dataDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}

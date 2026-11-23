@@ -49,12 +49,12 @@ func skillRoots(dataDir, cwd, home string, scanAgents bool) []skills.Root {
 			roots = append(roots, skills.Root{Dir: dir, Source: src})
 		}
 	}
-	if filepath.IsAbs(cwd) && !projectIsDataDir(cwd, dataDir) {
+	if projectDir(dataDir, cwd) != "" {
 		add(filepath.Join(cwd, ".sprout", "skills"), skills.SourceProject)
 	}
 	add(filepath.Join(dataDir, "skills"), skills.SourceUser)
 	if scanAgents {
-		if filepath.IsAbs(cwd) {
+		if projectDir(dataDir, cwd) != "" {
 			add(filepath.Join(cwd, ".agents", "skills"), skills.SourceProject)
 		}
 		if home != "" {
@@ -74,12 +74,91 @@ func sourceFor(dir, dataDir, cwd, home string, scanAgents bool) skills.Source {
 	return skills.SourceExtra
 }
 
-// skillCatalog 扫描技能目录、把新发现的技能登记进 skills.jsonc，再按注册表加载。
+// skillRegistry 是两份技能注册表合起来的视图。项目的 <工作目录>/.sprout/skills.jsonc 登记项目里的技能
+// （.sprout/skills 与 .agents/skills），只在这个目录启动时生效，可以随项目提交；数据目录的 skills.jsonc
+// 登记全局技能和用户手动注册的路径。同名时项目的优先。
+type skillRegistry struct {
+	global, project *config.SkillsFile
+	globalPath      string
+	projectPath     string // 空串表示没有项目级（见 projectDir）
+}
+
+// loadSkillRegistry 读取两份注册表。项目注册表不存在时是空表，等扫到项目技能再生成。
+func loadSkillRegistry(dataDir, cwd string) (*skillRegistry, error) {
+	r := &skillRegistry{globalPath: config.SkillsPath(dataDir), project: &config.SkillsFile{}}
+	var err error
+	if r.global, err = config.LoadSkills(r.globalPath); err != nil {
+		return nil, err
+	}
+	if projectDir(dataDir, cwd) != "" {
+		r.projectPath = config.ProjectSkillsPath(cwd)
+		if r.project, err = config.LoadSkills(r.projectPath); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+// Entry 返回技能的注册信息，项目注册表优先。
+func (r *skillRegistry) Entry(name string) (config.SkillEntry, bool) {
+	if e, ok := r.project.Entry(name); ok {
+		return e, true
+	}
+	return r.global.Entry(name)
+}
+
+// ScansAgents 只看数据目录的 skills.jsonc：它是用户对别的 agent 客户端目录的整体开关，不随项目变。
+func (r *skillRegistry) ScansAgents() bool { return r.global.ScansAgents() }
+
+// pathOf 返回登记 name 的那份注册表，面板改开关时写回它。
+func (r *skillRegistry) pathOf(name string) string {
+	if _, ok := r.project.Entry(name); ok {
+		return r.projectPath
+	}
+	return r.globalPath
+}
+
+// resolveSkillDir 把注册表里的 path 换成绝对路径：相对路径按注册表所在目录解析。
+func resolveSkillDir(p, base string) string {
+	if filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(base, p)
+}
+
+// legacyProjectSkill 报告数据目录注册表里的 dir 是不是某个项目的技能（<项目>/.sprout/skills 或
+// <项目>/.agents/skills 之下）。旧版把扫到的项目技能也登记进了全局注册表，换个目录启动照样加载；
+// 现在这些条目一律不加载，所属项目里由项目注册表重新登记（沿用原来的开关）。
+func legacyProjectSkill(dir, dataDir, home string) bool {
+	if underDir(dir, filepath.Join(dataDir, "skills")) || (home != "" && underDir(dir, filepath.Join(home, ".agents", "skills"))) {
+		return false
+	}
+	for d := filepath.Clean(dir); ; {
+		parent := filepath.Dir(d)
+		if parent == d {
+			return false
+		}
+		if strings.EqualFold(filepath.Base(d), "skills") {
+			switch strings.ToLower(filepath.Base(parent)) {
+			case ".agents":
+				return true
+			case ".sprout":
+				// 数据目录也常叫 .sprout（data/.sprout、~/.sprout，可能是切换前的那个）：它总有 models.jsonc，项目的没有。
+				if _, err := os.Stat(filepath.Join(parent, "models.jsonc")); err != nil {
+					return true
+				}
+			}
+		}
+		d = parent
+	}
+}
+
+// skillCatalog 扫描技能目录、把新发现的技能登记进注册表，再按注册表加载。
 //
-// 只有注册表里的技能才生效：数据目录 skills/ 与 .agents/skills 里新出现的技能
-// 在这里被自动补进去，用户手动注册的任意路径则原样加载。返回值里的 problems
+// 只有注册表里的技能才生效：项目里新出现的技能登记进项目注册表（相对路径），数据目录 skills/ 与
+// ~/.agents/skills 里的登记进数据目录的，用户手动注册的任意路径则原样加载。返回值里的 problems
 // 是需要告知用户、但不影响启动的问题（遮蔽、解析失败、被开关挡住等）。
-func skillCatalog(dataDir, cwd, home string) (cfg *config.SkillsFile, list []skills.Skill, problems []string, err error) {
+func skillCatalog(dataDir, cwd, home string) (reg *skillRegistry, list []skills.Skill, problems []string, err error) {
 	path := config.SkillsPath(dataDir)
 	// 数据目录可能还不存在（首次运行、测试里的临时目录），先建出来再写模板。
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
@@ -92,7 +171,8 @@ func skillCatalog(dataDir, cwd, home string) (cfg *config.SkillsFile, list []ski
 	if err := os.MkdirAll(filepath.Join(dataDir, "skills"), 0o755); err != nil {
 		problems = append(problems, "无法创建技能目录 "+filepath.Join(dataDir, "skills")+"："+err.Error())
 	}
-	if cfg, err = config.LoadSkills(path); err != nil {
+	cfg, err := config.LoadSkills(path)
+	if err != nil {
 		return nil, nil, nil, err
 	}
 
@@ -100,9 +180,13 @@ func skillCatalog(dataDir, cwd, home string) (cfg *config.SkillsFile, list []ski
 	problems = append(problems, scanProblems...)
 
 	// 旧版的 "disabled": [...] 迁移成注册表：仍在磁盘上的技能照旧登记，禁用状态保留。
+	// 项目技能不进全局注册表，留给下面登记进项目注册表。
 	if len(cfg.Legacy) > 0 && len(cfg.Skills) == 0 {
 		migrated := &config.SkillsFile{Skills: make(map[string]config.SkillEntry, len(discovered))}
 		for _, sk := range discovered {
+			if sk.Source == skills.SourceProject {
+				continue
+			}
 			off := slices.ContainsFunc(cfg.Legacy, func(n string) bool { return strings.EqualFold(strings.TrimSpace(n), sk.Name) })
 			migrated.Skills[sk.Name] = config.SkillEntry{Path: sk.Dir, Enable: !off}
 		}
@@ -110,18 +194,39 @@ func skillCatalog(dataDir, cwd, home string) (cfg *config.SkillsFile, list []ski
 			return nil, nil, nil, err
 		}
 		problems = append(problems, "skills.jsonc 已从旧的禁用列表迁移为注册表格式")
-		if cfg, err = config.LoadSkills(path); err != nil {
-			return nil, nil, nil, err
-		}
 	}
 
+	if reg, err = loadSkillRegistry(dataDir, cwd); err != nil {
+		return nil, nil, nil, err
+	}
 	// 新发现的技能自动登记；已有条目不覆盖（用户可能改过路径或开关）。
 	added := 0
 	for _, sk := range discovered {
-		if _, ok := cfg.Entry(sk.Name); ok {
+		target, dir, enable := reg.globalPath, sk.Dir, true
+		if sk.Source == skills.SourceProject {
+			if _, ok := reg.project.Entry(sk.Name); ok {
+				continue
+			}
+			target = reg.projectPath
+			// 存相对路径：项目注册表会随仓库提交，绝对路径换台机器就失效。
+			if rel, err := filepath.Rel(filepath.Dir(target), sk.Dir); err == nil {
+				dir = rel
+			}
+			// 旧版登记在全局注册表里的同一个技能，沿用它的开关。
+			if e, ok := reg.global.Entry(sk.Name); ok && strings.EqualFold(filepath.Clean(resolveSkillDir(e.Path, dataDir)), filepath.Clean(sk.Dir)) {
+				enable = e.Enable
+			}
+			if _, err := config.EnsureProjectSkillsTemplate(target); err != nil {
+				problems = append(problems, "无法创建项目技能注册表 "+target+"："+err.Error())
+				continue
+			}
+		} else if _, ok := reg.global.Entry(sk.Name); ok {
 			continue
 		}
-		ok, err := config.AddSkill(path, sk.Name, sk.Dir)
+		ok, err := config.AddSkill(target, sk.Name, dir)
+		if err == nil && ok && !enable {
+			err = config.SetSkillEnabled(target, sk.Name, false)
+		}
 		if err != nil {
 			problems = append(problems, "自动注册技能 "+sk.Name+" 失败："+err.Error())
 			continue
@@ -131,39 +236,48 @@ func skillCatalog(dataDir, cwd, home string) (cfg *config.SkillsFile, list []ski
 		}
 	}
 	if added > 0 {
-		if cfg, err = config.LoadSkills(path); err != nil {
+		if reg, err = loadSkillRegistry(dataDir, cwd); err != nil {
 			return nil, nil, nil, err
 		}
 	}
 
-	// 按注册表逐个加载。名字以注册名为准：面板、开关和提示词里的名字必须一致。
+	// 按注册表逐个加载，项目的在前。名字以注册名为准：面板、开关和提示词里的名字必须一致。
 	agents := agentSkillRoots(cwd, home)
 	byName := make(map[string]skills.Skill, len(discovered))
 	for _, sk := range discovered {
 		byName[sk.Name] = sk
 	}
-	for _, name := range cfg.Names() {
-		e := cfg.Skills[name]
+	load := func(name string, e config.SkillEntry, project bool) {
 		dir := strings.TrimSpace(e.Path)
-		if dir == "" {
+		switch {
+		case dir == "":
 			sk, ok := byName[name]
 			if !ok {
 				problems = append(problems, fmt.Sprintf("技能 %q 没有写 path，扫描位置里也没找到", name))
-				continue
+				return
 			}
 			dir = sk.Dir
-		} else if !filepath.IsAbs(dir) {
-			dir = filepath.Join(dataDir, dir)
+		case project:
+			dir = resolveSkillDir(dir, filepath.Dir(reg.projectPath))
+		default:
+			dir = resolveSkillDir(dir, dataDir)
 		}
-		if !cfg.ScansAgents() && slices.ContainsFunc(agents, func(root string) bool { return underDir(dir, root) }) {
+		if !project && legacyProjectSkill(dir, dataDir, home) {
+			return
+		}
+		if !reg.ScansAgents() && slices.ContainsFunc(agents, func(root string) bool { return underDir(dir, root) }) {
 			// scanAgents 是用户自己关的，跳过不算问题，不提示：.agents 下常有十来个技能，逐个提示会刷满一屏。
-			continue
+			return
 		}
-		sk, warns, loadErr := skills.Load(dir, sourceFor(dir, dataDir, cwd, home, cfg.ScansAgents()))
+		src := skills.SourceProject
+		if !project {
+			src = sourceFor(dir, dataDir, cwd, home, reg.ScansAgents())
+		}
+		sk, warns, loadErr := skills.Load(dir, src)
 		problems = append(problems, warns...)
 		if loadErr != nil {
 			problems = append(problems, fmt.Sprintf("技能 %q 未加载：%v", name, loadErr))
-			continue
+			return
 		}
 		if sk.Name != name {
 			problems = append(problems, fmt.Sprintf("技能注册名 %q 与 SKILL.md 里的 name %q 不一致，以注册名为准", name, sk.Name))
@@ -171,12 +285,21 @@ func skillCatalog(dataDir, cwd, home string) (cfg *config.SkillsFile, list []ski
 		}
 		list = append(list, sk)
 	}
-	return cfg, list, problems, nil
+	for _, name := range reg.project.Names() {
+		load(name, reg.project.Skills[name], true)
+	}
+	for _, name := range reg.global.Names() {
+		// 项目里登记了同名技能就用项目的；两边目录里都有时扫描阶段已经提示过遮蔽。
+		if _, ok := reg.project.Entry(name); !ok {
+			load(name, reg.global.Skills[name], false)
+		}
+	}
+	return reg, list, problems, nil
 }
 
 // skillInfos 把技能转成界面用的形状。带上路径是为了让 TUI 认出
 // “模型正在读某个技能的正文”，在对话区标出来；Enabled 来自注册表的开关。
-func skillInfos(list []skills.Skill, cfg *config.SkillsFile) []tui.SkillInfo {
+func skillInfos(list []skills.Skill, cfg *skillRegistry) []tui.SkillInfo {
 	if len(list) == 0 {
 		return nil
 	}
@@ -214,7 +337,7 @@ func (a *app) skillInfosLocked() []tui.SkillInfo {
 }
 
 // commitSkills 在锁内换上一批技能与注册表，供面板操作使用。
-func (a *app) commitSkills(cfg *config.SkillsFile, list []skills.Skill) {
+func (a *app) commitSkills(cfg *skillRegistry, list []skills.Skill) {
 	a.mu.Lock()
 	a.skills, a.skillCfg, a.skillsDirty = list, cfg, true
 	a.mu.Unlock()
@@ -287,10 +410,13 @@ func (s skillStore) Trigger(name, task string) (string, error) {
 // SetSkill 启用或停用一个已注册的技能：写回 skills.jsonc。技能文件本身不动。
 func (s skillStore) SetSkill(name string, enable bool) (string, error) {
 	a := s.a
-	if err := config.SetSkillEnabled(config.SkillsPath(a.dataDir), name, enable); err != nil {
+	a.mu.Lock()
+	path := a.skillCfg.pathOf(name)
+	a.mu.Unlock()
+	if err := config.SetSkillEnabled(path, name, enable); err != nil {
 		return "", err
 	}
-	cfg, err := config.LoadSkills(config.SkillsPath(a.dataDir))
+	cfg, err := loadSkillRegistry(a.dataDir, a.cwd)
 	if err != nil {
 		return "", err
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -52,6 +53,9 @@ type MCPOAuth struct {
 
 // MCPPath 是 mcp.jsonc 的路径。
 func MCPPath(dataDir string) string { return joinDataDir(dataDir, "mcp.jsonc") }
+
+// ProjectMCPPath 是工作目录里项目级 mcp.jsonc 的路径，格式与数据目录那份相同。
+func ProjectMCPPath(cwd string) string { return filepath.Join(cwd, ".sprout", "mcp.jsonc") }
 
 // LoadMCP 读取并解析 mcp.jsonc（与 models.jsonc 同样的 JSONC 规则）。
 //

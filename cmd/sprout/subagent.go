@@ -16,7 +16,7 @@ import (
 // 项目级优先于用户级，用户级优先于内置。写错的定义只跳过并提示，不挡住启动。
 func loadSubagents(dataDir, cwd string, cfg *config.File) ([]subagent.Definition, []string) {
 	roots := []subagent.Root{{Dir: config.SubagentsDir(dataDir), Source: subagent.SourceUser}}
-	if !projectIsDataDir(cwd, dataDir) {
+	if projectDir(dataDir, cwd) != "" {
 		roots = append(roots, subagent.Root{Dir: config.ProjectSubagentsDir(cwd), Source: subagent.SourceProject})
 	}
 	defs, problems := subagent.Load(roots)

@@ -55,8 +55,8 @@ type app struct {
 	prompt  *agent.PromptTemplate // SYSTEMPROMPT.md；切模型、/new 时按同一份模板重新渲染
 	instr   []agent.Instruction   // AGENTS.md：启动时读一次，切模型时按同一份重新拼接
 	skills  []skills.Skill        // 注册表里已加载的技能；/skills 重新扫描时整体替换
-	// skillCfg 是 skills.jsonc 的注册表；skillsDirty 表示改过、等待空闲时重建 agent。
-	skillCfg    *config.SkillsFile
+	// skillCfg 是数据目录与项目的技能注册表；skillsDirty 表示改过、等待空闲时重建 agent。
+	skillCfg    *skillRegistry
 	skillsDirty bool
 	// subagents 是可派出的子代理类型（内置 + agents/*.md），启动时读一次。
 	subagents []subagent.Definition
@@ -170,8 +170,9 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 		log.Info("已加载技能", "name", sk.Name, "source", string(sk.Source), "path", sk.Path)
 	}
 
-	// mcp.jsonc 里的服务端是可选扩展：缺文件视为没有，单个服务端连不上只记提示。
-	mcpCfg, err := loadMCPConfig(dataDir)
+	// mcp.jsonc（数据目录一份，项目 .sprout 里可再有一份）里的服务端是可选扩展：
+	// 缺文件视为没有，单个服务端连不上只记提示。
+	mcpCfg, err := loadMCPConfig(dataDir, e.cwd)
 	if err != nil {
 		return nil, err
 	}

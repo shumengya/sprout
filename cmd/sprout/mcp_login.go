@@ -14,9 +14,9 @@ import (
 	"github.com/shumengya/sprout/internal/cli"
 )
 
-// runMCPAuth 实现 sprout mcp login / logout。只读 mcp.jsonc、写令牌文件，不装配 agent。
-func runMCPAuth(dataDir, action, name string, getenv func(string) string, hc *http.Client, openURL func(string) error, stdout, stderr io.Writer) int {
-	f, err := config.LoadMCP(config.MCPPath(dataDir))
+// runMCPAuth 实现 sprout mcp login / logout。只读 mcp.jsonc（含当前目录的项目配置）、写令牌文件，不装配 agent。
+func runMCPAuth(dataDir, cwd, action, name string, getenv func(string) string, hc *http.Client, openURL func(string) error, stdout, stderr io.Writer) int {
+	f, err := loadMCPConfig(dataDir, cwd)
 	if err != nil {
 		fmt.Fprintln(stderr, "错误:", err)
 		return cli.ExitError

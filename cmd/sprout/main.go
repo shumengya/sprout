@@ -111,8 +111,10 @@ func realMain(argv []string, stdin *os.File, stdout, stderr io.Writer) (code int
 		return runSessionsClean(dataDir, a.cleanAge, a.cleanAgeText, a.cleanDry, time.Now(), stdout, stderr)
 	}
 	// mcp login / logout 只读 mcp.jsonc、写令牌文件，同样不需要装配 agent。
+	// 项目的 .sprout/mcp.jsonc 也算，所以要工作目录；拿不到时只看数据目录那份。
 	if a.mcpAuth != "" {
-		return runMCPAuth(dataDir, a.mcpAuth, a.mcpServer, os.Getenv, nil, defaultOpenURL, stdout, stderr)
+		cwd, _ := os.Getwd()
+		return runMCPAuth(dataDir, cwd, a.mcpAuth, a.mcpServer, os.Getenv, nil, defaultOpenURL, stdout, stderr)
 	}
 
 	cwd, err := os.Getwd()

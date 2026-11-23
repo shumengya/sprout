@@ -280,7 +280,7 @@ func TestScanAgentsToggleControlsAgentsSkills(t *testing.T) {
 		t.Errorf("关掉后不该有启用技能，得到 %d", n)
 	}
 	// 注册条目保留着，重新打开就恢复。
-	if cfg, _ := config.LoadSkills(config.SkillsPath(dataDir)); len(cfg.Skills) != 1 {
+	if cfg, _ := config.LoadSkills(config.ProjectSkillsPath(cwd)); len(cfg.Skills) != 1 {
 		t.Errorf("注册表不该被清掉: %+v", cfg.Skills)
 	}
 
@@ -373,7 +373,7 @@ func TestLegacyDisabledListMigrates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := cfg.Skills["demo"]; e.Enable || e.Path == "" {
+	if e := cfg.global.Skills["demo"]; e.Enable || e.Path == "" {
 		t.Errorf("迁移后应保留禁用状态: %+v", e)
 	}
 	if len(list) != 1 {
