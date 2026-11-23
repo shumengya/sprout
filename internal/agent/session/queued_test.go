@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/shumengya/sprout/internal/agent"
@@ -57,7 +58,7 @@ func TestReplayReproducesQueuedInputExactly(t *testing.T) {
 			got = &uq
 		}
 	}
-	if got == nil || got.Prompt != "补充" || len(got.Images) != 1 || got.Images[0].Name != "b.png" {
+	if got == nil || got.Prompt != "补充" || len(got.Images) != 1 || got.Images[0].Name != "b.png" || !strings.HasSuffix(got.Images[0].Path, ".png") {
 		t.Fatalf("重放事件里应有带图片的 UserQueued: %+v", got)
 	}
 }

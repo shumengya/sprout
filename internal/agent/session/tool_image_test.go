@@ -73,7 +73,7 @@ func TestToolResultImagesAreRecordedAndReplayed(t *testing.T) {
 	}
 	for _, e := range st.Events {
 		if f, ok := e.(event.ToolFinished); ok {
-			if len(f.Images) != 1 || f.Images[0].MediaType != "image/png" || f.Images[0].Bytes == 0 || f.Images[0].Data != "" {
+			if len(f.Images) != 1 || f.Images[0].MediaType != "image/png" || f.Images[0].Bytes == 0 || f.Images[0].Data != "" || !strings.Contains(f.Images[0].Path, ".images/") {
 				t.Errorf("重放的 ToolFinished 应带图片说明且不含数据: %+v", f.Images)
 			}
 		}

@@ -137,7 +137,7 @@ func (r *replayer) userMessage(rec rawRec) (agent.Message, []event.ImageInfo) {
 			name = filepath.Base(img.File)
 		}
 		images = append(images, event.ImageInfo{
-			Name: name, MediaType: img.MediaType, Bytes: img.Bytes, Source: img.Source,
+			Name: name, MediaType: img.MediaType, Bytes: img.Bytes, Source: img.Source, Path: img.File,
 		})
 	}
 	return agent.Message{Role: agent.RoleUser, Content: content}, images
@@ -173,7 +173,7 @@ func (r *replayer) tool(rec rawRec) {
 			continue
 		}
 		tm.Content = append(tm.Content, blk)
-		images = append(images, event.ImageInfo{Name: filepath.Base(img.File), MediaType: img.MediaType, Bytes: img.Bytes})
+		images = append(images, event.ImageInfo{Name: filepath.Base(img.File), MediaType: img.MediaType, Bytes: img.Bytes, Path: img.File})
 	}
 	r.results[call.ID] = tm
 	r.emit(event.ToolRequested{Call: event.ToolCall{ID: call.ID, Name: call.Name, Arguments: call.Arguments}})
