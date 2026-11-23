@@ -1,0 +1,171 @@
+// docs/rpc.md 的 TypeScript 版本。字段名与线上一致（camelCase），改协议时两边一起改。
+
+export interface WireImage {
+  name: string;
+  mediaType: string;
+  bytes: number;
+  path?: string;
+  source?: string;
+}
+
+export interface WireToolCall {
+  id: string;
+  name: string;
+  arguments: string;
+}
+
+export interface ToolResult {
+  id: string;
+  name: string;
+  command: string;
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+  truncated: boolean;
+  timedOut: boolean;
+  cancelled: boolean;
+  durationMs: number;
+  content: string;
+  error: string;
+  images: WireImage[];
+}
+
+export interface UsageFields {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  reasoningTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
+
+// event 通知的 params。实时推送带 turn；session/current、session/resume 重放出的没有。
+export type WireEvent = { turn?: number } & (
+  | { kind: "turn.started"; prompt: string; images: WireImage[] }
+  | { kind: "user.queued"; prompt: string; images: WireImage[] }
+  | { kind: "message.delta"; text: string }
+  | { kind: "reasoning.delta"; text: string }
+  | {
+      kind: "message.completed";
+      content: string;
+      reasoning: string;
+      toolCalls: WireToolCall[];
+      stopReason: string;
+      reasoningTokensEst: number;
+    }
+  | { kind: "tool.requested"; id: string; name: string; arguments: string }
+  | ({ kind: "tool.finished"; background: boolean } & ToolResult)
+  | ({ kind: "background.finished"; message: string } & ToolResult)
+  | ({ kind: "usage" } & UsageFields)
+  | { kind: "retrying"; attempt: number; max: number; delayMs: number; reason: string }
+  | {
+      kind: "compacted";
+      mode: string;
+      tokensBefore: number;
+      tokensAfter: number;
+      dropped: number;
+      summary: string;
+      error: string;
+      manual: boolean;
+    }
+  | { kind: "interrupted"; reason: string; content: string; reasoning: string; partial: boolean }
+  | { kind: "error"; message: string; retryable: boolean }
+  | { kind: "turn.finished"; reason: string }
+  | { kind: "subagent"; id: string; agent: string; event: WireEvent }
+);
+
+export type EventKind = WireEvent["kind"];
+
+export interface Info {
+  protocolVersion: number;
+  version: string;
+  model: string;
+  provider: string;
+  cwd: string;
+  dataDir: string;
+  tools: string[];
+  vision: boolean;
+  effort: string;
+  available: boolean;
+  disabled?: string;
+  notices: string[];
+}
+
+export interface QueueItem {
+  text: string;
+  images: WireImage[];
+}
+
+export interface SessionInfo {
+  id: string;
+  path: string;
+  prompt: string;
+  name: string;
+  cwd: string;
+  provider: string;
+  model: string;
+  updated: string;
+  turns: number;
+  current: boolean;
+}
+
+export interface TreeNode {
+  turn: number;
+  parent: number;
+  prompt: string;
+  reply: string;
+  images: number;
+  time: string;
+}
+
+export interface Tree {
+  current: number;
+  nodes: TreeNode[];
+}
+
+export interface ModelInfo {
+  ref: string;
+  provider: string;
+  model: string;
+  protocol: string;
+  contextWindow: number;
+  maxOutput: number;
+  tools: boolean;
+  vision: boolean;
+  current: boolean;
+}
+
+export interface EffortList {
+  current: string;
+  levels: { name: string; detail: string }[];
+  unsupported?: string;
+}
+
+// 服务端发给页面的请求（MCP 的 elicitation / sampling），见 docs/rpc.md「服务端请求」。
+export interface ElicitField {
+  name: string;
+  title?: string;
+  description?: string;
+  kind: "string" | "number" | "integer" | "boolean" | "enum";
+  choices?: string[];
+  labels?: string[];
+  required: boolean;
+  default?: unknown;
+}
+
+export type ServerRequest =
+  | { jsonrpc: "2.0"; id: string; method: "mcp/elicit"; params: { server: string; message: string; fields: ElicitField[] } }
+  | { jsonrpc: "2.0"; id: string; method: "mcp/sample"; params: { server: string; message: string } };
+
+export interface Snapshot {
+  seq: number;
+  info: Info;
+  history: WireEvent[];
+  live: WireEvent[];
+  queue: { items: QueueItem[] };
+  requests: ServerRequest[];
+}
+
+// JSON-RPC 错误码（docs/rpc.md「错误码」）。
+export const CodeBusy = -32001;
+export const CodeUnavailable = -32002;

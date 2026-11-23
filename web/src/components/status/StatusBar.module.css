@@ -1,0 +1,147 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 880px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 22px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  min-height: 26px;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--text);
+}
+.idle {
+  color: var(--text-faint);
+}
+.warn {
+  color: var(--warn);
+}
+.spinner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.metrics {
+  display: flex;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+}
+
+.pickers {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.anchor {
+  position: relative;
+}
+.pill {
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  border-radius: 999px;
+  padding: 1px 10px;
+  font-size: 12px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  width: 340px;
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 34px rgb(0 0 0 / 35%);
+  padding: 6px;
+  z-index: 10;
+}
+.filter {
+  padding: 5px 8px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  outline: none;
+}
+.options {
+  overflow-y: auto;
+  min-height: 0;
+}
+.option {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.option:hover {
+  background: var(--bg-hover);
+}
+.option:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.on {
+  color: var(--accent);
+}
+.optDetail {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.note {
+  font-size: 12px;
+  color: var(--text-faint);
+  padding: 4px 8px;
+}
+
+@media (max-width: 720px) {
+  .bar {
+    padding: 0 12px 6px;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .metrics {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .panel {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: 120px;
+  }
+}

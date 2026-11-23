@@ -1,0 +1,105 @@
+// 与 TUI 相同的说法和数字格式（internal/tui 的 fmtTokens、fmtSeconds、commandOf 等），两种界面之间切换不用重新认字。
+
+import type { ToolResult, WireEvent } from "../protocol/types";
+
+// fmtTokens 把 token 数缩写成 950、2.9k、12k、1.5M。
+export function fmtTokens(n: number): string {
+  if (n < 0) return "-" + fmtTokens(-n);
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) return scaled(n, 1000, "k", "M");
+  return scaled(n, 1_000_000, "M", "");
+}
+
+function scaled(n: number, unit: number, suffix: string, next: string): string {
+  const tenths = Math.floor((n * 10 + unit / 2) / unit);
+  if (tenths < 100) {
+    return tenths % 10 === 0 ? `${tenths / 10}${suffix}` : `${Math.floor(tenths / 10)}.${tenths % 10}${suffix}`;
+  }
+  const whole = Math.floor((n + unit / 2) / unit);
+  if (whole >= 1000 && next !== "") return fmtTokens(whole * unit);
+  return `${whole}${suffix}`;
+}
+
+// fmtElapsed 写成 12s、1m05s、1h02m03s。
+export function fmtElapsed(ms: number): string {
+  const s = Math.max(Math.floor(ms / 1000), 0);
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
+  return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m${String(s % 60).padStart(2, "0")}s`;
+}
+
+// fmtSeconds 不到 10 秒保留一位小数，再长按 fmtElapsed。
+export function fmtSeconds(ms: number): string {
+  if (ms < 0) ms = 0;
+  return ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : fmtElapsed(ms);
+}
+
+// fmtDur 是工具卡片上的耗时：不到一秒写毫秒。
+export function fmtDur(ms: number): string {
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+}
+
+export function fmtBytes(n: number): string {
+  if (n >= 1 << 20) return `${(n / (1 << 20)).toFixed(1)} MB`;
+  if (n >= 1 << 10) return `${Math.round(n / (1 << 10))} KB`;
+  return `${n} B`;
+}
+
+// commandOf 从工具参数里取出用于展示的一行：shell 取 command，文件工具取 path，agent 取「类型: 标题」，都没有时退回原文。
+export function commandOf(args: string): string {
+  try {
+    const a = JSON.parse(args) as Record<string, unknown>;
+    const str = (k: string) => (typeof a[k] === "string" ? (a[k] as string).trim() : "");
+    if (str("command")) return str("command");
+    if (str("path")) return str("path");
+    if (str("description")) return str("agent") ? `${str("agent")}: ${str("description")}` : str("description");
+  } catch {
+    // 不是 JSON 就原样显示
+  }
+  return args;
+}
+
+// outputLines 合并 stdout 与 stderr，作为预览与行数统计的来源。
+export function outputLines(r: ToolResult): string[] {
+  let text = r.stdout ?? "";
+  if (r.stderr) {
+    if (text && !text.endsWith("\n")) text += "\n";
+    text += r.stderr;
+  }
+  text = text.replace(/\n+$/, "");
+  return text === "" ? [] : text.split("\n");
+}
+
+export type Tone = "faint" | "warn" | "error" | "normal";
+
+// toolStatus 是工具卡片下面那一行状态。
+export function toolStatus(r: ToolResult): { text: string; tone: Tone } {
+  if (r.cancelled) return { text: "已取消", tone: "warn" };
+  if (r.error) return { text: "失败：" + r.error.split("\n")[0], tone: "error" };
+  if (r.timedOut) return { text: "超时被终止，耗时 " + fmtDur(r.durationMs), tone: "warn" };
+  let text = `${outputLines(r).length} 行，exit ${r.exitCode}，${fmtDur(r.durationMs)}`;
+  if (r.truncated) text += "，输出已截断";
+  return { text, tone: r.exitCode !== 0 ? "error" : "normal" };
+}
+
+type Compacted = Extract<WireEvent, { kind: "compacted" }>;
+
+// describeCompacted 把压缩事件写成一句提示。压缩从不静默发生，用户总能看到历史被动过。
+export function describeCompacted(e: Compacted): string {
+  if (e.manual && e.error) return `压缩上下文失败，对话保持原样：${e.error}`;
+  if (e.manual) {
+    return `已把前面 ${e.dropped} 条消息总结成摘要（约 ${fmtTokens(e.tokensBefore)} → ${fmtTokens(e.tokensAfter)} token）。上面的内容仍可翻看，之后的回答基于这份摘要。`;
+  }
+  if (e.error) return `上下文接近上限（约 ${fmtTokens(e.tokensBefore)} token），但生成摘要失败，历史保持原样继续：${e.error}`;
+  if (e.mode === "prune") {
+    return `上下文接近上限，已裁剪 ${e.dropped} 条较早的工具输出（约 ${fmtTokens(e.tokensBefore)} → ${fmtTokens(e.tokensAfter)} token）`;
+  }
+  return `上下文接近上限，已把更早的 ${e.dropped} 条消息总结成摘要（约 ${fmtTokens(e.tokensBefore)} → ${fmtTokens(e.tokensAfter)} token）`;
+}
+
+// interruptNote 从写进历史的中断消息里取出方括号那句说明。
+export function interruptNote(content: string): string {
+  const i = content.lastIndexOf("\n\n[对话中断：");
+  if (i >= 0) return content.slice(i + 2);
+  return content.startsWith("[对话中断：") ? content : "";
+}

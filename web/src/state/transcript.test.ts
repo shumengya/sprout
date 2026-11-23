@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+import type { ToolResult, WireEvent } from "../protocol/types";
+import { applyEvents, busyLabel, emptyTranscript, replay, type Entry } from "./transcript";
+
+const result = (id: string, over: Partial<ToolResult> = {}): ToolResult => ({
+  id,
+  name: "bash",
+  command: "ls",
+  stdout: "a\nb",
+  stderr: "",
+  exitCode: 0,
+  truncated: false,
+  timedOut: false,
+  cancelled: false,
+  durationMs: 1200,
+  content: "",
+  error: "",
+  images: [],
+  ...over,
+});
+
+const usage = (input: number, output: number, reasoning = 0): WireEvent => ({
+  kind: "usage",
+  inputTokens: input,
+  outputTokens: output,
+  totalTokens: input + output,
+  reasoningTokens: reasoning,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+});
+
+const completed = (content: string, toolCalls: { id: string; name: string; arguments: string }[] = [], reasoning = ""): WireEvent => ({
+  kind: "message.completed",
+  content,
+  reasoning,
+  toolCalls,
+  stopReason: toolCalls.length ? "tool_calls" : "stop",
+  reasoningTokensEst: reasoning ? 10 : 0,
+});
+
+const kinds = (entries: Entry[]) => entries.map((e) => e.kind);
+
+describe("transcript reducer", () => {
+  it("一轮完整的对话：思维链、工具、回答、统计行", () => {
+    let t = emptyTranscript();
+    t = applyEvents(t, [{ kind: "turn.started", prompt: "看看目录", images: [] }], 1000);
+    expect(t.running).toBe(true);
+    t = applyEvents(t, [{ kind: "reasoning.delta", text: "想一" }, { kind: "reasoning.delta", text: "想" }], 1500);
+    expect(busyLabel(t, false)).toBe("思考中");
+    t = applyEvents(
+      t,
+      [
+        completed("", [{ id: "c1", name: "bash", arguments: '{"command":"ls"}' }], "想一想"),
+        usage(100, 20, 8),
+        { kind: "tool.requested", id: "c1", name: "bash", arguments: '{"command":"ls"}' },
+      ],
+      2000,
+    );
+    expect(busyLabel(t, false)).toBe("执行 bash");
+    t = applyEvents(t, [{ kind: "tool.finished", background: false, ...result("c1") }], 3000);
+    t = applyEvents(t, [{ kind: "message.delta", text: "有 a" }, { kind: "message.delta", text: " 和 b" }], 3500);
+    t = applyEvents(t, [completed("有 a 和 b"), usage(150, 10), { kind: "turn.finished", reason: "stop" }], 4000);
+
+    expect(kinds(t.entries)).toEqual(["user", "thinking", "tool", "assistant", "stats"]);
+    const think = t.entries[1] as Extract<Entry, { kind: "thinking" }>;
+    expect(think.text).toBe("想一想");
+    expect(think.tokens).toBe(8);
+    expect(think.streaming).toBe(false);
+    const tool = t.entries[2] as Extract<Entry, { kind: "tool" }>;
+    expect(tool.status).toBe("done");
+    expect(tool.command).toBe("ls");
+    expect((t.entries[3] as Extract<Entry, { kind: "assistant" }>).text).toBe("有 a 和 b");
+    const stats = (t.entries[4] as { text: string }).text;
+    expect(stats).toContain("耗时 3.0s");
+    expect(stats).toContain("首字 0.5s");
+    expect(stats).toContain("输入 250");
+    expect(t.running).toBe(false);
+    expect(t.ctxTokens).toBe(150);
+    expect(busyLabel(t, false)).toBe("");
+  });
+
+  it("重放历史：没有时间，统计行只写 token；完整消息补上思维链", () => {
+    const t = replay([
+      { kind: "turn.started", prompt: "问", images: [] },
+      completed("答", [], "思考"),
+      usage(10, 5),
+      { kind: "turn.finished", reason: "stop" },
+    ]);
+    expect(kinds(t.entries)).toEqual(["user", "thinking", "assistant", "stats"]);
+    const stats = (t.entries[3] as { text: string }).text;
+    expect(stats).not.toContain("耗时");
+    expect(stats).toContain("合计 15");
+  });
+
+  it("后台任务：卡片显示后台运行中，模型答完后状态是等待后台任务，结果送达后补一行说明", () => {
+    let t = replay([], [{ kind: "turn.started", prompt: "q", images: [] }], 0);
+    t = applyEvents(
+      t,
+      [
+        completed("", [{ id: "a1", name: "agent", arguments: '{"description":"查找","agent":"explore","prompt":"p"}' }]),
+        { kind: "tool.requested", id: "a1", name: "agent", arguments: '{"description":"查找","agent":"explore","prompt":"p"}' },
+        { kind: "tool.finished", background: true, ...result("a1", { name: "agent", content: "已转入后台执行" }) },
+        { kind: "subagent", id: "a1", agent: "explore", event: { kind: "tool.requested", id: "s1", name: "read", arguments: '{"path":"x.go"}' } },
+        { kind: "subagent", id: "a1", agent: "explore", event: usage(500, 70) },
+        completed("等报告"),
+      ],
+      10,
+    );
+    const card = t.entries.find((e) => e.kind === "tool") as Extract<Entry, { kind: "tool" }>;
+    expect(card.status).toBe("background");
+    expect(card.command).toBe("explore: 查找");
+    expect(card.sub?.steps.map((s) => s.name)).toEqual(["read"]);
+    expect(card.sub?.output).toBe(70);
+    expect(busyLabel(t, false)).toBe("等待 1 个后台任务");
+    expect(t.usage.output).toBe(70); // 子代理的用量计入总量
+    expect(t.ctxTokens).toBe(0); // 但不是主对话的上下文占用
+
+    t = applyEvents(t, [{ kind: "background.finished", message: "[后台任务已结束]", ...result("a1", { name: "agent", stdout: "报告" }) }], 20);
+    const done = t.entries.find((e) => e.kind === "tool") as Extract<Entry, { kind: "tool" }>;
+    expect(done.status).toBe("done");
+    expect(done.result?.stdout).toBe("报告");
+    expect((t.entries[t.entries.length - 1] as { text: string }).text).toContain("后台任务已结束：agent(explore: 查找)");
+    expect(busyLabel(t, false)).toBe("生成中");
+  });
+
+  it("取消：半截回答只补一行说明，不重复“已取消”；停在运行中的卡片标成已取消", () => {
+    let t = replay([], [{ kind: "turn.started", prompt: "q", images: [] }], 0);
+    t = applyEvents(
+      t,
+      [
+        { kind: "tool.requested", id: "c1", name: "bash", arguments: "{}" },
+        { kind: "message.delta", text: "说到一半" },
+        { kind: "interrupted", reason: "cancelled", content: "说到一半\n\n[对话中断：用户取消]", reasoning: "", partial: true },
+        { kind: "turn.finished", reason: "cancelled" },
+      ],
+      5,
+    );
+    const texts = t.entries.map((e) => ("text" in e ? e.text : ""));
+    expect(texts).toContain("[对话中断：用户取消]");
+    expect(texts).not.toContain("已取消本轮对话。");
+    const card = t.entries.find((e) => e.kind === "tool") as Extract<Entry, { kind: "tool" }>;
+    expect(card.status).toBe("done");
+    expect(card.result?.cancelled).toBe(true);
+  });
+
+  it("排队输入接进来时算同一轮", () => {
+    const t = replay([
+      { kind: "turn.started", prompt: "一", images: [] },
+      { kind: "user.queued", prompt: "补充", images: [] },
+      { kind: "turn.finished", reason: "stop" },
+    ]);
+    const users = t.entries.filter((e) => e.kind === "user") as Extract<Entry, { kind: "user" }>[];
+    expect(users.map((u) => [u.text, u.midTurn])).toEqual([
+      ["一", false],
+      ["补充", true],
+    ]);
+  });
+
+  it("不改动传入的状态", () => {
+    const a = replay([{ kind: "turn.started", prompt: "q", images: [] }]);
+    const before = JSON.stringify(a);
+    applyEvents(a, [{ kind: "message.delta", text: "x" }], 1);
+    expect(JSON.stringify(a)).toBe(before);
+  });
+});

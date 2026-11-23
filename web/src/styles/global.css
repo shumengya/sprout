@@ -1,0 +1,131 @@
+/* 全局变量与重置。组件样式都在各自的 *.module.css 里。
+   观感参照 opencode：深色优先、信息密度高、等宽字体只用在命令与代码上。不嵌字体，用系统字体栈。 */
+
+:root {
+  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo, Consolas, "Sarasa Mono SC",
+    "Noto Sans Mono CJK SC", monospace;
+
+  --bg: #0b0c0e;
+  --bg-panel: #121417;
+  --bg-elev: #191c20;
+  --bg-hover: #1f2329;
+  --border: #262a30;
+  --text: #e3e5e8;
+  --text-muted: #8b919a;
+  --text-faint: #5f656e;
+  --accent: #8fd16a;
+  --accent-text: #0b0c0e;
+  --user: #7cc7e8;
+  --tool: #c49cf0;
+  --warn: #e5c07b;
+  --error: #f07178;
+  --ok: #8fd16a;
+  --code-bg: #0f1113;
+  --radius: 6px;
+  --sidebar-w: 272px;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #fbfbfa;
+  --bg-panel: #f3f3f1;
+  --bg-elev: #ffffff;
+  --bg-hover: #eaeae6;
+  --border: #dcdcd7;
+  --text: #1d1f22;
+  --text-muted: #5f646b;
+  --text-faint: #9a9ea5;
+  --accent: #3f8f2a;
+  --accent-text: #ffffff;
+  --user: #1f6f99;
+  --tool: #7b45b8;
+  --warn: #9a6a00;
+  --error: #c0353e;
+  --ok: #3f8f2a;
+  --code-bg: #f3f3f1;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: var(--user);
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--font-mono);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* highlight.js 的配色：只用几种颜色，跟随主题变量。 */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-built_in {
+  color: var(--tool);
+}
+.hljs-string,
+.hljs-attr,
+.hljs-addition {
+  color: var(--ok);
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-variable,
+.hljs-template-variable {
+  color: var(--warn);
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--text-faint);
+  font-style: italic;
+}
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-type {
+  color: var(--user);
+}
+.hljs-deletion {
+  color: var(--error);
+}
