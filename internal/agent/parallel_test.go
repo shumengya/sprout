@@ -170,9 +170,17 @@ func TestConcurrencyIsCapped(t *testing.T) {
 	}
 }
 
-func TestDefaultLimitIsFour(t *testing.T) {
+func TestDefaultLimitIsFive(t *testing.T) {
+	if DefaultMaxParallelTools != 5 {
+		t.Fatalf("默认并发上限应为 5，实际 %d", DefaultMaxParallelTools)
+	}
+	// 发 7 个调用，峰值恰好等于上限才说明上限生效了。
+	var cs []ToolCall
+	for _, id := range []string{"1", "2", "3", "4", "5", "6", "7"} {
+		cs = append(cs, call(id, "w", `{}`))
+	}
 	var g gauge
-	p := &scripted{steps: []scriptStep{fiveCalls(), say("好")}}
+	p := &scripted{steps: []scriptStep{callTools(cs...), say("好")}}
 	a := parallelAgent(t, p, 0, g.tool("w", 40*time.Millisecond))
 	if err := a.Run(context.Background(), Input{Text: "q"}, &collector{}); err != nil {
 		t.Fatal(err)

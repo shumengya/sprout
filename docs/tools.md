@@ -33,7 +33,7 @@
 
 ## 并行
 
-模型在同一次回复里发出的多个工具调用默认并行执行，最多同时 4 个（`Config.MaxParallelTools`）。
+模型在同一次回复里发出的多个工具调用默认并行执行，最多同时 5 个（`Config.MaxParallelTools`）。
 工具可以声明自己不可并行（实现 `tool.Parallelizable`，`Parallel()` 返回 false），这种调用**独占执行**：
 
 - 等同一批里排在它前面的调用全部结束才开始；
