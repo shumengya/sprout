@@ -145,6 +145,7 @@ export function App() {
     <div className={styles.app}>
       <div className={`${styles.sideWrap} ${drawer ? styles.drawerOpen : ""}`}>
         <Sidebar
+          cwd={s.info?.cwd ?? ""}
           view={side}
           onView={setSide}
           reload={`${s.version}:${running}`}

@@ -59,12 +59,23 @@ export function commandOf(args: string): string {
   return args;
 }
 
+// sanitize 去掉命令输出里的 ANSI 转义序列（颜色、反显等）和其他控制字符，制表符换成四个空格，与 TUI 一致。
+// 浏览器不解释这些序列，原样显示会变成一串方框和 [7m。
+export function sanitize(s: string): string {
+  return s
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "") // CSI：颜色、光标移动
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "") // OSC：窗口标题、超链接
+    .replace(/\x1b[@-Z\\-_]/g, "") // 其余两字符序列
+    .replace(/\t/g, "    ")
+    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
+}
+
 // outputLines 合并 stdout 与 stderr，作为预览与行数统计的来源。
 export function outputLines(r: ToolResult): string[] {
-  let text = r.stdout ?? "";
+  let text = sanitize(r.stdout ?? "");
   if (r.stderr) {
     if (text && !text.endsWith("\n")) text += "\n";
-    text += r.stderr;
+    text += sanitize(r.stderr);
   }
   text = text.replace(/\n+$/, "");
   return text === "" ? [] : text.split("\n");

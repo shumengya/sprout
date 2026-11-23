@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { rpc } from "../../api/rpc";
 import type { SessionInfo, Tree } from "../../protocol/types";
+import { groupSessions, shortAge, type SessionGroup } from "./groups";
 import styles from "./Sidebar.module.css";
 
 export type SideView = "sessions" | "tree";
 
 interface Props {
+  cwd: string; // sprout web 当前的工作目录
   view: SideView;
   onView: (v: SideView) => void;
   // reload 变化时重新拉列表：新快照（切换会话）、一轮结束都会让列表变。
@@ -43,34 +45,56 @@ export function Sidebar(p: Props) {
   );
 }
 
-function relTime(iso: string): string {
-  const d = new Date(iso).getTime();
-  if (!d) return "";
-  const s = Math.max((Date.now() - d) / 1000, 0);
-  if (s < 60) return "刚刚";
-  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
-  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
-  if (s < 86400 * 30) return `${Math.floor(s / 86400)} 天前`;
-  return new Date(iso).toLocaleDateString();
+// 各工作目录的展开状态存在 localStorage：每个浏览器自己的偏好。没存过时只展开当前工作目录。
+const openKey = "sprout.sidebar.open";
+
+function loadOpen(): Set<string> | null {
+  try {
+    const v = localStorage.getItem(openKey);
+    return v ? new Set(JSON.parse(v) as string[]) : null;
+  } catch {
+    return null;
+  }
 }
 
-function Sessions({ reload, busy, onError, onInfo }: Props) {
+function saveOpen(open: Set<string>) {
+  try {
+    localStorage.setItem(openKey, JSON.stringify([...open]));
+  } catch {
+    // 存不了只影响下次打开
+  }
+}
+
+function Sessions({ cwd, reload, busy, onError, onInfo, onNewSession }: Props) {
   const [list, setList] = useState<SessionInfo[]>([]);
-  const [all, setAll] = useState(false);
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<string>("");
   const [name, setName] = useState("");
+  const [open, setOpen] = useState<Set<string> | null>(loadOpen);
 
+  // 一次取全部目录的会话，在页面里按工作目录分组。
   const load = useCallback(() => {
-    rpc.listSessions(all).then((r) => setList(r.sessions), (e) => onError(String(e.message ?? e)));
-  }, [all, onError]);
+    rpc.listSessions(true).then((r) => setList(r.sessions), (e) => onError(String(e.message ?? e)));
+  }, [onError]);
   useEffect(load, [load, reload]);
 
-  const shown = useMemo(() => {
+  const groups = useMemo(() => {
     const s = q.trim().toLowerCase();
-    if (!s) return list;
-    return list.filter((x) => (x.name + "\n" + x.prompt + "\n" + x.id).toLowerCase().includes(s));
-  }, [list, q]);
+    const all = groupSessions(list, cwd);
+    if (!s) return all;
+    return all
+      .map((g) => ({ ...g, sessions: g.sessions.filter((x) => [x.name, x.prompt, x.id].join("\n").toLowerCase().includes(s)) }))
+      .filter((g) => g.sessions.length > 0);
+  }, [list, q, cwd]);
+
+  const isOpen = (g: SessionGroup) => (q.trim() ? true : open ? open.has(g.key) : g.current);
+  const toggle = (g: SessionGroup) => {
+    const next = new Set(open ?? groups.filter((x) => x.current).map((x) => x.key));
+    if (next.has(g.key)) next.delete(g.key);
+    else next.add(g.key);
+    setOpen(next);
+    saveOpen(next);
+  };
 
   const resume = (x: SessionInfo) => {
     if (x.current) return;
@@ -93,54 +117,74 @@ function Sessions({ reload, busy, onError, onInfo }: Props) {
   return (
     <div className={styles.body}>
       <input className={styles.search} placeholder="搜索会话" value={q} onChange={(e) => setQ(e.target.value)} />
-      <label className={styles.check}>
-        <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> 显示所有目录的会话
-      </label>
       <div className={styles.list}>
-        {shown.length === 0 && <div className={styles.empty}>{list.length === 0 ? "还没有会话" : "没有匹配的会话"}</div>}
-        {shown.map((x) => (
-          <div key={x.path} className={`${styles.item} ${x.current ? styles.current : ""}`}>
-            {editing === x.path ? (
-              <form
-                className={styles.rename}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  rename(x);
-                }}
-              >
-                <input autoFocus value={name} placeholder="名字（留空清除）" onChange={(e) => setName(e.target.value)} />
-                <button type="submit">保存</button>
-                <button type="button" onClick={() => setEditing("")}>
-                  取消
+        {groups.length === 0 && <div className={styles.empty}>{list.length === 0 ? "还没有会话" : "没有匹配的会话"}</div>}
+        {groups.map((g) => (
+          <div key={g.key} className={styles.group}>
+            <div className={`${styles.groupHead} ${g.current ? styles.groupCurrent : ""}`} title={g.cwd}>
+              <button type="button" className={styles.groupToggle} onClick={() => toggle(g)}>
+                <span className={`${styles.chevron} ${isOpen(g) ? styles.chevronOpen : ""}`}>›</span>
+                <span className={styles.groupName}>{g.name}</span>
+              </button>
+              {g.current ? (
+                <button type="button" className={styles.groupAdd} onClick={onNewSession} disabled={busy} title="在这个工作目录开始新会话">
+                  +
                 </button>
-              </form>
-            ) : (
-              <>
-                <button type="button" className={styles.itemMain} onClick={() => resume(x)} disabled={busy && !x.current} title={x.prompt}>
-                  <span className={styles.itemTitle}>{x.name || x.prompt || "（空会话）"}</span>
-                  <span className={styles.itemMeta}>
-                    {relTime(x.updated)} · {x.turns} 轮{all && x.cwd ? ` · ${x.cwd}` : ""}
-                  </span>
-                </button>
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    title="重命名"
-                    onClick={() => {
-                      setEditing(x.path);
-                      setName(x.name);
-                    }}
-                  >
-                    ✎
-                  </button>
-                  {!x.current && (
-                    <button type="button" title="删除" onClick={() => remove(x)}>
-                      🗑
-                    </button>
+              ) : (
+                <span className={styles.groupCount}>{g.sessions.length}</span>
+              )}
+            </div>
+            {isOpen(g) && g.sessions.length === 0 && <div className={styles.groupEmpty}>还没有会话</div>}
+            {isOpen(g) &&
+              g.sessions.map((x) => (
+                <div key={x.path} className={`${styles.item} ${x.current ? styles.current : ""}`}>
+                  {editing === x.path ? (
+                    <form
+                      className={styles.rename}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        rename(x);
+                      }}
+                    >
+                      <input autoFocus value={name} placeholder="名字（留空清除）" onChange={(e) => setName(e.target.value)} />
+                      <button type="submit">保存</button>
+                      <button type="button" onClick={() => setEditing("")}>
+                        取消
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.itemMain}
+                        onClick={() => resume(x)}
+                        disabled={busy && !x.current}
+                        title={`${x.prompt}\n${x.turns} 轮 · ${x.model}`}
+                      >
+                        <span className={styles.itemTitle}>{x.name || x.prompt || "（空会话）"}</span>
+                        <span className={styles.itemAge}>{shortAge(x.updated)}</span>
+                      </button>
+                      <div className={styles.actions}>
+                        <button
+                          type="button"
+                          title="重命名"
+                          onClick={() => {
+                            setEditing(x.path);
+                            setName(x.name);
+                          }}
+                        >
+                          ✎
+                        </button>
+                        {!x.current && (
+                          <button type="button" title="删除" onClick={() => remove(x)}>
+                            🗑
+                          </button>
+                        )}
+                      </div>
+                    </>
                   )}
                 </div>
-              </>
-            )}
+              ))}
           </div>
         ))}
       </div>
