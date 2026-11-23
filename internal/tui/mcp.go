@@ -284,7 +284,7 @@ func (m *Model) mcpView(w int) string {
 		}
 		p.offset = max(min(p.offset, len(rows)-height), 0)
 		for i := p.offset; i < min(p.offset+height, len(rows)); i++ {
-			lines = append(lines, p.row(m, rows[i], i == p.cursor, w))
+			lines = append(lines, p.row(rows[i], i == p.cursor, w))
 		}
 	}
 
@@ -321,78 +321,76 @@ func (p *mcpPicker) enabledCount() int {
 	return n
 }
 
-// row 渲染一行：服务端行带连接状态与工具数，工具行缩进一级。
-func (p *mcpPicker) row(m *Model, r mcpRow, sel bool, w int) string {
+// padTo 用空格把 s 补到 n 列宽（按显示宽度算，中文占两列）。
+func padTo(s string, n int) string {
+	return s + strings.Repeat(" ", max(n-ansi.StringWidth(s), 0))
+}
+
+// toolColumn 是工具名那一列的上限：个别工具名很长时不至于把说明全挤出屏幕。
+const toolColumn = 28
+
+// row 渲染一行。各列对齐：服务端行是 展开标记、状态、名字、范围、状态说明；
+// 工具行缩进到服务端名字下面，是 开关、工具名、说明。
+// 选中行用纯文本整行上底色：分段样式自带的重置码会截断外层反色，选中行就只亮前半截。
+func (p *mcpPicker) row(r mcpRow, sel bool, w int) string {
 	srv, _ := p.findServer(r.server)
+	prefix := "  "
+	if sel {
+		prefix = "❯ "
+	}
 	if r.tool != "" {
 		var t MCPToolInfo
+		toolW := 0
 		for _, it := range srv.Tools {
 			if it.Name == r.tool {
 				t = it
 			}
+			toolW = max(toolW, ansi.StringWidth(it.Name))
 		}
-		mark := styFaint.Render("○")
+		mark, markSty := "○", styFaint
 		if t.Enabled {
-			mark = styOK.Render("●")
+			mark, markSty = "●", styOK
 		}
-		text := "    " + t.Name
+		name := padTo(t.Name, min(toolW, toolColumn))
+		desc := ""
 		if t.Desc != "" {
-			text += "  " + firstLine(t.Desc)
+			desc = "  " + firstLine(t.Desc)
 		}
 		if sel {
-			return ansi.Truncate(styReverse.Render("  ❯ "+mark+" "+text), w, "…")
+			return styBrowseSel.Render(padTo(ansi.Truncate(prefix+"    "+mark+" "+name+desc, w, "…"), w))
 		}
-		return ansi.Truncate("  "+mark+" "+text, w, "…")
+		return ansi.Truncate(prefix+"    "+markSty.Render(mark)+" "+name+styFaint.Render(desc), w, "…")
 	}
 
-	var b strings.Builder
-	mark := styFaint.Render("−") // 未启用
-	switch {
-	case !srv.Enabled:
-	case srv.Pending:
-		mark = styFaint.Render("◌")
-	case srv.Err != "":
-		mark = styErr.Render("✗")
-	default:
-		mark = styOK.Render("●")
-	}
-	arrow := "▸"
-	if p.expanded[srv.Name] {
-		arrow = "▾"
-	}
-	name := srv.Name
-	if srv.Scope != "" {
-		name += styFaint.Render("  " + srv.Scope)
-	}
-	b.WriteString(arrow + " " + mark + " " + name)
-
+	mark, markSty := "−", styFaint // 未启用
 	var meta string
 	switch {
 	case !srv.Enabled:
 		meta = "已停用"
 	case srv.Pending:
-		meta = "连接中…"
+		mark, meta = "◌", "连接中…"
 	case srv.Err != "":
-		meta = "连接失败"
+		mark, markSty, meta = "✗", styErr, "连接失败"
 	default:
-		meta = fmt.Sprintf("%d/%d 个工具", enabledTools(srv), len(srv.Tools))
+		mark, markSty, meta = "●", styOK, fmt.Sprintf("%d/%d 个工具", enabledTools(srv), len(srv.Tools))
+	}
+	arrow := "▸"
+	if p.expanded[srv.Name] {
+		arrow = "▾"
+	}
+	nameW := 0
+	for _, s := range p.servers {
+		nameW = max(nameW, ansi.StringWidth(s.Name))
+	}
+	name := padTo(srv.Name, nameW)
+	scope := ""
+	if srv.Scope != "" {
+		scope = "  " + srv.Scope
 	}
 	if sel {
-		line := "❯ " + arrow + " " + mark + " " + name
-		line = spread2(line, styFaint.Render(meta), w)
-		return ansi.Truncate(styReverse.Render(line), w, "…")
+		return styBrowseSel.Render(padTo(ansi.Truncate(prefix+arrow+" "+mark+" "+name+scope+"  "+meta, w, "…"), w))
 	}
-	b.WriteString(styFaint.Render("  " + meta))
-	return ansi.Truncate(b.String(), w, "…")
+	return ansi.Truncate(prefix+arrow+" "+markSty.Render(mark)+" "+name+styFaint.Render(scope+"  "+meta), w, "…")
 }
 
 func enabledTools(s MCPServerInfo) int { return s.ToolCount() }
-
-// spread2 与 spread 相同，但放不下时只留 left——选中行整体反色，右侧信息不单独上色。
-func spread2(left, right string, w int) string {
-	gap := w - ansi.StringWidth(left) - ansi.StringWidth(right)
-	if gap < 2 {
-		return left
-	}
-	return left + strings.Repeat(" ", gap) + right
-}

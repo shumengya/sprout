@@ -251,22 +251,27 @@ func (m *Model) skillView(w int) string {
 	return strings.Join(lines, "\n")
 }
 
-// row 渲染一行技能：开关标记、名字、来源，右边是 description 的首行。
+// row 渲染一行技能：开关标记、名字、范围，后面是 description 的首行。名字补齐成一列，范围和说明才对得齐；
+// 选中行用纯文本整行上底色，原因同 MCP 面板的 row。
 func (p *skillPicker) row(sk SkillInfo, sel bool, w int) string {
-	mark := styFaint.Render("○")
+	mark, markSty := "○", styFaint
 	if sk.Enabled {
-		mark = styOK.Render("●")
+		mark, markSty = "●", styOK
 	}
-	left := mark + " " + sk.Name
+	nameW := 0
+	for _, s := range p.skills {
+		nameW = max(nameW, ansi.StringWidth(s.Name))
+	}
+	tail := ""
 	if sk.Source != "" {
-		left += styFaint.Render("  " + sk.Source)
+		tail = "  " + sk.Source
 	}
 	// description 往往很长，直接跟在后面截断，比右对齐时整段放不下而被丢掉更有用。
 	if sk.Desc != "" {
-		left += "  " + styFaint.Render(firstLine(sk.Desc))
+		tail += "  " + firstLine(sk.Desc)
 	}
 	if sel {
-		return ansi.Truncate(styReverse.Render("❯ "+left), w, "…")
+		return styBrowseSel.Render(padTo(ansi.Truncate("❯ "+mark+" "+padTo(sk.Name, nameW)+tail, w, "…"), w))
 	}
-	return ansi.Truncate("  "+left, w, "…")
+	return ansi.Truncate("  "+markSty.Render(mark)+" "+padTo(sk.Name, nameW)+styFaint.Render(tail), w, "…")
 }

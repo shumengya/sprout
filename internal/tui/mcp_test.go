@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // fakeMCP 记录面板发来的操作，返回固定的服务端列表。
@@ -69,7 +70,7 @@ func TestMCPPanelListsServersAndTools(t *testing.T) {
 	m := openMCP(t, &fakeMCP{servers: mcpServers()})
 	screen := plain(m)
 	mustContain(t, screen, "MCP 服务端", "已启用 1/2", "github", "search", "write_file", "fs",
-		"github  全局", "fs  项目", "已停用", "1/2 个工具", "空格 / Enter 开关", "r 刷新", "Esc 关闭")
+		"github  全局", "fs      项目", "search      搜索仓库", "已停用", "1/2 个工具", "空格 / Enter 开关", "r 刷新", "Esc 关闭")
 }
 
 func TestMCPPanelTogglesServer(t *testing.T) {
@@ -203,5 +204,27 @@ func TestMCPPanelEmptyList(t *testing.T) {
 	// 空列表里按键不应 panic。
 	for _, k := range []tea.KeyPressMsg{press(tea.KeyDown, 0), typed(" "), typed("h"), typed("l")} {
 		m.Update(k)
+	}
+}
+
+// 选中行整行一种底色：中间不能有样式重置，不然底色只亮到第一个带色的字符为止。
+// 名字补齐成一列，范围和状态才对得齐。
+func TestPanelRowsAlignAndSelectWholeLine(t *testing.T) {
+	p := &mcpPicker{servers: mcpServers(), expanded: map[string]bool{}}
+	for _, raw := range []string{
+		p.row(mcpRow{server: "fs"}, true, 80),
+		(&skillPicker{skills: []SkillInfo{{Name: "pdf", Source: "全局", Desc: "PDF", Enabled: true}}}).row(SkillInfo{Name: "pdf", Source: "全局", Desc: "PDF", Enabled: true}, true, 80),
+	} {
+		body := strings.TrimSuffix(raw, "\x1b[m")
+		if strings.Contains(body, "\x1b[m") || strings.Contains(body, "\x1b[0m") {
+			t.Errorf("选中行中间不该有样式重置: %q", raw)
+		}
+		if got := ansi.StringWidth(raw); got != 80 {
+			t.Errorf("选中行应铺满整行，宽 %d", got)
+		}
+	}
+	a, b := ansi.Strip(p.row(mcpRow{server: "github"}, false, 80)), ansi.Strip(p.row(mcpRow{server: "fs"}, false, 80))
+	if strings.Index(a, "全局") != strings.Index(b, "项目") {
+		t.Errorf("范围列没对齐:\n%s\n%s", a, b)
 	}
 }
