@@ -562,9 +562,19 @@ func TestFilesAreConfinedToSessionImages(t *testing.T) {
 	}
 }
 
+// 仓库里提交的占位页一定嵌进了程序：没构建前端时 sprout web 靠它说明情况。
+func TestEmbeddedPlaceholder(t *testing.T) {
+	b, err := embedded.ReadFile("dist/" + placeholderFile)
+	if err != nil || !strings.Contains(string(b), "没有带 WebUI 前端") {
+		t.Fatalf("占位页没有嵌入: %v", err)
+	}
+}
+
 // 没构建前端时给占位页；构建过就给 index.html；/api 下写错的地址不被单页回退吞掉。
+// 用固定的文件表而不是嵌入的产物：本地构建过前端时嵌入的是真正的 index.html。
 func TestStatic(t *testing.T) {
-	e := newTestEnv(t, Options{})
+	placeholder, _ := embedded.ReadFile("dist/" + placeholderFile)
+	e := newTestEnv(t, Options{Dist: fstest.MapFS{placeholderFile: {Data: placeholder}}})
 	for _, p := range []string{"/", "/some/route"} {
 		r := e.get(p, false)
 		if body := readBody(t, r); r.StatusCode != 200 || !strings.Contains(body, "没有带 WebUI 前端") {

@@ -35,25 +35,32 @@ func main() {
 	out := flag.String("out", "release", "输出目录，相对路径以仓库根为基准")
 	notes := flag.String("notes", "", "发布说明正文，默认 docs/releases/<版本号>.md")
 	check := flag.Bool("check", true, "构建前依次运行 go build / go vet / go test")
+	web := flag.Bool("web", true, "先构建 WebUI 前端（pnpm），再嵌进程序；false 时发布的程序不带前端，只在明确不要时用")
 	flag.Parse()
 
 	v := *version
 	if v == "" {
 		v = time.Now().Format(versionLayout)
 	}
-	if err := run(v, *out, *notes, *check); err != nil {
+	if err := run(v, *out, *notes, *check, *web); err != nil {
 		fmt.Fprintln(os.Stderr, "错误:", err)
 		os.Exit(1)
 	}
 }
 
-func run(version, out, notesPath string, check bool) error {
+func run(version, out, notesPath string, check, web bool) error {
 	if !validVersion(version) {
 		return fmt.Errorf("版本号 %q 不合法：用日期，如 2026.11.12（可加后缀，如 -rc.1）", version)
 	}
 	root, err := moduleRoot()
 	if err != nil {
 		return err
+	}
+	// 前端要先构建：产物经 go:embed 进程序，后面的检查与交叉编译用的都是它。
+	if web {
+		if err := buildWeb(root); err != nil {
+			return err
+		}
 	}
 	if check {
 		if err := runChecks(root); err != nil {
@@ -193,6 +200,32 @@ func moduleRoot() (string, error) {
 		}
 		dir = parent
 	}
+}
+
+// buildWeb 按锁文件装依赖、跑前端测试、构建到 internal/webui/dist。没有 pnpm 时直接报错，
+// 不发一个打开只有占位页的版本。
+func buildWeb(root string) error {
+	if _, err := exec.LookPath("pnpm"); err != nil {
+		return errors.New("找不到 pnpm，无法构建 WebUI 前端；装好 pnpm 再发布，或明确不要前端时加 -web=false")
+	}
+	for _, args := range [][]string{
+		{"--dir", "web", "install", "--frozen-lockfile"},
+		{"--dir", "web", "test"},
+		{"--dir", "web", "build"},
+	} {
+		fmt.Println("pnpm", strings.Join(args, " "))
+		cmd := exec.Command("pnpm", args...)
+		cmd.Dir = root
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("pnpm %s 失败，先修好再发布: %w", args[2], err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "internal", "webui", "dist", "index.html")); err != nil {
+		return fmt.Errorf("前端构建后没有找到 internal/webui/dist/index.html: %w", err)
+	}
+	fmt.Println()
+	return nil
 }
 
 func runChecks(root string) error {

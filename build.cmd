@@ -62,9 +62,26 @@ set "VERSION=dev"
 for /f "delims=" %%v in ('git describe --tags --always --dirty 2^>nul') do set "VERSION=%%v"
 rem Only write bin\sprout.exe; other files in bin\ belong to the user.
 if not exist bin mkdir bin
+rem The WebUI front end is embedded into the binary. Build it first when pnpm is
+rem available; without pnpm the binary still builds and sprout web shows a
+rem placeholder page.
+call :web || exit /b 1
 echo Building bin\sprout.exe, version %VERSION%
 set "CGO_ENABLED=0"
 go build -trimpath -ldflags "-X main.version=%VERSION%" -o bin\sprout.exe ./cmd/sprout
 if errorlevel 1 exit /b 1
 echo Done: bin\sprout.exe
+exit /b 0
+
+:web
+where pnpm >nul 2>&1
+if errorlevel 1 (
+    echo pnpm was not found: skipping the WebUI front end, sprout web will show a placeholder page
+    exit /b 0
+)
+echo Building WebUI front end
+call pnpm --dir web install --frozen-lockfile
+if errorlevel 1 exit /b 1
+call pnpm --dir web build
+if errorlevel 1 exit /b 1
 exit /b 0

@@ -21,10 +21,11 @@ release.cmd 2026.11.12-rc.1
 
 工具会依次做：
 
-1. `go build ./...`、`go vet ./...`、`go test ./...`，任何一步失败就停下，不会产出半成品。（`-check=false` 可跳过，只在你已经单独验证过时用。）
-2. 交叉编译八个目标，`CGO_ENABLED=0`、`-trimpath`、`-ldflags "-s -w -X main.version=<版本号>"`。Termux 目标用 `GOOS=android`，不能拿 `linux/arm64` 的产物代替（原因见下方「Termux 必须单独编译」）。
-3. 每个目标打一个包：Windows 用 `.zip`，其余用 `.tar.gz`；包里是顶层目录 `<包名>/`，装着可执行文件和 `README.md`。
-4. 写 `SHA256SUMS.txt` 和 `RELEASE.md`。
+1. 构建 WebUI 前端：`pnpm --dir web install --frozen-lockfile`、`pnpm --dir web test`、`pnpm --dir web build`，产物在 `internal/webui/dist/`，随后经 `go:embed` 进程序。找不到 pnpm 时报错停下；明确不要前端时加 `-web=false`（发出的程序打开 WebUI 只有占位页）。
+2. `go build ./...`、`go vet ./...`、`go test ./...`，任何一步失败就停下，不会产出半成品。（`-check=false` 可跳过，只在你已经单独验证过时用。）
+3. 交叉编译八个目标，`CGO_ENABLED=0`、`-trimpath`、`-ldflags "-s -w -X main.version=<版本号>"`。Termux 目标用 `GOOS=android`，不能拿 `linux/arm64` 的产物代替（原因见下方「Termux 必须单独编译」）。
+4. 每个目标打一个包：Windows 用 `.zip`，其余用 `.tar.gz`；包里是顶层目录 `<包名>/`，装着可执行文件和 `README.md`。
+5. 写 `SHA256SUMS.txt` 和 `RELEASE.md`。
 
 产物在仓库根的 `release/<版本号>/`，已进 `.gitignore`，不随仓库提交。
 

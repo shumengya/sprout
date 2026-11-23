@@ -36,6 +36,34 @@ jobs:
       - name: go test
         run: go test ./...
 
+  web:
+    name: WebUI 前端
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm 版本取 web/package.json 的 packageManager，和本地一致。
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: 安装依赖
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: 类型检查与测试
+        run: |
+          pnpm --dir web typecheck
+          pnpm --dir web test
+
+      - name: 构建
+        run: pnpm --dir web build
+
   release-dry-run:
     name: 发布工具能在 Linux 上跑通
     runs-on: ubuntu-latest
@@ -46,6 +74,16 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # 只验证交叉编译与打包能跑通，不产出可发布的包，也不上传任何东西。
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      # 只验证前端构建、交叉编译与打包能跑通，不产出可发布的包，也不上传任何东西。
       - name: 构建全部平台
         run: go run ./tools/release -check=false -out /tmp/sprout-release

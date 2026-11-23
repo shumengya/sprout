@@ -112,6 +112,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 - [ ] **状态栏的缓存读写**：经中转实测（2026-11-20 实测）：Chat（grok-4.5）的 `cached_tokens`、Responses（gpt-6-sol）的 `input_tokens_details.cached_tokens`、Anthropic（claude-sonnet-5-5）的读写两项都有真实数据，Anthropic 的输入口径（未命中 + 读 + 写）与响应对得上。没确认的：Gemini 的 `cachedContentTokenCount`（实测请求里没出现）、DeepSeek 的 `prompt_cache_hit_tokens`（账户余额不足，HTTP 402）。
 - [ ] **状态栏的内存与 CPU**：只在 Windows 上运行验证过；Linux / Termux 只有解析器的单元测试（Android 8+ 读不了 `/proc/stat`，预期没有 CPU 一项），macOS 不显示这两项。是整机占用，进程内存那一项才是 sprout 自己的。系统负载 Linux 读 `/proc/loadavg`，Windows 用处理器队列长度模拟（只在 Windows 上验证过能读到），macOS 不显示。
 - [ ] **`statusline.jsonc` 的终端实测**：布局解析、颜色校验、隐藏与行号调整都有单元测试，但没有在真实终端里跑过自定义布局（尤其是颜色名写法在各终端配色下的观感）。
+- [ ] **WebUI 的浏览器实测**：用 headless Chrome（playwright-core 驱动本机 Chrome）配合中转的 claude-sonnet-5-5 跑通（2026-11-23 实测）：带工具调用的一轮、后台 explore 子代理（卡片「后台运行中」到报告送达）、生成中排队、`/new`、两个标签页同步、模型列表、会话树、手机宽度。没验证的：Firefox / Safari、真实手机浏览器、图片粘贴与拖拽、MCP 表单与采样确认、局域网监听、长会话的渲染性能，以及没人用眼睛长时间用过。
 - [x] **识图（M2）的真实服务商往返**：四种协议经中转各发了一张小图和一张 4000×3000 的大图（自动缩到 2000×1500），模型都认对了颜色和形状；Gemini 协议的文本、工具、识图也都在真实服务上跑通（2026-11-20 实测）。
 - [x] **换模型后的历史重放**：Claude（开思考、带工具调用）开头的会话依次用 `-c` 换成 Responses、Gemini、Chat 再回到 Claude 恢复，每次都答对了前文的暗号和工具输出（2026-11-20 实测）。TUI 里 `/model` 当场切换走的是同一段重放逻辑，没在真实终端里点过。
 - [ ] **双击 `sprout.exe` 启动**（含出错后等待回车）：用 `Start-Process` 模拟（新开控制台、进程独占）（2026-11-20 实测）：参数错误时进程停住等回车，正常启动时 TUI 保持运行；没有人眼看过窗口里的内容。
@@ -132,7 +133,11 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
   - [x] `sprout serve`（stdio、逐行 JSON-RPC 2.0）、`initialize`、`turn/start`、`turn/cancel`、`event` / `notice` 通知、`session/new`、`shutdown`；
   - [x] `session/list`、`session/resume`（返回重放事件）、`session/rename`、`session/delete`、`session/compact`（可取消）；
   - [x] `model/list`、`model/switch`、`effort/list`、`effort/set`（一轮进行中也能调档位）。
-- [ ] **WebUI（M4）**（`internal/webui`，占位）：独立前端模块，复用 JSON-RPC 事件；`sprout web`。设计稿见 `docs/m4-webui.md`（2026-11-23），§12 有待确认的问题。
+- [x] **WebUI（M4）**（`sprout web`，见 `docs/m4-webui.md`）：
+  - [x] `sprout serve` 补充：`turn/start` 接受图片 base64、`turn/queue` / `turn/unqueue` 排队、`session/current`；
+  - [x] 后端 `internal/webui`（只用标准库）：bridge 转发与 SSE 广播、快照与断线补发、服务端请求广播与 `resolved`、令牌 Cookie、`Host` / `Origin` / `X-Sprout` 校验、`/api/files` 读会话图片、前端 `go:embed`；数据目录 `webui.jsonc`（默认 `127.0.0.1:3939`、自动打开浏览器）；
+  - [x] 前端 `web/`（React + Vite + TypeScript + pnpm + CSS Modules + axios）：对话区（Markdown 与代码高亮、思维链、工具卡片、子代理与后台任务）、输入框（图片粘贴拖拽、斜杠命令、排队条）、会话列表与会话树、模型与思考档位、MCP 表单与采样确认、浅色 / 深色、手机宽度；
+  - [x] `tools/release` 与 CI 构建前端，`build.cmd` 在有 pnpm 时一起构建。
 - [ ] **扩展（M5）**：
   - [x] Anthropic Messages 协议（`internal/provider/anthropic`，已实现并测试）；
   - [x] Google Gemini 协议（`internal/provider/google`，已实现并测试）；

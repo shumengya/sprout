@@ -69,8 +69,9 @@ internal/
   media/                 图片读取、类型嗅探与大小限制
   tui/                   Bubble Tea v2 终端界面
   cli/                   非交互 CLI
-  webui/                 WebUI 模块（占位，未实现）
+  webui/                 WebUI 后端（sprout web：鉴权、JSON-RPC 转发、SSE、嵌入前端）
   rpc/                   JSON-RPC 服务（sprout serve，stdio）
+web/                     WebUI 前端（React + Vite + TypeScript，pnpm；构建产物嵌进程序）
 docs/                    设计文档
 examples/                数据目录各配置文件的模板（与内置模板逐字一致，测试保证）
 tools/release/           发布打包工具
@@ -121,15 +122,15 @@ TUI、WebUI、CLI、JSON-RPC 都只是这套协议的适配器。
 
 ## 当前状态
 
-**M1（最小可用闭环）、M2（识图）与 M5 中的 MCP、skills、子代理已实现。** 终端界面、单次运行、OpenAI Chat / Responses、Anthropic Messages、Gemini 四种协议、`bash` / `powershell` / `read` / `write` / `edit` / `delete` 与外部命令工具、图片输入、JSONL 会话与恢复、自动重试、上下文压缩、MCP 工具接入（`docs/mcp.md`）、Agent Skills（`docs/skills.md`，含 `skills.jsonc` 注册表、`/skills` 面板与 `/技能名` 手动触发）、子代理（`agent` 工具，内置 general / explore，可用 `agents/*.md` 自定义，可转入后台执行，见 `docs/subagents.md`）、`/mcp` 面板、`sprout update` 自动更新（校验后替换程序，TUI 里是 `/update`）、可配置的底部状态栏（数据目录的 `statusline.jsonc`）均可用；M3 JSON-RPC 已实现：`sprout serve` 提供对话、取消、会话管理（新建、列出、恢复、重命名、删除、压缩）与模型、思考程度切换（`docs/rpc.md`）；WebUI 尚未开始。已实现与未实现的逐项清单见 `TODOS.md`；真实模型服务和真实终端的手工验证状态见 `docs/m1-implementation.md` §12、§15 与 `TODOS.md` 第二节。
+**M1（最小可用闭环）、M2（识图）与 M5 中的 MCP、skills、子代理已实现。** 终端界面、单次运行、OpenAI Chat / Responses、Anthropic Messages、Gemini 四种协议、`bash` / `powershell` / `read` / `write` / `edit` / `delete` 与外部命令工具、图片输入、JSONL 会话与恢复、自动重试、上下文压缩、MCP 工具接入（`docs/mcp.md`）、Agent Skills（`docs/skills.md`，含 `skills.jsonc` 注册表、`/skills` 面板与 `/技能名` 手动触发）、子代理（`agent` 工具，内置 general / explore，可用 `agents/*.md` 自定义，可转入后台执行，见 `docs/subagents.md`）、`/mcp` 面板、`sprout update` 自动更新（校验后替换程序，TUI 里是 `/update`）、可配置的底部状态栏（数据目录的 `statusline.jsonc`）均可用；M3 JSON-RPC 已实现：`sprout serve` 提供对话、取消、会话管理（新建、列出、恢复、重命名、删除、压缩）与模型、思考程度切换（`docs/rpc.md`）；M4 WebUI 已实现：`sprout web` 在本机起服务，浏览器里对话、看工具与子代理进度、管理会话与分支、切换模型与思考程度（`docs/m4-webui.md`）。已实现与未实现的逐项清单见 `TODOS.md`；真实模型服务和真实终端的手工验证状态见 `docs/m1-implementation.md` §12、§15 与 `TODOS.md` 第二节。
 
 ## 路线图
 
 - **M0 设计**：README、AGENTS.md、M1 详细计划（`docs/m1-minimal.md`）。
 - **M1 内核 + TUI + CLI**（已完成）：ReAct 循环、OpenAI Chat Completions + Responses、`bash` / `powershell`、Bubble Tea v2 TUI、单次 CLI、JSONL 会话。
 - **M2 识图**（已完成）：四种协议的图片输入、会话保存图片、不支持视觉的模型自动降级，见 `docs/m2-vision.md`。
-- **M3 JSON-RPC**：会话管理、流式事件、取消。
-- **M4 WebUI**：独立前端模块，复用 JSON-RPC 事件。
+- **M3 JSON-RPC**（已完成）：会话管理、流式事件、取消，见 `docs/rpc.md`。
+- **M4 WebUI**（已完成）：前端经 JSON-RPC 接入同一个内核，见 `docs/m4-webui.md`。
 - **M5 扩展**：MCP、skills、子代理（均已实现，见 `docs/mcp.md`、`docs/skills.md`、`docs/subagents.md`）、搜索与 web 等更多工具。
 
 M1 与 M2 之间还陆续补入了 Anthropic Messages、Gemini、`read` / `write` / `edit` / `delete`、外部命令工具、会话恢复与上下文压缩，它们不单独占里程碑编号。
@@ -155,10 +156,11 @@ sprout update          # 更新到 GitHub Releases 上的最新版本（校验�
 
 其他程序可以用 `sprout serve` 通过 stdin / stdout 上的 JSON-RPC 2.0 驱动 Sprout，协议见 `docs/rpc.md`。
 
-后续里程碑的目标用法（尚未实现）：
+`sprout web` 在浏览器里使用 Sprout：默认监听 `127.0.0.1:3939` 并自动打开浏览器，终端里打印带登录令牌的地址；监听地址、是否打开浏览器在数据目录的 `webui.jsonc` 里改。从源码构建时要先构建前端（需要 pnpm），否则页面只有一张占位说明：
 
 ```bash
-sprout web             # WebUI
+pnpm --dir web install && pnpm --dir web build
+go build -o bin/sprout.exe ./cmd/sprout
 ```
 
 ## 非目标

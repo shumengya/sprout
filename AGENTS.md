@@ -6,7 +6,7 @@
 
 Sprout 是 Go 编写的跨平台通用型 agent runtime：内核是 ReAct 循环，TUI / WebUI / CLI / JSON-RPC 四种入口共用同一套会话与工具。模块路径 `github.com/shumengya/sprout`，Go 1.27+。
 
-M1（最小可用闭环）、M2（识图）已实现，M5 中的 MCP、Agent Skills 与子代理也已实现：ReAct 循环、OpenAI Chat Completions + Responses、Anthropic Messages、Gemini、`bash` + `powershell` + `read` + `write` + `edit` + `delete` 与外部命令工具、Bubble Tea v2 TUI（含 `/mcp`、`/skills` 面板）、`sprout run`、`sprout update`、JSONL 会话与恢复、自动重试与上下文压缩、MCP 客户端（`mcp.jsonc`；工具、资源、提示词、elicitation、sampling、MRTR 与 OAuth 登录 `sprout mcp login`）、技能注册表（`skills.jsonc`）与手动触发（`/技能名 任务`）、子代理（`agent` 工具，`agents/*.md` 自定义类型）；M3 JSON-RPC 也已实现：`sprout serve` 提供对话、取消、会话管理与模型、思考程度切换（`docs/rpc.md`）。M1 范围与实现差异见 `docs/m1-minimal.md`、`docs/m1-implementation.md`（§15 列出了与原计划的差异和尚未验证的部分），识图设计见 `docs/m2-vision.md`，MCP、技能与子代理见 `docs/mcp.md`、`docs/skills.md`、`docs/subagents.md`，逐项的完成与待办状态见 `TODOS.md`。未经用户确认，不要提前实现后续里程碑（WebUI）。
+M1（最小可用闭环）、M2（识图）已实现，M5 中的 MCP、Agent Skills 与子代理也已实现：ReAct 循环、OpenAI Chat Completions + Responses、Anthropic Messages、Gemini、`bash` + `powershell` + `read` + `write` + `edit` + `delete` 与外部命令工具、Bubble Tea v2 TUI（含 `/mcp`、`/skills` 面板）、`sprout run`、`sprout update`、JSONL 会话与恢复、自动重试与上下文压缩、MCP 客户端（`mcp.jsonc`；工具、资源、提示词、elicitation、sampling、MRTR 与 OAuth 登录 `sprout mcp login`）、技能注册表（`skills.jsonc`）与手动触发（`/技能名 任务`）、子代理（`agent` 工具，`agents/*.md` 自定义类型）；M3 JSON-RPC 也已实现：`sprout serve` 提供对话、取消、排队、会话管理与模型、思考程度切换（`docs/rpc.md`）；M4 WebUI 也已实现：`sprout web`（`internal/webui` + 前端 `web/`，设计见 `docs/m4-webui.md`）。M1 范围与实现差异见 `docs/m1-minimal.md`、`docs/m1-implementation.md`（§15 列出了与原计划的差异和尚未验证的部分），识图设计见 `docs/m2-vision.md`，MCP、技能与子代理见 `docs/mcp.md`、`docs/skills.md`、`docs/subagents.md`，逐项的完成与待办状态见 `TODOS.md`。
 
 ## 常用命令
 
@@ -17,6 +17,8 @@ go build ./...
 go test ./...
 go vet ./...
 ```
+
+改了 `web/` 时再跑 `pnpm --dir web typecheck`、`pnpm --dir web test`、`pnpm --dir web build`（Node 依赖一律用 pnpm）。前端产物输出到 `internal/webui/dist/` 并经 `go:embed` 进程序；这个目录只提交 `placeholder.html`，其余在 `.gitignore` 里，不装 Node 也能 `go build`（页面只有占位说明）。`build.cmd` 在找得到 pnpm 时会先构建前端。
 
 开发时用 `go run ./cmd/sprout --data-dir ./data/.sprout`；`go run` 的二进制在临时目录，不显式指定数据目录会报错。构建发布二进制：`go build -o bin/sprout.exe ./cmd/sprout`（`bin/` 与 `data/` 已在 `.gitignore`）。
 
@@ -79,6 +81,8 @@ go vet ./...
 - 后台工具调用（`internal/agent/background.go`）的进度经非阻塞队列交给主 goroutine，结果只能在安全点（一批工具结果之后、模型答完后的等待中、一轮收尾时）作为用户消息送进历史；`cancelled` / `fail` / 超过步数在写中断说明或 `error` 之前必须先 `stopBackground`，否则等待中被取消会留下两条连续的 assistant 消息。`Run` 返回前后台任务必须全部结束，agent 只在空闲时重建的约定才成立。
 - `sprout update` 依赖 tag 与产物文件名同 `tools/release` 生成的一致（`sprout_<版本>_<平台>.<后缀>`）；改发布命名或平台名时要同步 `cmd/sprout/update.go` 的 `platformName`。它不需要数据目录。自动替换必须先通过 `SHA256SUMS.txt` 校验和新程序的 `--version` 试运行，任何一步失败都不能动原程序；Windows 正在运行的 exe 不能覆盖，只能先改名成 `.old`（下次启动时清理），所以别改成直接写文件。
 - 数据目录用 `os.Executable()` 定位，`go run` 时二进制在临时目录；开发时显式传 `--data-dir ./data/.sprout`，不要用 cwd 当默认。目录不可写时明确报错，不要静默回退到 `~/.sprout`。
+- `internal/webui` 只依赖标准库、只收发 JSON-RPC 的行，不 import `internal/agent` 或 `internal/rpc`；WebUI 要的新能力先加到 `sprout serve` 的方法里（同步 `docs/rpc.md`），再在前端用。它的安全校验（只监听本机、令牌 Cookie、`Host` / `Origin` / `X-Sprout` 检查、`/api/files` 路径限制、Markdown 净化与外部图片拦截）都有测试，默认完全权限下它们就是远程执行的门，别为方便调试放宽。
+- 前端的对话区只有一个纯函数 reducer（`web/src/state/transcript.ts`），实时事件和快照、恢复会话的历史都走它，规则以 TUI 的 `onEvent` 为准；改 TUI 的事件显示规则时同步改它和它的测试。
 - 所有路径处理用 `filepath`，不要手拼 `/` 或 `\`。
 
 ## 完成标准
@@ -91,7 +95,7 @@ go vet ./...
 
 ## 不要做
 
-- 不要越过里程碑提前实现权限模块或 WebUI。子代理已按用户要求实现一层的 `agent` 工具，并按用户要求支持转入后台（一轮内的后台任务）；给运行中的子代理追加消息、跨轮的后台任务等扩展要先经用户确认。MCP 的工具结果图片、Resources、Prompts、Elicitation、MRTR、Sampling、OAuth 均已按用户要求实现（剩余限制见 `docs/mcp.md`「已知限制」），在此之外的 MCP 能力（如 `resources/subscribe`、url 模式 elicitation、CIMD）仍要先经用户确认。`sprout update` 只更新程序本身，不要顺带改数据目录里的配置。
+- 不要越过里程碑提前实现权限模块。WebUI 已按 `docs/m4-webui.md` 实现，该文档 §1「M4 不做」里的内容（网页终端、并行多会话、配置面板、HTTPS 与多用户）要先经用户确认。子代理已按用户要求实现一层的 `agent` 工具，并按用户要求支持转入后台（一轮内的后台任务）；给运行中的子代理追加消息、跨轮的后台任务等扩展要先经用户确认。MCP 的工具结果图片、Resources、Prompts、Elicitation、MRTR、Sampling、OAuth 均已按用户要求实现（剩余限制见 `docs/mcp.md`「已知限制」），在此之外的 MCP 能力（如 `resources/subscribe`、url 模式 elicitation、CIMD）仍要先经用户确认。`sprout update` 只更新程序本身，不要顺带改数据目录里的配置。
 - 不要为 TUI 或演示引入假模型、假工具、回显模式；测试替身只允许放在 `_test.go`。
 - 不要复制 Crush / Codex / Claude Code 的代码；参考设计可以，注意 Crush 是 FSL-1.1-MIT。
 - 不要提交 `.env`、API key、`auth.json`、构建产物。
@@ -104,7 +108,7 @@ go vet ./...
 - M1 最小实现计划：`docs/m1-minimal.md`
 - M1 详细实现与落地后的差异：`docs/m1-implementation.md`
 - 识图（图片输入）：`docs/m2-vision.md`
-- WebUI 设计（未实现）：`docs/m4-webui.md`
+- WebUI（`sprout web`、bridge、安全、前端结构）：`docs/m4-webui.md`
 - 工具注册与外部命令工具：`docs/tools.md`
 - MCP 客户端与 `/mcp` 面板：`docs/mcp.md`
 - 技能注册表、`/skills` 面板与手动触发：`docs/skills.md`
