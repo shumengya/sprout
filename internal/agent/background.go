@@ -142,6 +142,7 @@ func (t *turn) deliverBackground() bool {
 	for _, r := range done {
 		r.fin.Content = r.content
 		note := backgroundNote(r.fin)
+		r.fin.TokensEst = EstimateTokens(note)
 		t.a.history = append(t.a.history, NewTextMessage(RoleUser, note))
 		t.out.Emit(event.BackgroundFinished{Result: r.fin, Message: note})
 	}

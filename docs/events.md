@@ -23,7 +23,7 @@
 | `reasoning.delta` | `ReasoningDelta` | `Text` | 不落盘 |
 | `message.completed` | `MessageCompleted` | `Content`、`Reasoning`、`ToolCalls`、`StopReason`、`ReasoningTokensEst`、`Native` | `assistant` |
 | `tool.requested` | `ToolRequested` | `Call{ID, Name, Arguments}` | 不落盘（信息已在 `assistant.tool_calls` 里） |
-| `tool.finished` | `ToolFinished` | `ID`、`Name`、`Command`、`Stdout`、`Stderr`、`ExitCode`、`Truncated`、`TimedOut`、`Cancelled`、`Duration`、`Content`、`Err`、`Images`、`Background` | `tool` |
+| `tool.finished` | `ToolFinished` | `ID`、`Name`、`Command`、`Stdout`、`Stderr`、`ExitCode`、`Truncated`、`TimedOut`、`Cancelled`、`Duration`、`Content`、`Err`、`Images`、`Background`、`TokensEst` | `tool` |
 | `background.finished` | `BackgroundFinished` | `Result`（字段同 `ToolFinished`）、`Message` | `background` |
 | `usage` | `Usage` | `InputTokens`、`OutputTokens`、`TotalTokens`、`ReasoningTokens`、`CacheReadTokens`、`CacheWriteTokens` | `usage` |
 | `retrying` | `Retrying` | `Attempt`、`Max`、`Delay`、`Reason` | `retry`（仅审计） |
@@ -57,6 +57,7 @@ surface 可以依赖下面这些规则，内核和测试保证它们成立。
 - **`MessageCompleted.ReasoningTokensEst`**：内核对思维链的 token 估算（`agent.EstimateTokens`），供界面在服务端没报告 `Usage.ReasoningTokens` 时显示。它不落盘，恢复会话时重新计算。
 - **`MessageCompleted.Native`**：协议原始内容，比如带签名的 Anthropic 思考块、Responses 的 reasoning 条目、Gemini 的 `thoughtSignature`。只有同一协议、同一模型才能回传（`Native.Usable`），界面不需要它。
 - **`ToolFinished`**：`Stdout` / `Stderr` 是未经预览截断的完整输出，但已受工具自身 50KB 上限约束。`Content` 是回给模型的完整文本，会话恢复时原样还原。`Err` 非空表示工具没能产出正常结果（参数无效、进程起不来等）。工具的任何失败都只转成 tool 消息回给模型，不终止这一轮。`Images` 是工具正常结束时结果里附带的图片（如 MCP 工具返回的截图），失败或取消时为空；运行时带 `Data`（base64），记录器落盘后回填 `Path`，重放出的事件带 `Path`、没有 `Data`。
+- **`ToolFinished.TokensEst`**：内核对 `Content` 的 token 估算（`agent.EstimateTokens`），即这次结果交给模型、占进上下文的大致长度，不含图片。界面在工具卡片的状态行显示它。和 `ReasoningTokensEst` 一样不落盘，恢复会话时按记录里的 `content` 重新计算；`background.finished` 的 `Result.TokensEst` 是送进历史的那条消息的估算。
 - **`ToolFinished.Background`**：为 true 表示这次调用转入了后台（工具声明了 `tool.Backgroundable`，模型在参数里写了 `run_in_background: true`）。`Content` 是当场回给模型的占位说明，其余结果字段为空，界面应把这次调用显示成“后台运行中”。
 - **`BackgroundFinished`**：后台调用结束、结果送进历史时发出。`Result` 是真正的结果，字段含义同 `ToolFinished`（`Background` 为 false，不带图片）；`Message` 是作为一条用户消息写进历史的完整文本（`[后台任务已结束：<工具>，任务编号 <ID>]` 加 `Result.Content`），会话恢复时原样还原。之后内核会再请求一次模型，让它处理这个结果。
 - **`Usage`**：`InputTokens` 统一是“全部输入”的口径，包含命中缓存（`CacheReadTokens`）和写入缓存（`CacheWriteTokens`）的部分，各协议在适配器里归一（如 Gemini 的 `candidatesTokenCount` 不含思考 token，适配器把 `thoughtsTokenCount` 加回 `OutputTokens`）。`ReasoningTokens` 是 `OutputTokens` 里用于思维链的部分。provider 不报告的字段为 0。

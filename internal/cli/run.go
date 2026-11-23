@@ -130,9 +130,16 @@ func toolSummary(e event.ToolFinished) string {
 	case e.TimedOut:
 		return "超时被终止，耗时 " + dur(e.Duration)
 	}
-	s := fmt.Sprintf("exit %d，%s", e.ExitCode, dur(e.Duration))
+	s := "成功"
+	if e.ExitCode != 0 {
+		s = fmt.Sprintf("失败（退出码 %d）", e.ExitCode)
+	}
+	s += " · " + dur(e.Duration)
+	if e.TokensEst > 0 {
+		s += fmt.Sprintf(" · 约 %d token", e.TokensEst)
+	}
 	if e.Truncated {
-		s += "，输出已截断"
+		s += " · 输出已截断"
 	}
 	return s
 }

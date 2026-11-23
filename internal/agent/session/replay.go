@@ -39,6 +39,7 @@ func (r *replayer) flush() {
 			m.ToolID = c.ID
 			r.st.Events = append(r.st.Events, event.ToolFinished{
 				ID: c.ID, Name: c.Name, Cancelled: true, Err: interruptedReply, Content: interruptedReply,
+				TokensEst: agent.EstimateTokens(interruptedReply),
 			})
 		}
 		r.history = append(r.history, m)
@@ -89,6 +90,7 @@ func (r *replayer) handle(rec rawRec) {
 			ID: rec.ToolCallID, Name: rec.Name, Command: rec.Command, Stdout: rec.Stdout, Stderr: rec.Stderr,
 			ExitCode: rec.ExitCode, Truncated: rec.Truncated, TimedOut: rec.TimedOut, Cancelled: rec.Cancelled,
 			Duration: time.Duration(rec.DurationMS) * time.Millisecond, Err: rec.Error, Content: rec.Content,
+			TokensEst: agent.EstimateTokens(rec.Message),
 		}, Message: rec.Message})
 	case "interrupted":
 		r.flush()
@@ -181,7 +183,7 @@ func (r *replayer) tool(rec rawRec) {
 		ID: call.ID, Name: rec.Name, Command: rec.Command, Stdout: rec.Stdout, Stderr: rec.Stderr,
 		ExitCode: rec.ExitCode, Truncated: rec.Truncated, TimedOut: rec.TimedOut, Cancelled: rec.Cancelled,
 		Duration: time.Duration(rec.DurationMS) * time.Millisecond, Err: rec.Error, Content: content, Images: images,
-		Background: rec.Background,
+		Background: rec.Background, TokensEst: agent.EstimateTokens(content),
 	})
 }
 

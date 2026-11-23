@@ -81,16 +81,32 @@ export function outputLines(r: ToolResult): string[] {
   return text === "" ? [] : text.split("\n");
 }
 
-export type Tone = "faint" | "warn" | "error" | "normal";
+export type Tone = "faint" | "warn" | "error" | "ok" | "normal";
 
-// toolStatus 是工具卡片下面那一行状态。
-export function toolStatus(r: ToolResult): { text: string; tone: Tone } {
-  if (r.cancelled) return { text: "已取消", tone: "warn" };
-  if (r.error) return { text: "失败：" + r.error.split("\n")[0], tone: "error" };
-  if (r.timedOut) return { text: "超时被终止，耗时 " + fmtDur(r.durationMs), tone: "warn" };
-  let text = `${outputLines(r).length} 行，exit ${r.exitCode}，${fmtDur(r.durationMs)}`;
-  if (r.truncated) text += "，输出已截断";
-  return { text, tone: r.exitCode !== 0 ? "error" : "normal" };
+export interface ToolStatusText {
+  label: string; // 成功 / 失败（退出码 N）/ 已取消 …，按 tone 着色
+  detail: string; // 行数、耗时、这次结果占的上下文，淡色
+  tone: Tone;
+  text: string; // label 与 detail 拼成的一行
+}
+
+// toolStatus 是工具卡片下面那一行：先说成功还是失败，再给行数、耗时和结果占进上下文的 token 估算。
+// 退出码只在失败时才写出来，与 TUI 一致。
+export function toolStatus(r: ToolResult): ToolStatusText {
+  const tokens = r.tokensEst > 0 ? ` · 约 ${fmtTokens(r.tokensEst)} token` : "";
+  const make = (label: string, detail: string, tone: Tone): ToolStatusText => ({
+    label,
+    detail,
+    tone,
+    text: detail ? `${label} · ${detail}` : label,
+  });
+  if (r.cancelled) return make("已取消", "", "warn");
+  if (r.error) return make("失败：" + r.error.split("\n")[0], "", "error");
+  if (r.timedOut) return make("超时被终止", "耗时 " + fmtDur(r.durationMs) + tokens, "warn");
+  const n = outputLines(r).length;
+  let detail = (n > 0 ? `${n} 行` : "无输出") + " · " + fmtDur(r.durationMs) + tokens;
+  if (r.truncated) detail += " · 输出已截断";
+  return r.exitCode !== 0 ? make(`失败（退出码 ${r.exitCode}）`, detail, "error") : make("成功", detail, "ok");
 }
 
 type Compacted = Extract<WireEvent, { kind: "compacted" }>;

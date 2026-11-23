@@ -392,6 +392,7 @@ function blankResult(id: string, name: string): ToolResult {
     content: "",
     error: "",
     images: [],
+    tokensEst: 0,
   };
 }
 

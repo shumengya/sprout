@@ -101,4 +101,5 @@ func toolFields(m map[string]any, e event.ToolFinished) {
 	m["content"], m["error"] = e.Content, e.Err
 	// 工具结果里的图片同样只给元数据；要看原图从会话目录的 <会话名>.images/ 读。
 	m["images"] = wireImages(e.Images)
+	m["tokensEst"] = e.TokensEst
 }

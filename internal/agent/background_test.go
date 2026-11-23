@@ -350,3 +350,25 @@ func TestSplitBackground(t *testing.T) {
 		}
 	}
 }
+
+// 每个工具结果都带上 Content 的 token 估算，界面据此显示这次结果占了多少上下文。
+func TestToolFinishedCarriesTokenEstimate(t *testing.T) {
+	p := &scripted{steps: []scriptStep{
+		callTools(call("1", "echo", `{}`)),
+		say("好"),
+	}}
+	ag := newAgent(t, p, registry(t, okTool("echo", tool.Result{Command: "echo", Stdout: strings.Repeat("输出内容 ", 50)})), nil)
+	var c collector
+	if err := ag.Run(context.Background(), Input{Text: "q"}, &c); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range c.events {
+		if f, ok := e.(event.ToolFinished); ok {
+			if f.TokensEst == 0 || f.TokensEst != EstimateTokens(f.Content) {
+				t.Errorf("TokensEst = %d，Content 估算 = %d", f.TokensEst, EstimateTokens(f.Content))
+			}
+			return
+		}
+	}
+	t.Fatal("没有 ToolFinished")
+}

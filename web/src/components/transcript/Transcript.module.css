@@ -28,6 +28,9 @@
 .error {
   color: var(--error);
 }
+.ok {
+  color: var(--ok);
+}
 
 /* 用户消息：不加前缀，靠颜色和左边线与回答区分。 */
 .user {

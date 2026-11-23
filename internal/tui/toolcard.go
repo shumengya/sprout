@@ -114,16 +114,29 @@ func (e *entry) statusLine() string {
 		msg, _, _ := strings.Cut(sanitize(f.Err), "\n")
 		return styErr.Render("失败：" + msg)
 	case f.TimedOut:
-		return styWarn.Render("超时被终止，耗时 " + fmtDur(f.Duration))
+		return styWarn.Render("超时被终止") + styFaint.Render(" · 耗时 "+fmtDur(f.Duration)+tokensPart(f))
 	}
-	s := fmt.Sprintf("%d 行，exit %d，%s", len(outputLines(f)), f.ExitCode, fmtDur(f.Duration))
+	// 结果先说成功还是失败，再给行数、耗时和这次结果占的上下文；退出码只在失败时才有意义。
+	detail := "无输出"
+	if n := len(outputLines(f)); n > 0 {
+		detail = fmt.Sprintf("%d 行", n)
+	}
+	detail += " · " + fmtDur(f.Duration) + tokensPart(f)
 	if f.Truncated {
-		s += "，输出已截断"
+		detail += " · 输出已截断"
 	}
 	if f.ExitCode != 0 {
-		return styErr.Render(s)
+		return styErr.Render(fmt.Sprintf("失败（退出码 %d）", f.ExitCode)) + styFaint.Render(" · "+detail)
 	}
-	return s
+	return styOK.Render("成功") + styFaint.Render(" · "+detail)
+}
+
+// tokensPart 是结果占进上下文的估算，前面带分隔符；没有估算（旧事件）时为空。
+func tokensPart(f event.ToolFinished) string {
+	if f.TokensEst <= 0 {
+		return ""
+	}
+	return " · 约 " + fmtTokens(f.TokensEst) + " token"
 }
 
 // outputLines 合并 stdout 与 stderr，作为预览与行数统计的来源。

@@ -108,7 +108,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `message.delta` / `reasoning.delta` | `text` |
 | `message.completed` | `content`、`reasoning`、`toolCalls: [{id, name, arguments}]`、`stopReason`、`reasoningTokensEst` |
 | `tool.requested` | `id`、`name`、`arguments`（原始 JSON 字符串） |
-| `tool.finished` | `id`、`name`、`command`、`stdout`、`stderr`、`exitCode`、`truncated`、`timedOut`、`cancelled`、`durationMs`、`content`、`error`、`images: [{name, mediaType, bytes, path?}]`（不含 base64；`path` 相对会话目录）、`background`：为 true 表示调用转入了后台，`content` 是占位说明，结果之后以同一 `id` 的 `background.finished` 推送 |
+| `tool.finished` | `id`、`name`、`command`、`stdout`、`stderr`、`exitCode`、`truncated`、`timedOut`、`cancelled`、`durationMs`、`content`、`error`、`images: [{name, mediaType, bytes, path?}]`（不含 base64；`path` 相对会话目录）、`tokensEst`：内核对 `content` 的 token 估算（这次结果占进上下文的大致长度）、`background`：为 true 表示调用转入了后台，`content` 是占位说明，结果之后以同一 `id` 的 `background.finished` 推送 |
 | `background.finished` | 字段同 `tool.finished`（没有 `background`，`images` 总为空），另有 `message`：作为用户消息写进历史的完整文本。一定在这一轮的 `turn.finished` 之前（见 `docs/events.md`） |
 | `usage` | `inputTokens`、`outputTokens`、`totalTokens`、`reasoningTokens`、`cacheReadTokens`、`cacheWriteTokens` |
 | `retrying` | `attempt`、`max`、`delayMs`、`reason` |

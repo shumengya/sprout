@@ -51,7 +51,7 @@ func TestToolProgressGoesToStderrOnly(t *testing.T) {
 	if code != ExitOK || out != "入口是 main.go\n" {
 		t.Fatalf("stdout 只应有答案: code=%d stdout=%q", code, out)
 	}
-	for _, want := range []string{"[powershell] Get-ChildItem", "exit 0，1.2s"} {
+	for _, want := range []string{"[powershell] Get-ChildItem", "成功 · 1.2s"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr 缺少 %q: %q", want, errOut)
 		}
@@ -60,11 +60,12 @@ func TestToolProgressGoesToStderrOnly(t *testing.T) {
 
 func TestToolFailureSummaries(t *testing.T) {
 	cases := map[string]event.ToolFinished{
-		"已取消":        {Cancelled: true},
-		"失败: 起不来":    {Err: "起不来\n第二行"},
-		"超时被终止":      {TimedOut: true, Duration: 2 * time.Second},
-		"输出已截断":      {Truncated: true},
-		"exit 3，5ms": {ExitCode: 3, Duration: 5 * time.Millisecond},
+		"已取消":                    {Cancelled: true},
+		"失败: 起不来":                {Err: "起不来\n第二行"},
+		"超时被终止":                  {TimedOut: true, Duration: 2 * time.Second},
+		"输出已截断":                  {Truncated: true},
+		"失败（退出码 3） · 5ms":        {ExitCode: 3, Duration: 5 * time.Millisecond},
+		"成功 · 5ms · 约 120 token": {Duration: 5 * time.Millisecond, TokensEst: 120},
 	}
 	for want, fin := range cases {
 		if got := toolSummary(fin); !strings.Contains(got, want) {
@@ -187,7 +188,7 @@ func TestBackgroundToolProgress(t *testing.T) {
 	if out != "好了\n" {
 		t.Fatalf("stdout = %q", out)
 	}
-	for _, want := range []string{"[agent] 查找", "└ 已转入后台", "[agent] 后台任务结束（c1）：exit 0，2.0s"} {
+	for _, want := range []string{"[agent] 查找", "└ 已转入后台", "[agent] 后台任务结束（c1）：成功 · 2.0s"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr 缺少 %q: %q", want, errOut)
 		}

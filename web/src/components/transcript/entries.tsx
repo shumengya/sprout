@@ -8,6 +8,7 @@ import styles from "./Transcript.module.css";
 
 const toneClass: Record<Tone, string> = {
   normal: "",
+  ok: styles.ok,
   faint: styles.faint,
   warn: styles.warn,
   error: styles.error,
@@ -90,10 +91,10 @@ function Thinking({ entry }: { entry: Extract<Entry, { kind: "thinking" }> }) {
 function ToolCard({ entry }: { entry: Extract<Entry, { kind: "tool" }> }) {
   const [open, setOpen] = useState(false);
   const r = entry.result;
-  let status: { text: string; tone: Tone };
-  if (entry.status === "running") status = { text: "运行中…", tone: "faint" };
-  else if (entry.status === "background") status = { text: "后台运行中…", tone: "faint" };
-  else status = r ? toolStatus(r) : { text: "", tone: "faint" };
+  let status: { label: string; detail: string; tone: Tone };
+  if (entry.status === "running") status = { label: "运行中…", detail: "", tone: "faint" };
+  else if (entry.status === "background") status = { label: "后台运行中…", detail: "", tone: "faint" };
+  else status = r ? toolStatus(r) : { label: "", detail: "", tone: "faint" };
   const lines = r && entry.status === "done" ? outputLines(r) : [];
   const shown = open ? lines : lines.slice(0, previewMax);
   const foldable = entry.status !== "running";
@@ -104,7 +105,10 @@ function ToolCard({ entry }: { entry: Extract<Entry, { kind: "tool" }> }) {
         <span className={styles.toolName}>{entry.name}</span>
         <span className={styles.toolArgs}>({open ? entry.command : command})</span>
       </button>
-      <div className={`${styles.toolStatus} ${toneClass[status.tone]}`}>└ {status.text}</div>
+      <div className={styles.toolStatus}>
+        └ <span className={toneClass[status.tone]}>{status.label}</span>
+        {status.detail && <span className={styles.faint}> · {status.detail}</span>}
+      </div>
       {entry.sub && <Subagent sub={entry.sub} open={open} />}
       {shown.length > 0 && <pre className={styles.output}>{shown.join("\n")}</pre>}
       {lines.length > shown.length && (

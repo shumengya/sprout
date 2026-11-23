@@ -133,14 +133,15 @@ func (t *turn) runTools(calls []ToolCall) error {
 			if m.background {
 				t.startBackground(plan[m.idx].exec)
 				reply := fmt.Sprintf(backgroundReply, call.ID)
-				t.out.Emit(event.ToolFinished{ID: call.ID, Name: call.Name, Content: reply, Background: true})
+				t.out.Emit(event.ToolFinished{ID: call.ID, Name: call.Name, Content: reply, Background: true, TokensEst: EstimateTokens(reply)})
 				results[m.idx] = toolMessage(call.ID, reply)
 			}
 		case m.skipped:
-			t.out.Emit(event.ToolFinished{ID: call.ID, Name: call.Name, Cancelled: true, Err: cancelledToolReply, Content: cancelledToolReply})
+			t.out.Emit(event.ToolFinished{ID: call.ID, Name: call.Name, Cancelled: true, Err: cancelledToolReply, Content: cancelledToolReply,
+				TokensEst: EstimateTokens(cancelledToolReply)})
 			results[m.idx] = toolMessage(call.ID, cancelledToolReply)
 		default:
-			m.fin.Content = m.content
+			m.fin.Content, m.fin.TokensEst = m.content, EstimateTokens(m.content)
 			t.out.Emit(m.fin)
 			results[m.idx] = toolResultMessage(call.ID, m.content, m.fin.Images)
 		}

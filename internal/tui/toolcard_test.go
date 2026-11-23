@@ -22,7 +22,7 @@ func TestToolRunningThenFinished(t *testing.T) {
 	apply(m, event.ToolFinished{ID: "c1", Name: "powershell", Command: "Get-ChildItem",
 		Stdout: "a.go\nb.go\n", ExitCode: 0, Duration: 1500 * time.Millisecond})
 	s := plain(m)
-	mustContain(t, s, "2 行，exit 0，1.5s", "a.go", "b.go")
+	mustContain(t, s, "成功 · 2 行 · 1.5s", "a.go", "b.go")
 	mustNotContain(t, s, "运行中")
 	if n := m.runningTools(); len(n) != 0 {
 		t.Errorf("工具结束后状态行不应再显示工具名: %v", n)
@@ -49,11 +49,13 @@ func TestToolFailureStates(t *testing.T) {
 		fin  event.ToolFinished
 		want []string
 	}{
-		{"非零退出码", event.ToolFinished{ExitCode: 2, Stderr: "boom\n"}, []string{"exit 2", "boom"}},
+		{"非零退出码", event.ToolFinished{ExitCode: 2, Stderr: "boom\n"}, []string{"失败（退出码 2）", "boom"}},
 		{"超时", event.ToolFinished{TimedOut: true, ExitCode: -1, Duration: 3 * time.Second}, []string{"超时被终止", "3.0s"}},
 		{"被取消", event.ToolFinished{Cancelled: true, Err: "已取消"}, []string{"已取消"}},
 		{"工具错误", event.ToolFinished{Err: "无法启动 bash: 不存在\n多余的第二行"}, []string{"失败：无法启动 bash: 不存在"}},
 		{"输出被截断", event.ToolFinished{Stdout: "x", Truncated: true}, []string{"输出已截断"}},
+		{"显示结果占的上下文", event.ToolFinished{Stdout: "x", TokensEst: 1200}, []string{"成功 · 1 行", "约 1.2k token"}},
+		{"没有输出", event.ToolFinished{}, []string{"成功 · 无输出"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -149,6 +149,9 @@ type ToolFinished struct {
 	// Background 为 true 表示这次调用转入了后台：Content 只是回给模型的占位说明，其余结果字段为空，
 	// 真正的结果之后由同一 ID 的 BackgroundFinished 带来。
 	Background bool
+	// TokensEst 是内核对 Content 的 token 估算（agent.EstimateTokens），即这次结果交给模型、占进上下文的大致长度；
+	// 不含图片。和 MessageCompleted.ReasoningTokensEst 一样不落盘，恢复会话时重新计算。
+	TokensEst int
 }
 
 // BackgroundFinished 在一个转入后台的工具调用结束、结果送进历史时发出，与 ToolFinished(Background) 用 ID 配对。

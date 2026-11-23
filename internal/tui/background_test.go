@@ -31,7 +31,7 @@ func TestBackgroundAgentCard(t *testing.T) {
 			Stdout: "结论：重试在 retry.go:20"}, Message: "[后台任务已结束：agent，任务编号 call_1]"},
 	)
 	s = plain(m)
-	mustContain(t, s, "结论：重试在 retry.go:20", "后台任务已结束：agent(explore: 查找重试逻辑) · 1 行，exit 0")
+	mustContain(t, s, "结论：重试在 retry.go:20", "后台任务已结束：agent(explore: 查找重试逻辑) · 成功 · 1 行")
 	mustNotContain(t, s, "后台运行中…")
 	if got := m.busyLabel(); got != "生成中" {
 		t.Errorf("结果送达后内核接着请求模型，busyLabel = %q", got)

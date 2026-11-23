@@ -28,6 +28,7 @@ export interface ToolResult {
   content: string;
   error: string;
   images: WireImage[];
+  tokensEst: number; // 内核对 content 的 token 估算：这次结果占进上下文的大致长度
 }
 
 export interface UsageFields {

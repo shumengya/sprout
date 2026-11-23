@@ -16,6 +16,7 @@ const result = (id: string, over: Partial<ToolResult> = {}): ToolResult => ({
   content: "",
   error: "",
   images: [],
+  tokensEst: 0,
   ...over,
 });
 
