@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprout WebUI</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; line-height: 1.7; color: #222; background: #fafafa; }
+  code { background: #eee; padding: 0.1rem 0.3rem; border-radius: 3px; }
+  @media (prefers-color-scheme: dark) { body { color: #ddd; background: #161616; } code { background: #2a2a2a; } }
+</style>
+</head>
+<body>
+<h1>这个 sprout 没有带 WebUI 前端</h1>
+<p>这是没有构建前端的开发版本，后端服务已经在运行。构建前端后重新编译即可：</p>
+<p><code>pnpm --dir web install</code><br><code>pnpm --dir web build</code><br><code>go build ./cmd/sprout</code></p>
+<p>发布版本自带前端，不需要这一步。详见 <code>docs/m4-webui.md</code>。</p>
+</body>
+</html>

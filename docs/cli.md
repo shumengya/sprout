@@ -17,6 +17,7 @@
 | `sprout run` | `-i`、`--interactive` `[第一个提问]` | 交互模式：不进全屏界面，一行一问，同一个会话里连续对话 | 选项与 `run` 相同（`--image`、`-c`、`--resume`、`--effort`）。提示符 `> ` 和进度写 stderr，答案写 stdout。行尾写 `\` 续行；`/exit`、`/quit` 或 Ctrl+D（Windows 是 Ctrl+Z 回车）退出；生成中 Ctrl+C 只取消当前回答，在提示符下 Ctrl+C 退出（退出码 130）。某一轮失败不退出。正文里的图片路径同样自动附加。不能和 `-` 一起用 |
 | `sprout run` | 同上三个选项 | 单次运行并指定数据目录或恢复会话 | 恢复失败则退出，不新开会话 |
 | `sprout serve` | `[--data-dir DIR] [-c \| --resume ID] [--effort 档位]` | 在 stdin / stdout 上提供 JSON-RPC 2.0 服务，供其他程序驱动 | 协议见 `docs/rpc.md`。stdout 只走协议消息；恢复会话失败则退出（退出码 1）；stdin 结束或 `shutdown` 后退出 |
+| `sprout web` | `[--data-dir DIR] [-c \| --resume ID] [--effort 档位] [--addr HOST:PORT] [--open=false]` | 在本机起 WebUI，用浏览器对话 | 默认监听 `127.0.0.1:3939` 并自动打开浏览器，两者的默认值在数据目录的 `webui.jsonc` 里改（首次运行生成），命令行优先。终端打印带登录令牌的地址；端口被占用时报错退出（退出码 1）。设计见 `docs/m4-webui.md` |
 | `sprout models update` | `[--data-dir DIR]` | 从 models.dev 下载模型目录，写入数据目录的 `models.dev.json` | 只在执行时联网；启动时不联网。报告本次配置里哪些模型对得上。重启后生效 |
 | `sprout sessions clean` | `--older-than 时长 [--dry-run] [--data-dir DIR]` | 删除超过这么久没用过的会话（JSONL 连同 `.images/`、`.agents/`），“没用过”按会话文件的修改时间算 | 时长写 `30d`（或 `30`）、`12h`、`90m`；必须写，没有默认值。`--dry-run` 只列出不删。列表和结果写 stdout。没有提问的空会话也会清掉。也可以在 `settings.jsonc` 里设 `cleanupPeriodDays`，启动时自动清理（默认 0，不自动删） |
 | `sprout mcp login` | `<服务端> [--data-dir DIR]` | 对 `mcp.jsonc` 里配了 `oauth` 的远程服务端做 OAuth 登录：打开浏览器授权，令牌存进数据目录的 `mcp-auth.json` | 浏览器打不开时打印地址让用户手动复制；等 5 分钟，Ctrl+C 取消。服务端名不存在、是 stdio 服务端或没配 `oauth` 时报错（退出码 1）。正在运行的 sprout 在 `/mcp` 面板按 `r` 重连生效。见 `docs/mcp.md`「OAuth」 |
@@ -32,4 +33,4 @@
 | 0 | 成功（含 `--help`、`--version`、TUI 正常退出、`run` 完成） |
 | 1 | 启动失败、配置错误、`run` 失败、`run` 恢复会话失败、TUI 异常退出、`models update` 拉取失败或配置读不出来、`update` 查询失败（网络、限流、仓库没有发布）、`mcp login` 失败或服务端不适用、`mcp logout` 写令牌文件失败 |
 | 2 | 用法错误（未知子命令或选项、缺少参数、`sessions clean` 没写 `--older-than` 或时长无效、`run` 没有提问且 stdin 没有重定向或为空、写了 `-` 但 stdin 没有重定向、`run -i` 又写了 `-`、`mcp` 后不是 `login` / `logout` 加一个服务端名） |
-| 130 | `sprout run` / `sprout serve` 被 Ctrl+C 中断；`sprout run -i` 在提示符下按 Ctrl+C 退出 |
+| 130 | `sprout run` / `sprout serve` / `sprout web` 被 Ctrl+C 中断；`sprout run -i` 在提示符下按 Ctrl+C 退出 |

@@ -117,7 +117,7 @@ func realMain(argv []string, stdin *os.File, stdout, stderr io.Writer) (code int
 	}
 	ap, err := buildApp(dataDir, env{
 		getenv: os.Getenv, cwd: cwd, home: homeDir(), version: version, now: time.Now,
-		detect: platform.DetectShells, effort: a.effort, interactive: a.runPrompt == nil, remote: a.serve,
+		detect: platform.DetectShells, effort: a.effort, interactive: a.runPrompt == nil, remote: a.serve || a.web,
 	}, log)
 	if err != nil {
 		log.Error("startup failed", "error", err.Error())
@@ -139,6 +139,9 @@ func realMain(argv []string, stdin *os.File, stdout, stderr io.Writer) (code int
 	}
 	if a.serve {
 		return runServe(ap, a.resume, os.Stdin, stdout, stderr)
+	}
+	if a.web {
+		return runWeb(ap, a, defaultOpenURL, stdout, stderr)
 	}
 	return runTUI(ap, a.resume, stderr)
 }

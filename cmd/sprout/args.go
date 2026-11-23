@@ -43,6 +43,10 @@ type args struct {
 	updateRepo string
 	// serve 表示 `sprout serve`：在 stdin / stdout 上提供 JSON-RPC 服务。
 	serve bool
+	// web 表示 `sprout web`：在本机起 WebUI 服务。webAddr 为空时取 webui.jsonc；webOpen 为 nil 时同样取配置。
+	web     bool
+	webAddr string
+	webOpen *bool
 	// mcpAuth 是 `sprout mcp login|logout <名字>` 的动作，mcpServer 是服务端名。
 	mcpAuth   string
 	mcpServer string
@@ -69,6 +73,8 @@ const usage = `用法:
   sprout run -i [同上选项] ["第一个提问"]          交互模式：不进全屏界面，一行一问，/exit 或 Ctrl+D 退出
   sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
                                                    在 stdin / stdout 上提供 JSON-RPC 2.0 服务（见 docs/rpc.md）
+  sprout web [--data-dir DIR] [-c | --resume ID] [--effort 档位] [--addr HOST:PORT] [--open=false]
+                                                   在浏览器里使用 Sprout（默认 127.0.0.1:3939，设置见 webui.jsonc）
   sprout models update [--data-dir DIR]            从 models.dev 更新模型参数与价格的本地缓存
   sprout sessions clean --older-than 30d [--dry-run] [--data-dir DIR]
                                                    删除超过这么久没用过的会话（--dry-run 只列出不删）
@@ -152,6 +158,27 @@ func parseArgs(argv []string) (args, error) {
 		}
 		finish()
 		a.serve = true
+		return a, nil
+	}
+	if rest[0] == "web" {
+		wfs := flag.NewFlagSet("sprout web", flag.ContinueOnError)
+		register(wfs)
+		wfs.StringVar(&a.webAddr, "addr", "", "")
+		open := wfs.Bool("open", true, "")
+		if err := wfs.Parse(rest[1:]); err != nil {
+			return a, fmt.Errorf("%w: %v", errUsage, err)
+		}
+		if len(wfs.Args()) > 0 {
+			return a, fmt.Errorf("%w: sprout web 不接受额外参数 %q", errUsage, wfs.Args()[0])
+		}
+		// 只有显式写了 --open 才覆盖配置：默认值 true 不能当成用户的选择。
+		wfs.Visit(func(f *flag.Flag) {
+			if f.Name == "open" {
+				a.webOpen = open
+			}
+		})
+		finish()
+		a.web = true
 		return a, nil
 	}
 	if rest[0] != "run" {

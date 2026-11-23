@@ -12,3 +12,8 @@ auth.json
 
 # 发布产物（分发用的压缩包，不随仓库提交）
 /release/
+
+# WebUI 前端：构建产物嵌进程序，只提交占位页；依赖目录不提交
+/internal/webui/dist/*
+!/internal/webui/dist/placeholder.html
+/web/node_modules/
