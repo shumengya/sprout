@@ -49,7 +49,7 @@ type picker struct {
 	cursor int
 }
 
-// visible 返回按过滤词筛选后的选项下标。过滤词按空白拆开，每一项都要命中引用或协议。
+// visible 返回按搜索词筛选后的选项下标。搜索词按空白拆开，每一项都要命中引用（提供商/模型）或协议。
 func (p *picker) visible() []int {
 	terms := strings.Fields(strings.ToLower(p.filter))
 	var out []int
@@ -101,6 +101,12 @@ func (m *Model) modelCmd(arg string) tea.Cmd {
 		m.status = "正在切换模型或重新读取 models.jsonc，请稍候"
 	case arg == "":
 		m.picker = &picker{items: s.List()}
+		// 光标先停在当前模型上：多数时候只是想看看或换到相邻的一个。
+		for i, it := range m.picker.items {
+			if it.Current {
+				m.picker.cursor = i
+			}
+		}
 		m.status = ""
 	default:
 		return m.doSwitch(arg)
@@ -249,47 +255,121 @@ func (m *Model) pickerRef(i int) string {
 	return ""
 }
 
-// pickerView 渲染选择器，替换输入框位置；高度与输入框一致时保持底部布局不变。
+// pickerRow 是选择器里的一行：提供商的组头，或一个模型（item 是 items 的下标，pos 是它在筛选结果里的位置）。
+type pickerRow struct {
+	header   bool
+	provider string
+	protocol string
+	item     int
+	pos      int
+}
+
+// rows 把筛选结果按提供商分组。items 按引用排序，同一提供商的模型本来就挨在一起。
+func (p *picker) rows() []pickerRow {
+	var out []pickerRow
+	last := ""
+	for pos, i := range p.visible() {
+		it := p.items[i]
+		if pos == 0 || it.Provider != last {
+			out = append(out, pickerRow{header: true, provider: it.Provider, protocol: it.Protocol})
+			last = it.Provider
+		}
+		out = append(out, pickerRow{item: i, pos: pos})
+	}
+	return out
+}
+
+// pickerView 渲染选择器，替换输入框位置：标题与按键提示、搜索框，再是按提供商分组的模型列表。
+// 列表只显示光标附近 maxRows 行；滚到某一组中间时，这一组的组头仍然留在最上面。
 func (m *Model) pickerView(w, maxRows int) string {
 	p := m.picker
+	v := p.visible()
 	var b strings.Builder
-	head := "选择模型"
-	if p.filter != "" {
-		head += "  过滤：" + p.filter
-	}
-	b.WriteString(styInfoLabel.Render(head))
+
+	title := styInfoLabel.Render("选择模型")
+	keys := styFaint.Render("↑↓ 选择 · Enter 切换 · Esc 取消")
+	b.WriteString(padBetween(title, keys, w))
 	b.WriteString("\n")
 
-	v := p.visible()
+	search := styInfoThink.Render("搜索 › ")
+	if p.filter == "" {
+		search += styFaint.Render("输入提供商、模型名或协议过滤")
+	} else {
+		search += p.filter + styReverse.Render(" ")
+	}
+	count := styFaint.Render(fmt.Sprintf("%d / %d", len(v), len(p.items)))
+	b.WriteString(padBetween(search, count, w))
+	b.WriteString("\n")
+
 	if len(v) == 0 {
 		b.WriteString(styWarn.Render("  没有匹配的模型"))
-	} else {
-		cur := min(p.cursor, len(v)-1)
-		// 只显示光标附近的一段，长列表不至于把对话区挤没。
-		start := max(cur-maxRows/2, 0)
-		end := min(start+maxRows, len(v))
-		start = max(min(start, end-maxRows), 0)
-		for i := start; i < end; i++ {
-			it := p.items[v[i]]
-			line := "  " + it.Ref
-			if it.Detail != "" {
-				line += styFaint.Render("  " + it.Detail)
-			}
-			if it.Current {
-				line += styOK.Render("  ← 当前")
-			}
-			if i == cur {
-				line = styReverse.Render("❯ " + it.Ref + "  " + it.Protocol)
-				if it.Current {
-					line += styFaint.Render("  ← 当前")
-				}
-			}
-			b.WriteString(ansi.Truncate(line, w, "…"))
-			b.WriteString("\n")
-		}
-		if len(v) > maxRows {
-			b.WriteString(styFaint.Render(fmt.Sprintf("  (%d/%d)", cur+1, len(v))))
+		return b.String()
+	}
+	rows := p.rows()
+	cur := min(p.cursor, len(v)-1)
+	at := 0
+	for i, r := range rows {
+		if !r.header && r.pos == cur {
+			at = i
 		}
 	}
+	start := max(at-maxRows/2, 0)
+	end := min(start+maxRows, len(rows))
+	start = max(min(start, end-maxRows), 0)
+	// 窗口从组的中间开始时，补上这一组的组头，再少显示一行，看得出这些模型属于谁。
+	var shown []pickerRow
+	if !rows[start].header {
+		for i := start; i >= 0; i-- {
+			if rows[i].header {
+				shown = append(shown, rows[i])
+				break
+			}
+		}
+		if at > start {
+			start++
+		} else {
+			end--
+		}
+	}
+	shown = append(shown, rows[start:end]...)
+
+	// 模型名对齐成一列，说明跟在后面。
+	nameW := 0
+	for _, r := range shown {
+		if !r.header {
+			nameW = max(nameW, ansi.StringWidth(p.items[r.item].Model))
+		}
+	}
+	for _, r := range shown {
+		if r.header {
+			line := styInfoDir.Render(r.provider)
+			if r.protocol != "" {
+				line += styFaint.Render("  " + r.protocol)
+			}
+			b.WriteString(ansi.Truncate(line, w, "…") + "\n")
+			continue
+		}
+		it := p.items[r.item]
+		name := it.Model + strings.Repeat(" ", nameW-ansi.StringWidth(it.Model))
+		var line string
+		if r.pos == cur {
+			line = styInfoModel.Render("  ❯ ") + styEffortSel.Render(" "+name+" ")
+		} else {
+			line = "     " + name + " "
+		}
+		if it.Detail != "" {
+			line += styFaint.Render("  " + it.Detail)
+		}
+		if it.Current {
+			line += styOK.Render("  ← 当前")
+		}
+		b.WriteString(ansi.Truncate(line, w, "…") + "\n")
+	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// padBetween 把 left 和 right 排在同一行的两端；放不下时截掉 left 的尾部。
+func padBetween(left, right string, w int) string {
+	left = ansi.Truncate(left, max(w-ansi.StringWidth(right)-2, 1), "…")
+	return left + strings.Repeat(" ", max(w-ansi.StringWidth(left)-ansi.StringWidth(right), 2)) + right
 }

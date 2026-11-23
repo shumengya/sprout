@@ -441,8 +441,8 @@ func (m *Model) overlay() (string, bool) {
 	return "", false
 }
 
-// pickerMaxRows 是选择器最多显示的行数；再多就在列表内部裁剪。
-const pickerMaxRows = 8
+// pickerMaxRows 是选择器列表最多显示的行数（含提供商组头）；再多就在列表内部滚动。
+const pickerMaxRows = 12
 
 // fit 让对话区高度跟上底部的变化（输入框增高、活动行出现或消失）。
 // 跟随底部时保持贴底；否则保持当前位置，只在超出新范围时收敛。

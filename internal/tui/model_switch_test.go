@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -50,7 +51,8 @@ func TestModelPickerOpensAndSelects(t *testing.T) {
 		t.Fatal("/model 应打开选择器")
 	}
 	screen := plain(m)
-	mustContain(t, screen, "选择模型", "a/one", "b/two", "c/three", "← 当前")
+	// 按提供商分组：组头是提供商与协议，组内只写模型名。
+	mustContain(t, screen, "选择模型", "搜索 ›", "3 / 3", "a  openai-chat", "b  anthropic-messages", "one", "two", "three", "← 当前")
 
 	// 下移一项后回车：切到 b/two。
 	m.Update(press(tea.KeyDown, 0))
@@ -172,4 +174,32 @@ func TestModelPickerKeepsLayoutHeight(t *testing.T) {
 	if len(lines) != 40 {
 		t.Fatalf("打开选择器后画面 %d 行，应仍为 40 行", len(lines))
 	}
+}
+
+// 模型很多时：光标一打开就停在当前模型上，窗口从一组中间开始时组头仍留在最上面；搜索框显示输入的内容。
+func TestModelPickerGroupsLongList(t *testing.T) {
+	models := &fakeModels{current: "q/m15"}
+	for _, p := range []string{"p", "q"} {
+		for i := range 20 {
+			ref := fmt.Sprintf("%s/m%02d", p, i)
+			models.items = append(models.items, ModelChoice{Ref: ref, Provider: p, Model: fmt.Sprintf("m%02d", i), Protocol: "openai-chat", Current: ref == "q/m15"})
+		}
+	}
+	m := newSized(t, Options{Runner: scriptRunner(), Models: models}, 100, 50)
+	submit(m, "/model")
+	screen := plain(m)
+	mustContain(t, screen, "q  openai-chat", "❯", "m15", "← 当前", "40 / 40")
+	mustNotContain(t, screen, "p  openai-chat")
+	for _, line := range strings.Split(screen, "\n") {
+		if strings.Contains(line, "❯") && !strings.Contains(line, "m15") {
+			t.Errorf("光标应停在当前模型上: %q", line)
+		}
+	}
+
+	for _, r := range "p/m0" {
+		m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	screen = plain(m)
+	mustContain(t, screen, "搜索 › p/m0", "10 / 40", "p  openai-chat", "m00")
+	mustNotContain(t, screen, "q  openai-chat")
 }
