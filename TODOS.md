@@ -132,7 +132,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
   - [x] `sprout serve`（stdio、逐行 JSON-RPC 2.0）、`initialize`、`turn/start`、`turn/cancel`、`event` / `notice` 通知、`session/new`、`shutdown`；
   - [x] `session/list`、`session/resume`（返回重放事件）、`session/rename`、`session/delete`、`session/compact`（可取消）；
   - [x] `model/list`、`model/switch`、`effort/list`、`effort/set`（一轮进行中也能调档位）。
-- [ ] **WebUI（M4）**（`internal/webui`，占位）：独立前端模块，复用 JSON-RPC 事件；`sprout web`。
+- [ ] **WebUI（M4）**（`internal/webui`，占位）：独立前端模块，复用 JSON-RPC 事件；`sprout web`。设计稿见 `docs/m4-webui.md`（2026-11-23），§12 有待确认的问题。
 - [ ] **扩展（M5）**：
   - [x] Anthropic Messages 协议（`internal/provider/anthropic`，已实现并测试）；
   - [x] Google Gemini 协议（`internal/provider/google`，已实现并测试）；

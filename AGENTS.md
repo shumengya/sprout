@@ -104,6 +104,7 @@ go vet ./...
 - M1 最小实现计划：`docs/m1-minimal.md`
 - M1 详细实现与落地后的差异：`docs/m1-implementation.md`
 - 识图（图片输入）：`docs/m2-vision.md`
+- WebUI 设计（未实现）：`docs/m4-webui.md`
 - 工具注册与外部命令工具：`docs/tools.md`
 - MCP 客户端与 `/mcp` 面板：`docs/mcp.md`
 - 技能注册表、`/skills` 面板与手动触发：`docs/skills.md`
