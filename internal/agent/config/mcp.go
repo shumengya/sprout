@@ -39,6 +39,8 @@ type MCPServer struct {
 	ExcludeTools []string `json:"excludeTools"`
 	// OAuth 非 nil 表示这个远程服务端用 OAuth 登录（sprout mcp login <名字>）；写 {} 即可，字段都可省略。
 	OAuth *MCPOAuth `json:"oauth"`
+	// Project 表示这一条来自项目的 .sprout/mcp.jsonc：合并两份配置时标上，不是配置项。
+	Project bool `json:"-"`
 }
 
 // MCPOAuth 是 oauth 段。

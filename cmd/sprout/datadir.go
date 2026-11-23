@@ -78,6 +78,14 @@ func projectIsDataDir(cwd, dataDir string) bool {
 	return strings.EqualFold(filepath.Clean(filepath.Join(cwd, ".sprout")), filepath.Clean(dataDir))
 }
 
+// scopeLabel 是面板里标在技能、MCP 服务端后面的范围：配置写在项目的 .sprout 里还是数据目录里。
+func scopeLabel(project bool) string {
+	if project {
+		return "项目"
+	}
+	return "全局"
+}
+
 // projectDir 返回工作目录的项目级 .sprout 目录（技能、子代理、mcp.jsonc 的项目配置都在这里）。
 // 没有项目级时返回空串：cwd 不是绝对路径（只在测试里出现），或 .sprout 就是数据目录，
 // 那时里面的东西只按全局算一次，不然在面板里会被标成项目级、注册表也会写成两份。

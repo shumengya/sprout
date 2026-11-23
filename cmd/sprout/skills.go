@@ -308,7 +308,7 @@ func skillInfos(list []skills.Skill, cfg *skillRegistry) []tui.SkillInfo {
 		e, _ := cfg.Entry(sk.Name)
 		out[i] = tui.SkillInfo{
 			Name: sk.Name, Path: sk.Path, Desc: sk.Description,
-			Source: string(sk.Source), Enabled: e.Enable,
+			Source: scopeLabel(sk.Source == skills.SourceProject), Enabled: e.Enable,
 		}
 	}
 	return out

@@ -40,6 +40,7 @@ func loadMCPConfig(dataDir, cwd string) (*config.MCPFile, error) {
 		f.Servers = make(map[string]config.MCPServer, len(pf.Servers))
 	}
 	for name, s := range pf.Servers {
+		s.Project = true
 		f.Servers[name] = s
 	}
 	return f, nil
@@ -77,7 +78,7 @@ func newMCPSet(f *config.MCPFile) *mcpSet {
 	set := &mcpSet{clients: map[string]*mcp.Client{}}
 	for _, name := range f.ServerNames() {
 		s := f.Servers[name]
-		info := tui.MCPServerInfo{Name: name, URL: s.URL, Command: s.Command, Enabled: s.Enable}
+		info := tui.MCPServerInfo{Name: name, URL: s.URL, Command: s.Command, Enabled: s.Enable, Scope: scopeLabel(s.Project)}
 		if s.Enable {
 			info.Pending = true
 		}
@@ -426,7 +427,7 @@ func (s mcpStore) SetServer(name string, enable bool) (string, error) {
 			_ = c.Close()
 			delete(set.clients, name)
 		}
-		set.servers[i] = tui.MCPServerInfo{Name: name, URL: srv.URL, Command: srv.Command, Enabled: false}
+		set.servers[i] = tui.MCPServerInfo{Name: name, URL: srv.URL, Command: srv.Command, Enabled: false, Scope: scopeLabel(srv.Project)}
 		a.commitMCPSet(set)
 		return "已停用服务端 " + name + "，它的工具不再提供给模型", nil
 	}

@@ -360,7 +360,11 @@ func (p *mcpPicker) row(m *Model, r mcpRow, sel bool, w int) string {
 	if p.expanded[srv.Name] {
 		arrow = "▾"
 	}
-	b.WriteString(arrow + " " + mark + " " + srv.Name)
+	name := srv.Name
+	if srv.Scope != "" {
+		name += styFaint.Render("  " + srv.Scope)
+	}
+	b.WriteString(arrow + " " + mark + " " + name)
 
 	var meta string
 	switch {
@@ -374,7 +378,7 @@ func (p *mcpPicker) row(m *Model, r mcpRow, sel bool, w int) string {
 		meta = fmt.Sprintf("%d/%d 个工具", enabledTools(srv), len(srv.Tools))
 	}
 	if sel {
-		line := "❯ " + arrow + " " + mark + " " + srv.Name
+		line := "❯ " + arrow + " " + mark + " " + name
 		line = spread2(line, styFaint.Render(meta), w)
 		return ansi.Truncate(styReverse.Render(line), w, "…")
 	}

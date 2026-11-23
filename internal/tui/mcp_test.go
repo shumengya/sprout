@@ -43,13 +43,13 @@ func boolTag(b bool) string {
 func mcpServers() []MCPServerInfo {
 	return []MCPServerInfo{
 		{
-			Name: "github", URL: "https://x/mcp", Enabled: true, Version: "2025-06-18",
+			Name: "github", URL: "https://x/mcp", Enabled: true, Version: "2025-06-18", Scope: "全局",
 			Tools: []MCPToolInfo{
 				{Name: "search", Desc: "搜索仓库", Enabled: true},
 				{Name: "write_file", Desc: "写文件", Enabled: false},
 			},
 		},
-		{Name: "fs", Command: "npx", Enabled: false},
+		{Name: "fs", Command: "npx", Enabled: false, Scope: "项目"},
 	}
 }
 
@@ -69,7 +69,7 @@ func TestMCPPanelListsServersAndTools(t *testing.T) {
 	m := openMCP(t, &fakeMCP{servers: mcpServers()})
 	screen := plain(m)
 	mustContain(t, screen, "MCP 服务端", "已启用 1/2", "github", "search", "write_file", "fs",
-		"已停用", "1/2 个工具", "空格 / Enter 开关", "r 刷新", "Esc 关闭")
+		"github  全局", "fs  项目", "已停用", "1/2 个工具", "空格 / Enter 开关", "r 刷新", "Esc 关闭")
 }
 
 func TestMCPPanelTogglesServer(t *testing.T) {

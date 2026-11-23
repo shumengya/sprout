@@ -61,7 +61,7 @@ func (f *fakeSkills) Trigger(name, task string) (string, error) {
 func skillList() []SkillInfo {
 	return []SkillInfo{
 		{Name: "lark", Desc: "飞书文档读写", Source: "项目", Enabled: true},
-		{Name: "pdf", Desc: "PDF 提取文本", Source: "用户", Enabled: false},
+		{Name: "pdf", Desc: "PDF 提取文本", Source: "全局", Enabled: false},
 	}
 }
 
@@ -80,7 +80,7 @@ func openSkills(t *testing.T, f *fakeSkills) *Model {
 func TestSkillsPanelListsSkills(t *testing.T) {
 	m := openSkills(t, &fakeSkills{skills: skillList()})
 	mustContain(t, plain(m), "技能", "已启用 1/2", "lark", "飞书文档读写", "pdf", "PDF 提取文本",
-		"项目", "用户", "空格 / Enter 开关", "r 重新扫描", "Esc 关闭")
+		"项目", "全局", "空格 / Enter 开关", "r 重新扫描", "Esc 关闭")
 }
 
 func TestSkillsPanelTogglesSkill(t *testing.T) {

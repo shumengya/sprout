@@ -49,6 +49,11 @@ func TestProjectSkillsUseProjectRegistry(t *testing.T) {
 	if got := skillNames(list); got["only-a"] != skills.SourceProject || got["shared"] != skills.SourceUser {
 		t.Fatalf("项目 A 里的技能 = %v", got)
 	}
+	for _, info := range skillInfos(list, reg) {
+		if want := map[string]string{"only-a": "项目", "shared": "全局"}[info.Name]; info.Source != want {
+			t.Errorf("面板里 %s 的范围 = %q，期望 %q", info.Name, info.Source, want)
+		}
+	}
 	pf, err := config.LoadSkills(config.ProjectSkillsPath(projA))
 	if err != nil {
 		t.Fatal(err)
@@ -221,6 +226,13 @@ func TestProjectMCPConfigMerges(t *testing.T) {
 	}
 	if f.Servers["shared"].URL != "https://project.example.com/mcp" {
 		t.Errorf("同名应以项目为准: %+v", f.Servers["shared"])
+	}
+	scopes := map[string]string{}
+	for _, info := range newMCPSet(f).servers {
+		scopes[info.Name] = info.Scope
+	}
+	if scopes["shared"] != "项目" || scopes["only-project"] != "项目" || scopes["only-global"] != "全局" {
+		t.Errorf("面板里的范围 = %v", scopes)
 	}
 	if p := mcpConfigPath(dataDir, proj, "only-project"); p != config.ProjectMCPPath(proj) {
 		t.Errorf("项目服务端应写回项目配置，得到 %q", p)

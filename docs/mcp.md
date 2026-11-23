@@ -202,12 +202,14 @@ sprout mcp logout github    # 删掉保存的令牌（客户端注册信息一�
 ```
 MCP 服务端                                                    已启用 1/2
 ↑↓ 选择 · 空格 / Enter 开关 · → 展开 · ← 收起 · r 刷新 · Esc 关闭
-❯ ▾ ● github                                                      1/2 个工具
+❯ ▾ ● github  全局                                                1/2 个工具
     ●   search  搜索仓库
     ○   write_file  写文件
-  ▾ − fs  已停用
+  ▾ − fs  项目  已停用
 (1/4)
 ```
+
+服务端名后面标着范围：`项目` 是写在 `<工作目录>/.sprout/mcp.jsonc` 里的（与全局同名时也算项目，因为生效的是项目那条），`全局` 是写在数据目录 `mcp.jsonc` 里的。
 
 | 按键 | 作用 |
 | --- | --- |
@@ -236,7 +238,7 @@ MCP 服务端                                                    已启用 1/2
 - Elicitation 只支持 `form` 模式，不支持 `url` 模式；Sampling 不支持工具调用（`tools` / `toolChoice`），图片、音频等非文本输入换成占位文字，只生成文本。
 - 工具列表有缓存（`<数据目录>/mcp-tools.json`）：服务端返回的 `ttlMs` 决定有效期，没给时按 10 分钟；`ttlMs: 0` 表示不缓存。指纹按连接目标计算，改地址或命令后旧缓存自动失效。`/mcp` 面板的 `r` 会先清缓存再重连。`ttlMs` 与 `cacheScope` 里只用了 `ttlMs`，`cacheScope`（`public` / `private`）忽略——缓存只在本机、单用户。
 - OAuth 只做公开客户端（PKCE，无 client secret），不支持 Client ID Metadata Document；登录只能在终端用 `sprout mcp login`，TUI 与 `sprout serve` 里不触发浏览器授权。令牌文件明文存储（靠文件权限保护），没有接系统钥匙串。
-- 开关只有 TUI 的 `/mcp` 面板；没有 WebUI 管理面板（WebUI 是 M4）。面板不做配置编辑（加服务端、改地址），这些仍要手改 `mcp.jsonc`。开关写回服务端所在的那份（项目里有就写项目的）；面板不标服务端来自哪份。
+- 开关只有 TUI 的 `/mcp` 面板；没有 WebUI 管理面板（WebUI 是 M4）。面板不做配置编辑（加服务端、改地址），这些仍要手改 `mcp.jsonc`。开关写回服务端所在的那份（项目里有就写项目的）。
 - 项目 `mcp.jsonc` 里 `enable: true` 的服务端启动即连接，stdio 服务端会运行它写的命令，没有信任确认（项目暂不做权限模块）。在不信任的仓库里启动 sprout 前先看一眼 `.sprout/mcp.jsonc`。
 - OAuth 令牌按服务端名存。项目与全局有同名但地址不同的服务端时，令牌只对登录时的地址有效：在项目里登录后，回到别的目录要重新登录全局那个，反之亦然。`sprout mcp login` 读的是当前目录下合并后的配置。
 - 没有 `resources/subscribe`；`notifications/tools/list_changed` 已处理：收到后客户端在后台重新 `tools/list`，TUI 在空闲时重建 agent，工具变化不需要重启。

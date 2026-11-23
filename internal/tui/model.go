@@ -35,6 +35,7 @@ type MCPServerInfo struct {
 	Command string // stdio 服务端的启动命令；远程服务端为空
 	Version string // 协商出的协议版本；连接失败或还没连上时为空
 	Server  string // 服务端自报的名字；可以没有
+	Scope   string // 项目 / 全局：写在项目还是数据目录的 mcp.jsonc
 	// Enabled 是 mcp.jsonc 里的开关。没启用的服务端不会去连接，Tools 为空。
 	Enabled bool
 	// Tools 是服务端提供的工具；没连接上时为空。TUI 只看 Enabled，不关心 excludeTools 的原始形态。
@@ -60,7 +61,7 @@ type SkillInfo struct {
 	Name    string
 	Path    string
 	Desc    string // SKILL.md 里的 description，面板里截断显示
-	Source  string // 项目 / 用户 / 自定义
+	Source  string // 项目 / 全局：登记在项目还是数据目录的 skills.jsonc
 	Enabled bool   // 是否把它的元数据交给模型
 }
 
