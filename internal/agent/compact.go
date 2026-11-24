@@ -131,13 +131,39 @@ func summaryMaxOutput(configured int) int {
 
 func (a *Agent) resetCalibration() { a.calibTokens, a.calibLen = 0, 0 }
 
+// maxCalibRatio：服务端报告的输入 token 超过纯估算的这个倍数时，不拿它校准。
+// 估算整体偏高（正常服务端的真实值约为估算的 0.9 倍），单次请求的真实输入不会到估算的两倍。
+// 有的网关在一轮里中间几次调用不报用量、最后一次报整轮累计（真实会话里是单次请求估算的 2.8～7.4 倍），
+// 拿它校准会把几万 token 的上下文当成接近窗口，白白裁掉工具输出、把前面的对话压成摘要。
+// 偏低不设限：图片的估算对部分厂商偏高很多，真实值偏低是正常的；真的低估到超长时服务端会报错，走被动压缩。
+const maxCalibRatio = 2
+
+// calibrate 用服务端报告的本次请求输入 token 校准估算，此时历史还不含本次的 assistant 消息。
+// input <= 0（没报告）或明显不是单次请求的用量时复位，退回纯估算。
+func (a *Agent) calibrate(input int) {
+	a.resetCalibration()
+	if input <= 0 {
+		return
+	}
+	if est := a.estimateRequest(); input > est*maxCalibRatio {
+		a.log.Warn("ignoring implausible input token usage", "reported", input, "estimated", est)
+		return
+	}
+	a.calibTokens, a.calibLen = input, len(a.history)
+}
+
+// estimateRequest 是不借助服务端用量、纯靠估算得到的下一次请求输入 token。
+func (a *Agent) estimateRequest() int {
+	return estimateText(a.cfg.System) + estimateText(a.summary) + a.specTokens + estimateMessages(a.history)
+}
+
 // requestTokens 估算下一次请求的输入 token。
 // 优先用上一次响应里服务端报告的真实用量，再加上此后新增消息的估算；没有真实用量时全部靠估算。
 func (a *Agent) requestTokens() int {
 	if a.calibLen > 0 && a.calibLen <= len(a.history) {
 		return a.calibTokens + estimateMessages(a.history[a.calibLen:])
 	}
-	return estimateText(a.cfg.System) + estimateText(a.summary) + a.specTokens + estimateMessages(a.history)
+	return a.estimateRequest()
 }
 
 // compact 在上下文接近窗口时压缩历史，返回历史是否被改动。force 表示服务端已经报告超长：

@@ -322,6 +322,33 @@ func TestRequestTokensUsesServerReportedUsage(t *testing.T) {
 	}
 }
 
+func TestInflatedUsageDoesNotCalibrate(t *testing.T) {
+	// 网关报的是整轮累计（远大于单次请求）：不能拿它校准，否则几万 token 的上下文会被当成接近窗口而压缩。
+	h := textTurns(4, 100)
+	big := Response{Message: NewTextMessage(RoleAssistant, "好"), StopReason: StopStop, Usage: Usage{InputTokens: 90000}} // 超过预算（约 8 万）
+	p := &scripted{steps: []scriptStep{{chunks: []string{"好"}, resp: big}, say("好")}}
+	a := compactAgent(t, p, 100000, h)
+	var c collector
+	if err := a.Run(context.Background(), Input{Text: "q"}, &c); err != nil {
+		t.Fatal(err)
+	}
+	if a.calibLen != 0 || a.requestTokens() != a.estimateRequest() {
+		t.Fatalf("离谱的用量不应用于校准: calib=%d/%d", a.calibTokens, a.calibLen)
+	}
+	if err := a.Run(context.Background(), Input{Text: "q2"}, &c); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.reqs) != 2 || len(compactedEvents(&c)) != 0 {
+		t.Fatalf("不应因累计用量触发压缩: %d 次请求, %d 次压缩", len(p.reqs), len(compactedEvents(&c)))
+	}
+
+	// 与估算同量级的用量照常校准。
+	a.calibrate(a.estimateRequest() * 9 / 10)
+	if a.calibLen != len(a.history) {
+		t.Fatal("合理的用量应当用于校准")
+	}
+}
+
 func TestSummaryRejectsTruncatedOrEmptyAnswers(t *testing.T) {
 	cases := map[string]scriptStep{
 		"被长度截断": {resp: Response{Message: Message{Content: []Block{TextBlock("半截摘要")}}, StopReason: StopLength}},

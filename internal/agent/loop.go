@@ -81,12 +81,7 @@ func (t *turn) loop() error {
 		}
 		reactive = false
 
-		// 用服务端报告的真实输入 token 校准估算；这一刻历史还不含本次的 assistant 消息。
-		if resp.Usage.InputTokens > 0 {
-			a.calibTokens, a.calibLen = resp.Usage.InputTokens, len(a.history)
-		} else {
-			a.resetCalibration()
-		}
+		a.calibrate(resp.Usage.InputTokens)
 
 		msg := resp.Message
 		msg.Role = RoleAssistant
