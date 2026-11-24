@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -293,6 +296,34 @@ func TestBuiltinToolDescriptionAndParametersCanBeOverridden(t *testing.T) {
 	}
 	if strings.Contains(write.Description(), "只读 Markdown") || write.Description() == "" {
 		t.Errorf("write 应沿用内置描述，得到 %q", write.Description())
+	}
+}
+
+// 外部工具的 env 在装配时展开 ${变量}，执行时叠在继承的环境上。
+func TestExternalToolEnvIsExpanded(t *testing.T) {
+	dir := t.TempDir()
+	cmd, arg := "sh", `"-c", "echo $SPROUT_TOK"`
+	if runtime.GOOS == "windows" {
+		cmd, arg = "cmd", `"/c", "echo", "%SPROUT_TOK%"`
+	}
+	tools := `{"tools": {"tok": {"enable": true, "description": "d",
+	  "exec": {"shell": "direct", "command": "` + cmd + `", "args": [` + arg + `], "env": {"SPROUT_TOK": "v-${TOKEN}"}}}}}`
+	if err := os.WriteFile(config.ToolsPath(dir), []byte(tools), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := testEnv(map[string]string{"DEEPSEEK_API_KEY": "k", "TOKEN": "abc"}, shellSet(false, false))
+	e.cwd = t.TempDir()
+	a, err := buildApp(dir, e, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tl, ok := a.reg.Get("tok")
+	if !ok {
+		t.Fatalf("tok 应已注册: %v", a.reg.Names())
+	}
+	res, err := tl.Run(context.Background(), json.RawMessage(`{}`))
+	if err != nil || strings.TrimSpace(res.Stdout) != "v-abc" {
+		t.Errorf("输出 %q（%v），期望 v-abc", res.Stdout, err)
 	}
 }
 

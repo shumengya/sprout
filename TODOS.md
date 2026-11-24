@@ -35,7 +35,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 ### 工具（`internal/agent/tool`）
 - [x] `bash`（Git Bash / MSYS2 / Cygwin / 系统 bash）与 `powershell`（pwsh 7+ 优先，回退 5.1）。
 - [x] 工具注册表 `tools.jsonc`：每个工具写完整定义——`enable`、`description`、`parameters`（JSON Schema）、`exec`（外部命令封装）；只有 `enable: true` 才注册。非内置名字没有 `exec`、内置工具写了 `exec`、名字不合法、参数 schema 不是对象等都在启动时报错。设计见 `docs/tools.md`。
-- [x] 外部工具：`exec.shell` 支持 `bash` / `powershell` / `direct`，命令里的 `{{参数名}}` 按 shell 规则加引号转义（direct 下按 argv 原样传），必填参数缺失直接报错；需要但本机没有的 shell 不注册并在 `/tools` 说明。模板内置 `ls` 示例。
+- [x] 外部工具：`exec.shell` 支持 `bash` / `powershell` / `direct`，命令里的 `{{参数名}}` 按 shell 规则加引号转义（direct 下按 argv 原样传），必填参数缺失直接报错，引用了未声明的参数在启动时报错；direct 下没传的单项省略、数组展开，参数组（`["--limit", "{{limit}}"]`）按参数是否传入整组出现或省略，布尔值可当开关；`stdin` 传大段文本，`env` 支持 `${变量}`；需要但本机没有的 shell 不注册并在 `/tools` 说明。模板内置 `ls` 示例。
 - [x] 内置工具的描述与参数可由 `tools.jsonc` 覆盖（`tool.Decorator`）；`bash` / `powershell` 覆盖描述时仍追加当前环境与版本说明。
 - [x] `read`：按行号读文本文件，可指定 `offset` / `limit`，拒绝二进制与超大文件，输出超 50KB 自动截断并提示续读位置。
 - [x] `write`：创建或覆盖文本文件，自动建父目录，先写同目录临时文件再原子替换；覆盖时沿用原权限。

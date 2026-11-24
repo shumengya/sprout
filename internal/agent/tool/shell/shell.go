@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/shumengya/sprout/internal/agent/platform"
@@ -29,6 +31,10 @@ type Options struct {
 	Timeout time.Duration
 	// MaxOutput 为 0 时取 MaxOutput 常量。
 	MaxOutput int
+	// Stdin 非空时写给进程的标准输入；为空时子进程读到 EOF。
+	Stdin string
+	// Env 是追加在继承环境之后的 KEY=VALUE，同名时后面的生效。
+	Env []string
 }
 
 // Output 是进程执行的原始结果。
@@ -47,7 +53,7 @@ type Output struct {
 //   - ctx 被取消：返回已收集的部分 Output 和 ctx.Err()。
 //   - 进程起不来：返回 error。
 //
-// 不接管 stdin（子进程读到 EOF），所以交互式命令会直接失败而不是挂住。
+// 不接管 sprout 自己的 stdin：子进程只读到 Options.Stdin（默认为空，即 EOF），所以交互式命令会直接失败而不是挂住。
 func Run(ctx context.Context, o Options) (Output, error) {
 	timeout := o.Timeout
 	if timeout <= 0 {
@@ -63,6 +69,12 @@ func Run(ctx context.Context, o Options) (Output, error) {
 
 	cmd := exec.CommandContext(runCtx, o.Path, o.Args...)
 	cmd.Dir = o.Dir
+	if o.Stdin != "" {
+		cmd.Stdin = strings.NewReader(o.Stdin)
+	}
+	if len(o.Env) > 0 {
+		cmd.Env = append(os.Environ(), o.Env...)
+	}
 	platform.ConfigureCmd(cmd)
 	cmd.WaitDelay = waitDelay
 

@@ -66,9 +66,34 @@ type ExecSpec struct {
 	// Command 是要执行的命令。bash / powershell 下是完整命令行；direct 下是可执行文件。
 	Command string `json:"command"`
 	// Args 只在 direct 下使用，按顺序传给程序，每一项都可以含 {{参数名}}。
-	Args []string `json:"args"`
+	// 一项也可以是字符串数组（参数组）：组里用到的参数都传了才出现，用来写可选的 --flag 值。
+	Args []ExecArg `json:"args"`
+	// Stdin 是写给进程标准输入的内容，可以含 {{参数名}}（原样代入，不加引号）；省略时进程读到空输入。
+	Stdin string `json:"stdin"`
+	// Env 是额外的环境变量，值里的 ${变量名} 展开成 sprout 进程的环境变量，叠在继承的环境之上。
+	Env map[string]string `json:"env"`
 	// TimeoutSeconds 省略时取 shell 工具的默认超时（120 秒），上限 600。
 	TimeoutSeconds int `json:"timeoutSeconds"`
+}
+
+// ExecArg 是 exec.args 的一项：JSON 里写字符串是单个参数，写字符串数组是一个参数组。
+type ExecArg struct {
+	Items []string
+	Group bool
+}
+
+func (a *ExecArg) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		*a = ExecArg{Items: []string{s}}
+		return nil
+	}
+	var g []string
+	if err := json.Unmarshal(b, &g); err != nil {
+		return fmt.Errorf("exec.args 的每一项必须是字符串或字符串数组，实际是 %s", b)
+	}
+	*a = ExecArg{Items: g, Group: true}
+	return nil
 }
 
 // IsBuiltin 报告名字是否是内置工具。
@@ -129,7 +154,7 @@ func (f *ToolsFile) problems() []string {
 			add("%s.description 不能为空：模型靠它判断什么时候用这个工具", prefix)
 			continue
 		}
-		out = append(out, e.Exec.problems(prefix+".exec")...)
+		out = append(out, e.Exec.problems(prefix+".exec", e.Parameters)...)
 		out = append(out, schemaProblems(prefix, e.Parameters)...)
 	}
 	return out
@@ -150,8 +175,8 @@ func schemaProblems(prefix string, raw json.RawMessage) []string {
 	return nil
 }
 
-// problems 校验 exec 本身。
-func (x *ExecSpec) problems(prefix string) []string {
+// problems 校验 exec 本身。params 是这个工具的 parameters，用来检查占位符引用的参数是否存在。
+func (x *ExecSpec) problems(prefix string, params json.RawMessage) []string {
 	var out []string
 	add := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
 
@@ -173,8 +198,43 @@ func (x *ExecSpec) problems(prefix string) []string {
 	if x.TimeoutSeconds > 600 {
 		add("%s.timeoutSeconds 不能超过 600", prefix)
 	}
+	for k := range x.Env {
+		if strings.TrimSpace(k) == "" || strings.ContainsAny(k, "=\x00") {
+			add("%s.env 里有不合法的变量名 %q", prefix, k)
+		}
+	}
+
+	texts := []string{x.Command, x.Stdin}
+	for i, a := range x.Args {
+		texts = append(texts, a.Items...)
+		if !a.Group {
+			continue
+		}
+		if len(a.Items) == 0 {
+			add("%s.args[%d] 是空数组：参数组至少要有一项", prefix, i)
+		} else if !placeholderRef.MatchString(strings.Join(a.Items, " ")) {
+			add("%s.args[%d] 里没有 {{参数}}：参数组按里面的参数决定出不出现，固定的参数直接写成字符串", prefix, i)
+		}
+	}
+	// 引用了 parameters 里没有的参数，执行时只会代入空串：多半是名字写错了。
+	var schema struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	_ = json.Unmarshal(params, &schema)
+	seen := map[string]bool{}
+	for _, t := range texts {
+		for _, m := range placeholderRef.FindAllStringSubmatch(t, -1) {
+			if name := m[1]; schema.Properties[name] == nil && !seen[name] {
+				seen[name] = true
+				add("%s 引用了 {{%s}}，但 parameters.properties 里没有这个参数", prefix, name)
+			}
+		}
+	}
 	return out
 }
+
+// placeholderRef 匹配 {{参数名}}，必须与 tool/external 里的 placeholder 一致（那边不依赖 config）。
+var placeholderRef = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}`)
 
 // Enabled 报告某个工具是否被显式启用。没出现在文件里同样视为未启用。
 func (f *ToolsFile) Enabled(name string) bool {

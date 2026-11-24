@@ -64,7 +64,7 @@ go vet ./...
 - `bash` 和 `powershell` 都是一等公民，不排先后；是否注册由 `tools.jsonc` 开关、平台和实际检测结果共同决定，模型只看到当前可用工具。
 - 系统提示词改动只改 `agent.DefaultPromptTemplate`，并同步 `examples/SYSTEMPROMPT.example.md`（测试保证一致）；模板里用到的字段名（`promptData`）是用户可见接口，不要改名。
 - 新增内置工具时同步改三处：`config.KnownTools`（否则 `tools.jsonc` 校验会拒绝该名字）、`config.ToolsTemplate` 与 `examples/tools.example.jsonc`（测试保证一致）、`cmd/sprout/setup.go` 的 `registerTools`。
-- 外部工具（`internal/agent/tool/external`）只做「把参数替换进命令再执行」，不校验参数取值；覆盖 `parameters` 只影响模型看到的 schema，不是执行期约束。别把它当成沙箱。
+- 外部工具（`internal/agent/tool/external`）只做「把参数替换进命令再执行」，不校验参数取值；覆盖 `parameters` 只影响模型看到的 schema，不是执行期约束。别把它当成沙箱。占位符正则在 `external.placeholder` 与 `config.placeholderRef` 各有一份（external 不依赖 config），改一处要同步另一处；direct 模式的省略与参数组规则在 `external.directArgs`，改了要同步 `docs/tools.md`「direct 模式的可选参数」与 `tools.jsonc` 模板里的说明。
 - Termux 没有 systemd、没有 CGO 工具链；不要引入依赖这些的库。
 - MCP 工具名不带前缀，别再用名字前缀判断一个工具是不是 MCP：`policyFor` 里的 `mcp__*` 只对旧会话生效（规则按名字决定、没改，所以没加 `PruneVersion`）。要区分来源用 `tool.Aliases` 或注册时的信息。MCP 的取名规则在 `registerMCPTools`，保留名（内置名 + `tools.jsonc` 里的全部名字）由 `registerTools` 传入：MCP 工具一旦占了 `tools.jsonc` 里的名字，`add` 会给它套上那条配置。
 - MCP 客户端目前是自己写的，但这不是禁令：要不要换成官方 SDK 或引入某个窄库，按「架构边界」里的依赖成本规则判断。注意 MCP **客户端**做 OAuth 只需要 PKCE、授权服务器元数据发现和令牌存储，不需要 JWT / JWKS 校验——校验令牌签名是资源服务端的职责，别把 JWT 当成客户端的引入成本。改协议细节时同时更新 `docs/mcp.md`。

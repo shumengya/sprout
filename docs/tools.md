@@ -64,7 +64,9 @@
 | --- | --- |
 | `shell` | `bash` / `powershell` / `direct`。前两者经 shell 解释；`direct` 直接启动程序，不经 shell |
 | `command` | `bash` / `powershell` 下是完整命令行；`direct` 下是可执行文件路径（也可写 `"git status --short"` 简写） |
-| `args` | 仅 `direct` 使用，按顺序传给程序；每一项都可以含占位符 |
+| `args` | 仅 `direct` 使用，按顺序传给程序；每一项都可以含占位符，也可以写成数组（参数组，见下文） |
+| `stdin` | 写给程序标准输入的内容，可含占位符（原样代入，不加引号）。省略时程序读到空输入。大段文本走这里，不受命令行长度限制（Windows 约 32K 字符） |
+| `env` | 额外的环境变量，叠在继承的环境上；值里的 `${变量名}` 展开成 sprout 进程的环境变量，和 `mcp.jsonc` 一样，令牌不必写进配置 |
 | `timeoutSeconds` | 省略取 120，最大 600 |
 
 ### 参数占位符
@@ -74,9 +76,51 @@
 - `bash` 下自动加单引号并转义，路径带空格、引号、`$()` 都不会被 shell 解释；
 - `powershell` 下按单引号字符串转义（`'` 写成 `''`）；
 - `direct` 下按原样作为独立 argv 项，不转义、不展开变量；
-- 参数没传时替换成空串；`parameters.required` 里列了却没传会直接报错并点名。
+- 参数没传时替换成空串（`direct` 下的规则见下一节）；`parameters.required` 里列了却没传会直接报错并点名。
 
-数组与对象类型的值按 JSON 序列化后代入。
+数组与对象类型的值按 JSON 序列化后代入。`command`、`args`、`stdin` 里引用的参数必须在 `parameters.properties` 里声明，写错名字启动时就报错，而不是执行时悄悄代入空串。
+
+### direct 模式的可选参数
+
+命令行工具的可选参数多是 `--flag 值` 或单独的开关，`direct` 下按这几条展开：
+
+- 一项正好是一个占位符（如 `"{{path}}"`）：参数没传或为 `null` 时省略这一项，不传空串；值是数组时展开成多项。
+- 一项写成数组就是**参数组**，如 `["--limit", "{{limit}}"]`：组里引用的参数都传了才出现；有一个没传、为 `null` 或 `false`，整组省略。
+- 参数组里正好是一个占位符、值为 `true` 的那项本身不输出，整组当开关用：`["--json", "{{json}}"]` 在 `json` 为 `true` 时只传 `--json`。
+- 参数组里必须有占位符，固定的参数直接写成字符串。
+
+```jsonc
+"supertool": {
+  "enable": true,
+  "description": "用 supertool 在本地索引里搜索，返回匹配的文件和行。",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "query": { "type": "string" },
+      "limit": { "type": "integer" },
+      "json":  { "type": "boolean" },
+      "paths": { "type": "array", "items": { "type": "string" } }
+    },
+    "required": ["query"]
+  },
+  "exec": {
+    "shell": "direct",
+    "command": "D:/tools/supertool.exe",
+    "args": ["search", "{{query}}", ["--limit", "{{limit}}"], ["--json", "{{json}}"], "{{paths}}"],
+    "env": { "SUPERTOOL_TOKEN": "${SUPERTOOL_TOKEN}" }
+  }
+}
+```
+
+| 模型传入 | 执行 |
+| --- | --- |
+| `{"query": "x"}` | `supertool search x` |
+| `{"query": "x", "limit": 5, "json": true, "paths": ["a", "b"]}` | `supertool search x --limit 5 --json a b` |
+| `{"query": "x", "json": false}` | `supertool search x` |
+
+`bash` / `powershell` 模式没有参数组：命令是一整行文本，没传的参数替换成空串。参数多、可选项多的工具用 `direct`。
+
+参数少的命令行工具直接写进 `tools.jsonc` 就够了。工具需要多个子命令共用一份说明、返回图片或结构化结果、或者要在服务端保持状态时，再做成 MCP 服务端（见 `docs/mcp.md`）。
 
 ### 需要哪个 shell
 

@@ -28,8 +28,17 @@ type Spec struct {
 	Parameters     json.RawMessage
 	Shell          string // bash / powershell / direct
 	Command        string
-	Args           []string
+	Args           []Arg
+	Stdin          string
+	Env            []string // KEY=VALUE，${变量} 已由调用方展开
 	TimeoutSeconds int
+}
+
+// Arg 是 direct 模式下的一项参数。Group 为 true 时是参数组：组里引用的参数有一个没传（或为 null、false），
+// 整组都不出现；组里正好是一个占位符、值为 true 的那项本身不输出，整组当开关用，如 ["--json", "{{json}}"]。
+type Arg struct {
+	Items []string
+	Group bool
 }
 
 // Tool 是一个由配置定义、由命令实现的工具。
@@ -67,6 +76,7 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	}
 	opts.Dir = t.dir
 	opts.Timeout = timeout
+	opts.Env = t.spec.Env
 
 	out, err := shell.Run(ctx, opts)
 	return tool.Result{
@@ -95,25 +105,89 @@ func (t *Tool) command(raw json.RawMessage) (shell.Options, error) {
 		return shell.Options{}, err
 	}
 
+	stdin := subst(t.spec.Stdin, values, rawSubstituter)
 	if t.spec.Shell == "direct" {
-		argv := substAll(t.spec.Args, values, rawSubstituter)
+		argv := directArgs(t.spec.Args, values)
 		path := subst(t.spec.Command, values, rawSubstituter)
 		if strings.TrimSpace(path) == "" {
 			return shell.Options{}, fmt.Errorf("工具 %s 的 exec.command 替换后为空", t.spec.Name)
 		}
-		if len(argv) == 0 {
+		if len(t.spec.Args) == 0 {
 			// 没写 args 时把 command 按空白拆开，允许 "git status {{dir}}" 这种简写。
 			fields := strings.Fields(path)
 			path, argv = fields[0], fields[1:]
 		}
-		return shell.Options{Path: path, Args: argv}, nil
+		return shell.Options{Path: path, Args: argv, Stdin: stdin}, nil
 	}
 
 	if t.sh.Path == "" {
 		return shell.Options{}, fmt.Errorf("工具 %s 需要 %s，但本机没有可用的 %s", t.spec.Name, t.spec.Shell, t.spec.Shell)
 	}
 	line := subst(t.spec.Command, values, t.quote())
-	return t.shellOptions(line), nil
+	o := t.shellOptions(line)
+	o.Stdin = stdin
+	return o, nil
+}
+
+// directArgs 按 Arg 的规则展开 direct 模式的参数。
+//
+// 一项正好是一个占位符时：参数没传（或为 null）就整项省略，数组值展开成多项；否则和以前一样把值代入文本。
+// 让 ["--limit", "{{limit}}"] 这类可选参数在没传时整组消失，而不是变成 --limit ""。
+func directArgs(args []Arg, values map[string]any) []string {
+	var out []string
+	for _, a := range args {
+		if a.Group && !groupPresent(a.Items, values) {
+			continue
+		}
+		for _, item := range a.Items {
+			name, whole := soleRef(item)
+			if !whole {
+				out = append(out, subst(item, values, rawSubstituter))
+				continue
+			}
+			switch v := values[name].(type) {
+			case nil:
+				// 没传：整项省略。参数组里走不到这里，groupPresent 已经把整组去掉了。
+			case bool:
+				if !a.Group || !v {
+					out = append(out, scalar(v))
+				}
+			case []any:
+				for _, e := range v {
+					out = append(out, scalar(e))
+				}
+			default:
+				out = append(out, scalar(v))
+			}
+		}
+	}
+	return out
+}
+
+// groupPresent 报告参数组里引用的参数是否都传了真值（不是缺省、null 或 false）。
+func groupPresent(items []string, values map[string]any) bool {
+	for _, item := range items {
+		for _, m := range placeholder.FindAllStringSubmatch(item, -1) {
+			switch v := values[m[1]].(type) {
+			case nil:
+				return false
+			case bool:
+				if !v {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// soleRef 报告 s 是否正好是一个占位符（允许两侧空白），是的话返回参数名。
+func soleRef(s string) (string, bool) {
+	m := placeholder.FindStringSubmatchIndex(s)
+	if m == nil || strings.TrimSpace(s[:m[0]]) != "" || strings.TrimSpace(s[m[1]:]) != "" {
+		return "", false
+	}
+	return s[m[2]:m[3]], true
 }
 
 // shellOptions 按 shell 类型组装命令行，preamble 与内置的 powershell 工具保持一致。
@@ -154,7 +228,7 @@ func parseValues(raw json.RawMessage, schema json.RawMessage) (map[string]any, e
 	return values, nil
 }
 
-// placeholder 匹配 {{name}}；name 用工具名的字符集。
+// placeholder 匹配 {{name}}；name 用工具名的字符集。config 的 placeholderRef 与它一致，用来在启动时校验引用。
 var placeholder = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}`)
 
 // substituter 把值渲染成可以直接放进命令行的文本。
@@ -170,14 +244,6 @@ func subst(s string, values map[string]any, sub substituter) string {
 		}
 		return sub(v)
 	})
-}
-
-func substAll(items []string, values map[string]any, sub substituter) []string {
-	out := make([]string, len(items))
-	for i, s := range items {
-		out[i] = subst(s, values, sub)
-	}
-	return out
 }
 
 // scalar 把任意 JSON 值渲染成文本：字符串原样，其他类型按 JSON 序列化。

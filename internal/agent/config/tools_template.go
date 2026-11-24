@@ -31,9 +31,17 @@ const ToolsTemplate = `// Sprout 工具配置（JSONC：支持 // 和 /* */ 注�
 // exec 的写法：
 //   "shell": "bash" | "powershell" | "direct"
 //   "command": 要执行的命令；bash / powershell 下是完整命令行，direct 下是可执行文件
-//   "args":    仅 direct 使用，按顺序传给程序
+//   "args":    仅 direct 使用，按顺序传给程序。一项也可以写成数组（参数组），见下面的 supertool 示例
+//   "stdin":   可选，写给程序标准输入的内容，可含 {{参数名}}（原样代入）；适合传大段文本
+//   "env":     可选，额外的环境变量，值里的 ${变量名} 展开成 sprout 自己的环境变量
 //   "timeoutSeconds": 可选，默认 120，最大 600
 // 命令里的 {{参数名}} 会替换成模型传入的值；bash / powershell 下会自动加引号转义。
+// 引用的参数必须在 parameters.properties 里声明，写错名字启动时会报错。
+//
+// direct 模式下的可选参数：
+//   - 一项正好是 "{{x}}" 时，x 没传就省略这一项；x 是数组就展开成多项
+//   - 参数组 ["--limit", "{{limit}}"]：组里的参数都传了才出现，没传、null 或 false 时整组省略
+//   - 参数组里正好是 "{{x}}" 且 x 为 true 的那项不输出，整组当开关用：["--json", "{{json}}"] 为 true 时只传 --json
 {
   "tools": {
     // bash：执行一条命令或脚本，返回 stdout、stderr 和退出码。
@@ -107,6 +115,38 @@ const ToolsTemplate = `// Sprout 工具配置（JSONC：支持 // 和 /* */ 注�
     //   "description": "运行 Go 单元测试，返回测试输出。",
     //   "background": true,
     //   "exec": { "shell": "direct", "command": "go", "args": ["test", "./..."], "timeoutSeconds": 600 }
+    // },
+
+    // 包装自己写的命令行工具，带可选参数、开关和标准输入。
+    // 模型传 {"query": "x"} 时执行 supertool search x；
+    // 传 {"query": "x", "limit": 5, "json": true, "paths": ["a", "b"]} 时执行 supertool search x --limit 5 --json a b。
+    // "supertool": {
+    //   "enable": false,
+    //   "description": "用 supertool 在本地索引里搜索，返回匹配的文件和行。",
+    //   "parameters": {
+    //     "type": "object",
+    //     "properties": {
+    //       "query": { "type": "string", "description": "要搜索的内容" },
+    //       "limit": { "type": "integer", "description": "最多返回几条，默认 20" },
+    //       "json":  { "type": "boolean", "description": "为 true 时输出 JSON" },
+    //       "paths": { "type": "array", "items": { "type": "string" }, "description": "只在这些路径里搜" }
+    //     },
+    //     "required": ["query"]
+    //   },
+    //   "exec": {
+    //     "shell": "direct",
+    //     "command": "D:/tools/supertool.exe",
+    //     "args": ["search", "{{query}}", ["--limit", "{{limit}}"], ["--json", "{{json}}"], "{{paths}}"],
+    //     "env": { "SUPERTOOL_TOKEN": "${SUPERTOOL_TOKEN}" }
+    //   }
+    // },
+
+    // 大段文本走标准输入，不受命令行长度限制（Windows 约 32K 字符）：
+    // "fmt-md": {
+    //   "enable": false,
+    //   "description": "格式化一段 Markdown，返回格式化后的文本。",
+    //   "parameters": { "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] },
+    //   "exec": { "shell": "direct", "command": "prettier", "args": ["--parser", "markdown"], "stdin": "{{text}}" }
     // },
   },
 }

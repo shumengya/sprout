@@ -164,12 +164,18 @@ func TestExternalToolDefinition(t *testing.T) {
     "git-status": {
       "enable": true,
       "description": "看状态",
-      "exec": {"shell": "direct", "command": "git", "args": ["status", "--short"]}
+      "exec": {"shell": "direct", "command": "git", "args": ["status", "--short", ["--", "{{path}}"]],
+               "stdin": "", "env": {"GIT_PAGER": "cat"}},
+      "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}
     }
   }
 }`)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if g, _ := f.Entry("git-status"); len(g.Exec.Args) != 3 || g.Exec.Args[0].Group || !g.Exec.Args[2].Group ||
+		strings.Join(g.Exec.Args[2].Items, " ") != "-- {{path}}" || g.Exec.Env["GIT_PAGER"] != "cat" {
+		t.Errorf("git-status exec = %+v", g.Exec)
 	}
 	e, ok := f.Entry("ls")
 	if !ok || e.Exec == nil {
@@ -210,6 +216,16 @@ func TestExternalToolValidation(t *testing.T) {
 			"不是合法的工具名"},
 		{"后台与独占冲突", `{"tools":{"foo":{"enable":true,"description":"d","background":true,"parallel":false,"exec":{"shell":"bash","command":"x"}}}}`,
 			"不能同时设 background: true 和 parallel: false"},
+		{"占位符引用了不存在的参数", `{"tools":{"foo":{"enable":true,"description":"d","parameters":{"type":"object","properties":{"path":{"type":"string"}}},"exec":{"shell":"bash","command":"ls {{pth}}"}}}}`,
+			"引用了 {{pth}}"},
+		{"stdin 里的占位符同样校验", `{"tools":{"foo":{"enable":true,"description":"d","exec":{"shell":"bash","command":"cat","stdin":"{{text}}"}}}}`,
+			"引用了 {{text}}"},
+		{"参数组里没有占位符", `{"tools":{"foo":{"enable":true,"description":"d","exec":{"shell":"direct","command":"x","args":[["--a","b"]]}}}}`,
+			"args[0] 里没有 {{参数}}"},
+		{"args 项类型不对", `{"tools":{"foo":{"enable":true,"description":"d","exec":{"shell":"direct","command":"x","args":[1]}}}}`,
+			"字符串或字符串数组"},
+		{"env 变量名不合法", `{"tools":{"foo":{"enable":true,"description":"d","exec":{"shell":"direct","command":"x","env":{"A=B":"1"}}}}}`,
+			"不合法的变量名"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

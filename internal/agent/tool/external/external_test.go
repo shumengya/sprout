@@ -99,9 +99,9 @@ func TestDirectRunsWithoutShell(t *testing.T) {
 	}
 	spec := Spec{Name: "say", Description: "回显", Shell: "direct", Command: echo}
 	if runtime.GOOS == "windows" {
-		spec.Args = []string{"/c", "echo", "{{msg}}"}
+		spec.Args = plain("/c", "echo", "{{msg}}")
 	} else {
-		spec.Args = []string{"{{msg}}"}
+		spec.Args = plain("{{msg}}")
 	}
 	tl := New(spec, t.TempDir(), platform.Shell{})
 	got := strings.TrimSpace(run(t, tl, map[string]any{"msg": "$HOME 与 空格"}))
@@ -113,7 +113,7 @@ func TestDirectRunsWithoutShell(t *testing.T) {
 func TestDirectSubstitutesArgsAndCommand(t *testing.T) {
 	tl := New(Spec{
 		Name: "x", Description: "d",
-		Shell: "direct", Command: "{{bin}}", Args: []string{"{{a}}", "{{b}}"},
+		Shell: "direct", Command: "{{bin}}", Args: plain("{{a}}", "{{b}}"),
 	}, t.TempDir(), platform.Shell{})
 	opts, err := tl.command(json.RawMessage(`{"bin":"/usr/bin/env","a":"1","b":"2"}`))
 	if err != nil {
@@ -152,5 +152,54 @@ func TestShellOptionsUseNonInteractiveFlags(t *testing.T) {
 	opts := tl.shellOptions("Get-Date")
 	if !strings.Contains(strings.Join(opts.Args, " "), "-NoProfile") || !strings.Contains(opts.Args[len(opts.Args)-1], "Get-Date") {
 		t.Errorf("args = %v", opts.Args)
+	}
+}
+
+// plain 把字符串列表转成普通参数项。
+func plain(items ...string) []Arg {
+	out := make([]Arg, len(items))
+	for i, s := range items {
+		out[i] = Arg{Items: []string{s}}
+	}
+	return out
+}
+
+func TestDirectOptionalArgsAndGroups(t *testing.T) {
+	args := append(plain("search", "{{q}}"),
+		Arg{Items: []string{"--limit", "{{limit}}"}, Group: true},
+		Arg{Items: []string{"--json", "{{json}}"}, Group: true},
+		Arg{Items: []string{"--lang={{lang}}"}, Group: true},
+	)
+	args = append(args, plain("{{files}}", "{{opt}}", "tail-{{opt}}")...)
+	tl := New(Spec{Name: "x", Description: "d", Shell: "direct", Command: "st", Args: args}, t.TempDir(), platform.Shell{})
+	cases := map[string]string{
+		// 没传的可选参数整组消失，单独占一项的没传参数也省略；嵌在文本里的照旧代入空串。
+		`{"q":"a b"}`: "search|a b|tail-",
+		`{"q":"a","limit":5,"json":true,"lang":"zh","files":["x","y z"],"opt":""}`: "search|a|--limit|5|--json|--lang=zh|x|y z||tail-",
+		// false 与 null 都让参数组消失。
+		`{"q":"a","json":false,"limit":null}`: "search|a|tail-",
+	}
+	for in, want := range cases {
+		opts, err := tl.command(json.RawMessage(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(opts.Args, "|"); got != want {
+			t.Errorf("%s → %q，期望 %q", in, got, want)
+		}
+	}
+}
+
+func TestStdinAndEnvReachProcess(t *testing.T) {
+	sh := findBash(t)
+	tl := New(Spec{
+		Name: "x", Description: "d", Shell: "bash", Command: `cat; printf '|%s' "$SPROUT_T"`,
+		Parameters: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"}}}`),
+		Stdin:      "{{text}}", Env: []string{"SPROUT_T=环境值"},
+	}, t.TempDir(), sh)
+	// stdin 原样代入，不加 shell 引号。
+	want := "第一行 'quoted'\n第二行"
+	if got := run(t, tl, map[string]any{"text": want}); got != want+"|环境值" {
+		t.Errorf("输出 %q，期望 %q", got, want+"|环境值")
 	}
 }

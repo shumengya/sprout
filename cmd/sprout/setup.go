@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -415,9 +417,17 @@ func (a *app) registerTools(cfg *config.File, e env) (*tool.Registry, error) {
 			}
 			sh = *shells.PowerShell
 		}
+		args := make([]external.Arg, len(x.Args))
+		for i, a := range x.Args {
+			args[i] = external.Arg{Items: a.Items, Group: a.Group}
+		}
+		var envs []string
+		for _, k := range slices.Sorted(maps.Keys(x.Env)) {
+			envs = append(envs, k+"="+expandEnv(x.Env[k], e.getenv))
+		}
 		t := external.New(external.Spec{
 			Name: name, Description: entry.Description, Parameters: entry.Parameters,
-			Shell: x.Shell, Command: x.Command, Args: x.Args, TimeoutSeconds: x.TimeoutSeconds,
+			Shell: x.Shell, Command: x.Command, Args: args, Stdin: x.Stdin, Env: envs, TimeoutSeconds: x.TimeoutSeconds,
 		}, e.cwd, sh)
 		if err := add(t, "外部  "+x.Shell+"  "+x.Command); err != nil {
 			return nil, err
