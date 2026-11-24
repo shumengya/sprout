@@ -42,9 +42,9 @@
 | `assistant` | `message.completed` | `content`、`reasoning`（省略）、`tool_calls: [{id, name, arguments}]`（省略）、`stop_reason`（省略）、`native`（省略） |
 | `tool` | `tool.finished` | `tool_call_id`、`name`、`command`、`stdout`、`stderr`、`exit_code`、`truncated`、`timed_out`、`cancelled`、`duration_ms`、`error`、`content`、`images`、`background`；除 `tool_call_id`、`name`、`exit_code`、`duration_ms` 外都省略零值。`background` 为 true 表示这次调用转入了后台，`content` 是占位说明，结果在之后的 `background` 记录里 |
 | `background` | `background.finished` | 同 `tool`（没有 `images`、`background`），另有 `message`：作为用户消息写进历史的完整文本。写在送达的那一刻：一批工具的 `tool` 记录之后、模型给出答案之后，或一轮收尾的 `interrupted` / `error` 之前 |
-| `usage` | `usage` | `input_tokens`、`output_tokens`、`total_tokens`、`reasoning_tokens`（省略）、`cache_read_tokens`（省略）、`cache_write_tokens`（省略） |
+| `usage` | `usage` | `input_tokens`、`output_tokens`、`total_tokens`、`reasoning_tokens`（省略）、`cache_read_tokens`（省略）、`cache_write_tokens`（省略）、`context_tokens`（省略） |
 | `subagent_usage` | 内层为 `usage` 的 `subagent` | `tool_call_id`、`agent`，其余字段同 `usage`；写在那次 `agent` 调用的 `tool` 记录之前（转入后台的调用写在占位 `tool` 记录与 `background` 记录之间，可能夹在别的记录中间） |
-| `compact` | `compacted` | `mode`、`tokens_before`、`tokens_after`、`dropped`、`summary`（省略）、`error`（省略）、`manual`（省略）、`prune_version`（省略） |
+| `compact` | `compacted` | `mode`、`tokens_before`、`tokens_after`、`dropped`、`summary`（省略）、`error`（省略）、`manual`（省略）、`prune_version`（省略）、`split_turn`（省略） |
 | `interrupted` | `interrupted` | `reason`、`content`、`reasoning`（省略） |
 | `error` | `error` | `message`、`retryable`（省略） |
 | `turn` | `turn.finished` | `reason` |
@@ -84,7 +84,7 @@
 - 进程被杀留下的未完成 tool call，补一条“未执行”的结果。
 - 首次模型调用就失败或被取消、只留下 `user` 的旧式轮次，撤销那条用户消息（当年运行时就是这么做的）。新记录有 `interrupted`，不触发这条规则。
 - 以 `内部错误` 开头的 `error`（panic）让历史还原到本轮开始前。
-- `compact` 按当初的方式重做：summary 丢弃前 `dropped` 条消息并换上摘要（手动压缩保留最近一轮时 `dropped` 小于历史条数，留下的就是那一轮）；prune 用纯函数 `agent.PruneToolOutputs` 按 `prune_version` 的策略从最旧的开始裁同样多条。没有 `prune_version` 的旧记录按版本 1（统一保留开头 200 字符）裁，与当年的结果一致。
+- `compact` 按当初的方式重做：summary 丢弃前 `dropped` 条消息并换上摘要（手动压缩保留最近一轮时 `dropped` 小于历史条数，留下的就是那一轮；`split_turn` 为 true 时在留下的历史前面补上被丢部分最后一条用户消息的副本，与运行时同用 `agent.CutHistory`）；prune 用纯函数 `agent.PruneToolOutputs` 按 `prune_version` 的策略从最旧的开始裁同样多条。没有 `prune_version` 的旧记录按版本 1（统一保留开头 200 字符）裁，与当年的结果一致。
 - `interrupted` 还原成一条 assistant 消息，内容与当初写进历史的一致。
 - `user_queued` 先把上一批工具结果按调用顺序补齐，再追加一条用户消息（运行时它就接在整批结果之后），不开始新的一轮，不计入 `Turns`，也不参与第 6 节的轮号编号。旧版本程序读到它会当作未知类型忽略，恢复出的历史少这条消息，但仍然合法。
 - `background` 先把上一批工具结果按调用顺序补齐，再把 `message` 追加成一条用户消息（运行时它就接在整批结果之后），发出 `event.BackgroundFinished`；带 `background` 标记的 `tool` 记录照常还原成 tool 消息（内容是占位说明），重放出的 `ToolFinished.Background` 为 true。它们都不开始新的一轮。旧版本程序读到 `background` 会当作未知类型忽略，恢复出的历史少这条结果，但仍然合法。

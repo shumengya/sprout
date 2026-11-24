@@ -179,6 +179,10 @@ type Usage struct {
 	// CacheReadTokens 是 InputTokens 里命中缓存的部分，CacheWriteTokens 是写入缓存的部分；provider 不报告时为 0。
 	CacheReadTokens  int
 	CacheWriteTokens int
+	// ContextTokens 是内核认定的这次请求的输入 token，也就是判断要不要压缩时用的上下文占用：
+	// 服务端用量可信时等于 InputTokens，明显不是单次请求的用量（如网关报整轮累计）时是内核的估算。
+	// 界面显示上下文占用应当用它；旧会话的记录没有这个字段，为 0 时退回 InputTokens。
+	ContextTokens int
 }
 
 // Retrying 在一次模型调用失败、即将退避重试前发出。只有在这次调用还没有向界面输出任何内容时才会重试，
@@ -204,6 +208,9 @@ type Compacted struct {
 	Manual bool
 	// PruneVersion 是 prune 用的裁剪策略版本（agent.PruneVersion），会话恢复时按它重放；0 表示旧会话的版本 1。
 	PruneVersion int
+	// SplitTurn 为 true 表示 summary 的切点在一轮中间：被摘要的部分含这一轮的前半段，
+	// 留下的历史前面补了该部分最后一条用户消息的副本（重放用 agent.CutHistory 得到同样的结果）。
+	SplitTurn bool
 }
 
 // 压缩的种类。

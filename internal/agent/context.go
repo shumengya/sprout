@@ -9,9 +9,13 @@ import (
 
 // 上下文管理的常量。都是经验值，宁可偏保守：高估 token 只会让压缩早一点发生，低估才会撞上窗口。
 const (
-	// 窗口里留给模型输出的比例上限；剩余部分的 compactRatio 作为触发压缩的预算。
-	reserveRatio = 0.25
-	compactRatio = 0.80
+	// 触发压缩的预算 = 窗口 − 输出预留 − 余量。输出预留是 maxOutput，但不超过窗口的 reserveRatio：
+	// 请求里的 max_tokens 就是 maxOutput，有的服务端在“输入 + max_tokens > 窗口”时直接拒绝，所以要整份留出。
+	// 余量是固定的 compactBuffer，大窗口取窗口的 bufferRatio（估算误差和下一步工具输出都随上下文变大），
+	// 小窗口不超过 reserveRatio，否则本地 8k 模型的预算会是负数。
+	reserveRatio  = 0.25
+	compactBuffer = 13000
+	bufferRatio   = 0.05
 	// 压缩后希望保留的最近对话占预算的比例。
 	tailRatio = 0.40
 
@@ -107,12 +111,15 @@ func estimateMessages(ms []Message) int {
 }
 
 // contextBudget 返回触发压缩的 token 预算。window <= 0 表示不知道窗口大小，返回 0（不做主动压缩）。
+// 例：200k 窗口、maxOutput 16000 → 171000；500k 窗口、maxOutput 65536 → 409464。
 func contextBudget(window, maxOutput int) int {
 	if window <= 0 {
 		return 0
 	}
-	reserve := min(maxOutput, int(float64(window)*reserveRatio))
-	return int(float64(window-reserve) * compactRatio)
+	limit := int(float64(window) * reserveRatio)
+	reserve := min(max(maxOutput, 0), limit)
+	buffer := min(max(compactBuffer, int(float64(window)*bufferRatio)), limit)
+	return window - reserve - buffer
 }
 
 // pruneTarget 是一条可以裁剪的 tool 消息及其策略。

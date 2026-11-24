@@ -12,7 +12,7 @@ import (
 	"github.com/shumengya/sprout/internal/agent/tool"
 )
 
-func isSummaryReq(r Request) bool { return r.System == summarySystemPrompt }
+func isSummaryReq(r Request) bool { return strings.HasPrefix(r.System, summarySystemPrompt) }
 
 // textTurns 生成 n 轮纯文本对话（每轮 user + assistant），每条约 size 个汉字。
 func textTurns(n, size int) []Message {
@@ -25,7 +25,7 @@ func textTurns(n, size int) []Message {
 	return h
 }
 
-// compactAgent 构造窗口很小的 agent，并塞入历史。window=800 → 预算约 540 token。
+// compactAgent 构造窗口很小的 agent，并塞入历史。window=800 → 预算 477 token（预留 123，余量 200）。
 func compactAgent(t *testing.T, p Provider, window int, history []Message) *Agent {
 	t.Helper()
 	a := newAgentCfg(t, Config{Provider: p, ContextWindow: window, Retry: &RetryPolicy{}})
@@ -264,16 +264,16 @@ func TestCutPointNeverSplitsToolCallFromItsResults(t *testing.T) {
 	}
 	a := &Agent{history: h}
 	for _, target := range []int{1, 10, 100, 100000} {
-		cut := a.cutPoint(target)
+		cut, split := a.cutPoint(target)
 		if cut == 0 {
 			continue
 		}
-		if h[cut].Role != RoleUser {
-			t.Fatalf("target=%d 切点 %d 不是用户消息: %+v", target, cut, h[cut])
+		if want := map[bool]Role{false: RoleUser, true: RoleAssistant}[split]; h[cut].Role != want {
+			t.Fatalf("target=%d 切点 %d（split=%v）应是 %s: %+v", target, cut, split, want, h[cut])
 		}
-		// 切点之后的每个 tool 结果，对应的 assistant tool_calls 也必须在切点之后。
+		// 留下的历史里每个 tool 结果，对应的 assistant tool_calls 也必须在它之前。
 		seen := map[string]bool{}
-		for _, m := range h[cut:] {
+		for _, m := range CutHistory(h, cut, split) {
 			for _, c := range m.ToolCalls {
 				seen[c.ID] = true
 			}
@@ -287,17 +287,17 @@ func TestCutPointNeverSplitsToolCallFromItsResults(t *testing.T) {
 func TestCutPointAlwaysKeepsAtLeastTheLastTurn(t *testing.T) {
 	h := textTurns(3, 5000) // 每轮都远超预算
 	a := &Agent{history: h}
-	cut := a.cutPoint(100)
-	if cut != 4 { // 最后一轮从下标 4 开始
-		t.Fatalf("装不下时也要保留最后一轮，切点 = %d", cut)
+	cut, split := a.cutPoint(100)
+	if cut != 4 || split { // 最后一轮从下标 4 开始；它只有一问一答，没法在轮内切
+		t.Fatalf("装不下时也要保留最后一轮，切点 = %d split=%v", cut, split)
 	}
 }
 
 func TestCutPointWithSingleTurnCannotCut(t *testing.T) {
-	if cut := (&Agent{history: textTurns(1, 100)}).cutPoint(10); cut != 0 {
-		t.Fatalf("只有一轮时没法切，得到 %d", cut)
+	if cut, _ := (&Agent{history: textTurns(1, 100)}).cutPoint(10); cut != 0 {
+		t.Fatalf("只有一问一答的一轮没法切，得到 %d", cut)
 	}
-	if cut := (&Agent{}).cutPoint(10); cut != 0 {
+	if cut, _ := (&Agent{}).cutPoint(10); cut != 0 {
 		t.Fatalf("空历史得到 %d", cut)
 	}
 }

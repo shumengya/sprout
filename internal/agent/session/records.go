@@ -108,6 +108,8 @@ type compactRec struct {
 	Manual       bool   `json:"manual,omitempty"` // 用户主动触发（/compact）；旧会话没有这个字段，读出来是 false
 	// PruneVersion 是 prune 的裁剪策略版本；旧会话没有这个字段，读出来是 0，按版本 1 重放。
 	PruneVersion int `json:"prune_version,omitempty"`
+	// SplitTurn：切点在一轮中间，留下的历史前面补了被摘要部分最后一条用户消息的副本；旧会话没有这个字段。
+	SplitTurn bool `json:"split_turn,omitempty"`
 }
 
 type usageRec struct {
@@ -122,10 +124,12 @@ type usageFields struct {
 	ReasoningTokens  int `json:"reasoning_tokens,omitempty"`  // 服务端不报告时省略
 	CacheReadTokens  int `json:"cache_read_tokens,omitempty"` // 同上；旧会话没有这两个字段，读出来是 0
 	CacheWriteTokens int `json:"cache_write_tokens,omitempty"`
+	// ContextTokens 是内核认定的上下文占用（见 event.Usage）；旧会话没有，读出来是 0。
+	ContextTokens int `json:"context_tokens,omitempty"`
 }
 
 func usageOf(e event.Usage) usageFields {
-	return usageFields{e.InputTokens, e.OutputTokens, e.TotalTokens, e.ReasoningTokens, e.CacheReadTokens, e.CacheWriteTokens}
+	return usageFields{e.InputTokens, e.OutputTokens, e.TotalTokens, e.ReasoningTokens, e.CacheReadTokens, e.CacheWriteTokens, e.ContextTokens}
 }
 
 // subagentUsageRec 是子代理一次模型调用的用量，写在启动它的 agent 工具调用的 tool 记录之前。
@@ -213,7 +217,7 @@ func toRecord(e event.Event, now time.Time) (any, bool) {
 			DurationMS: r.Duration.Milliseconds(), Error: r.Err, Content: r.Content,
 		}, e.Message}, true
 	case event.Compacted:
-		return compactRec{h("compact"), e.Mode, e.TokensBefore, e.TokensAfter, e.Dropped, e.Summary, e.Err, e.Manual, e.PruneVersion}, true
+		return compactRec{h("compact"), e.Mode, e.TokensBefore, e.TokensAfter, e.Dropped, e.Summary, e.Err, e.Manual, e.PruneVersion, e.SplitTurn}, true
 	case event.Usage:
 		return usageRec{h("usage"), usageOf(e)}, true
 	case event.Subagent:

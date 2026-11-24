@@ -81,7 +81,7 @@ func (t *turn) loop() error {
 		}
 		reactive = false
 
-		a.calibrate(resp.Usage.InputTokens)
+		ctxTokens := a.calibrate(resp.Usage.InputTokens)
 
 		msg := resp.Message
 		msg.Role = RoleAssistant
@@ -102,6 +102,7 @@ func (t *turn) loop() error {
 				InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens, TotalTokens: resp.Usage.TotalTokens,
 				ReasoningTokens: resp.Usage.ReasoningTokens,
 				CacheReadTokens: resp.Usage.CacheReadTokens, CacheWriteTokens: resp.Usage.CacheWriteTokens,
+				ContextTokens: ctxTokens,
 			})
 		}
 

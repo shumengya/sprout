@@ -4,23 +4,50 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/shumengya/sprout/internal/agent/event"
 )
 
-const summarySystemPrompt = `你是对话摘要助手。把给出的对话压缩成一份摘要，供另一个 AI 助手接着工作。
-必须保留：用户的目标和要求、已经完成的工作与结论、重要的文件路径 / 命令 / 数值 / 报错信息、尚未完成的事项和下一步。
-省略寒暄和重复内容。用要点列表，不超过 800 字。
+// summaryFormat 是摘要的格式要求，新摘要和合并摘要共用：接手的助手看不到原对话，只能靠这份摘要接着做，
+// 所以按固定小节写，路径、命令、报错保留原文。
+const summaryFormat = `按下面的格式输出，没有内容的小节写“无”：
+
+## 用户目标
+用户要做成什么，保留原始要求里的关键措辞。
+## 约束与偏好
+用户提出的要求、限制、偏好，以及明确否定过的做法。
+## 进展
+### 已完成
+### 进行中
+### 受阻
+## 关键决定与发现
+做过的选择及原因、查明的事实与结论。
+## 报错与修复
+遇到的错误（保留原文要点）以及怎么解决的。
+## 下一步
+接下来要做的事，按顺序列出。
+## 关键上下文
+继续工作必需的具体信息：文件路径、函数名、命令、配置项、数值。
+
+准确保留文件路径、函数名、命令和报错原文，不要改写成泛称；省略寒暄和重复内容。总长不超过 2000 字。
 只输出摘要本身，不要任何开场白。`
+
+const summarySystemPrompt = `你是对话摘要助手。把给出的对话压缩成一份交接摘要，供另一个 AI 助手接着工作；它看不到原对话，只能依靠这份摘要。
+` + summaryFormat
+
+// splitTurnNote 在切点落在一轮中间时追加到摘要的系统提示词：这一轮的用户原话会原样留在历史里，
+// 摘要要交代的是这一轮已经做到哪里。
+const splitTurnNote = `
+
+对话的最后一部分是一轮还没做完的任务：这一轮的用户原话会原样保留给接手的助手，不必复述；
+「进展」和「下一步」要写清这一轮已经做到哪一步、接下来做什么。`
 
 // mergeSummarySystemPrompt 用于把两层相邻的旧摘要合并成一层。
 const mergeSummarySystemPrompt = `你是对话摘要助手。下面按时间顺序给出两段对话摘要，较早的在前。把它们合并成一份更精简的摘要，供另一个 AI 助手接着工作。
-必须保留：用户的目标和要求、已经完成的工作与结论、重要的文件路径 / 命令 / 数值 / 报错信息、尚未完成的事项和下一步。
-两段内容有冲突时以较晚的为准；已经被后来推翻或完成的细节可以省略。用要点列表，不超过 800 字。
-只输出合并后的摘要本身，不要任何开场白。`
+两段内容有冲突时以较晚的为准；已经被后来推翻或完成的细节可以省略，“进行中”里后来完成的移到“已完成”。
+` + summaryFormat
 
 // maxSummaryLayers 是摘要最多保留的层数。每次压缩只把新切掉的那段总结成新的一层追加在后面，
 // 不重新消化旧摘要；超过这个层数时把最旧的两层合并成一层。最近的几段因此保持详细，越旧的被压得越狠，
@@ -86,7 +113,7 @@ func (a *Agent) Compact(ctx context.Context, opts CompactOptions, sink event.Sin
 	t := &turn{a: a, ctx: ctx, out: event.Multi(sink, a.cfg.Recorder)}
 	before := a.requestTokens()
 
-	text, err := t.foldSummary(a.history[:cut], opts.Focus)
+	text, err := t.foldSummary(a.history[:cut], opts.Focus, false)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -97,9 +124,8 @@ func (a *Agent) Compact(ctx context.Context, opts CompactOptions, sink event.Sin
 	}
 	a.summary = text
 	// 与会话重放的规则一致：丢掉前 cut 条，留下的消息前面换成了摘要，思考块对不上前缀了。
-	// 不保留时 cut 就是全部历史，结果为 nil（重放同样得到 nil）。
-	a.history = append([]Message(nil), a.history[cut:]...)
-	DropNative(a.history)
+	// 不保留时 cut 就是全部历史，结果为空（重放同样得到空）。
+	a.history = CutHistory(a.history, cut, false)
 	a.resetCalibration()
 	t.out.Emit(event.Compacted{
 		Mode: event.CompactSummary, TokensBefore: before, TokensAfter: a.requestTokens(), Dropped: cut, Summary: text, Manual: true,
@@ -136,20 +162,26 @@ func (a *Agent) resetCalibration() { a.calibTokens, a.calibLen = 0, 0 }
 // 有的网关在一轮里中间几次调用不报用量、最后一次报整轮累计（真实会话里是单次请求估算的 2.8～7.4 倍），
 // 拿它校准会把几万 token 的上下文当成接近窗口，白白裁掉工具输出、把前面的对话压成摘要。
 // 偏低不设限：图片的估算对部分厂商偏高很多，真实值偏低是正常的；真的低估到超长时服务端会报错，走被动压缩。
-const maxCalibRatio = 2
+// calibSlack 容忍服务端在请求外另加的固定开销（如 Anthropic 为工具调用注入的系统提示词），
+// 否则对话很短时正常的用量也会被当成离谱。
+const (
+	maxCalibRatio = 2
+	calibSlack    = 2000
+)
 
 // calibrate 用服务端报告的本次请求输入 token 校准估算，此时历史还不含本次的 assistant 消息。
-// input <= 0（没报告）或明显不是单次请求的用量时复位，退回纯估算。
-func (a *Agent) calibrate(input int) {
+// input <= 0（没报告）或明显不是单次请求的用量时复位，退回纯估算。返回内核认定的这次请求的输入 token（event.Usage.ContextTokens）。
+func (a *Agent) calibrate(input int) int {
 	a.resetCalibration()
 	if input <= 0 {
-		return
+		return a.estimateRequest()
 	}
-	if est := a.estimateRequest(); input > est*maxCalibRatio {
+	if est := a.estimateRequest(); input > est*maxCalibRatio+calibSlack {
 		a.log.Warn("ignoring implausible input token usage", "reported", input, "estimated", est)
-		return
+		return est
 	}
 	a.calibTokens, a.calibLen = input, len(a.history)
+	return input
 }
 
 // estimateRequest 是不借助服务端用量、纯靠估算得到的下一次请求输入 token。
@@ -206,37 +238,71 @@ func (t *turn) compact(force bool) bool {
 			return true
 		}
 	}
-	if cut := a.cutPoint(target); cut > 0 {
-		return t.summarizeAndCut(cut, est) || changed
+	if cut, split := a.cutPoint(target); cut > 0 {
+		return t.summarizeAndCut(cut, split, est) || changed
 	}
 	return changed
 }
 
-// cutPoint 选择在哪条用户消息之前切开：切点之前的做摘要，之后的原样保留。
-// 只在用户消息处切，所以不会拆开 assistant 的 tool_calls 和它对应的 tool 结果。
-// 从最早的候选开始找第一个“保留部分装得进预算”的，尽量多留；都装不进就只保留最后一轮。返回 0 表示没法切。
-func (a *Agent) cutPoint(target int) int {
+// cutPoint 选择切点：history[:cut] 做摘要，之后的原样保留。返回 cut == 0 表示没法切。
+//
+// 先在用户消息处找（不拆开轮次），从最早的开始找第一个“保留部分装得进 tailBudget”的，尽量多留。
+// 都装不进时说明最近一轮本身就太长（一条提问后面跟着几十次工具调用），这时在这一轮里的 assistant 消息处切
+// （split 为 true）：assistant 消息后面跟着它自己的工具结果，所以不会拆开 tool_calls 和结果；
+// 留下的部分前面补上这一轮的用户消息（见 CutHistory），同样从最早的装得进的开始找，都装不进就只留最后一步。
+// 这一轮里没有可切的 assistant 消息时，退回只保留最后一轮。
+func (a *Agent) cutPoint(target int) (cut int, split bool) {
+	h := a.history
 	tailBudget := int(float64(target) * tailRatio)
-	var users []int
-	for i, m := range a.history {
-		if i > 0 && m.Role == RoleUser {
-			users = append(users, i)
+	// suffix[i] 是 h[i:] 的估算，一次算好：长任务的历史有上千条消息，逐个候选重算是平方复杂度。
+	suffix := make([]int, len(h)+1)
+	for i := len(h) - 1; i >= 0; i-- {
+		suffix[i] = suffix[i+1] + estimateMessage(h[i])
+	}
+	lastUser := lastUserIndex(h)
+	for i := 1; i < len(h); i++ {
+		if h[i].Role == RoleUser && suffix[i] <= tailBudget {
+			return i, false
 		}
 	}
-	for _, i := range users {
-		if estimateMessages(a.history[i:]) <= tailBudget {
-			return i
+	if lastUser < 0 {
+		return 0, false
+	}
+	// 切点至少在用户消息后的第二条：紧跟用户消息的 assistant 处切，等于只摘要了那条用户消息。
+	userTokens, lastStep := estimateMessage(h[lastUser]), 0
+	for i := lastUser + 2; i < len(h); i++ {
+		if h[i].Role != RoleAssistant {
+			continue
 		}
+		if userTokens+suffix[i] <= tailBudget {
+			return i, true
+		}
+		lastStep = i
 	}
-	if len(users) == 0 {
-		return 0
+	if lastStep > 0 {
+		return lastStep, true
 	}
-	return users[len(users)-1]
+	return lastUser, false // lastUser 为 0 时也是 0：只有一轮且没法在轮内切
 }
 
-func (t *turn) summarizeAndCut(cut, before int) bool {
+// CutHistory 返回摘要压缩后留下的历史：丢掉前 cut 条，并清掉原始思考块（留下的消息前面换成了摘要，
+// 思考块的签名已对不上前缀）。split 为 true 时（切点在一轮中间）在前面补上被丢部分里最后一条用户消息的副本：
+// 各协议都要求历史从用户消息开始，模型也需要看到这一轮的原话。运行时和会话重放共用它，恢复出来的历史与当初一致。
+func CutHistory(history []Message, cut int, split bool) []Message {
+	var out []Message
+	if split {
+		if u := lastUserIndex(history[:cut]); u >= 0 {
+			out = append(out, history[u])
+		}
+	}
+	out = append(out, history[cut:]...)
+	DropNative(out)
+	return out
+}
+
+func (t *turn) summarizeAndCut(cut int, split bool, before int) bool {
 	a := t.a
-	text, err := t.foldSummary(a.history[:cut], "")
+	text, err := t.foldSummary(a.history[:cut], "", split)
 	if err != nil {
 		if t.ctx.Err() != nil {
 			return false // 被取消了，主循环会处理
@@ -248,29 +314,38 @@ func (t *turn) summarizeAndCut(cut, before int) bool {
 		return false
 	}
 	a.summary = text
-	a.history = slices.Clone(a.history[cut:])
-	DropNative(a.history)       // 保留下来的轮次前面换成了摘要，它们的思考块已对不上前缀
-	t.base = max(t.base-cut, 0) // 本轮开始前的历史长度随之缩短
+	a.history = CutHistory(a.history, cut, split)
+	if split {
+		t.base = 0 // 留下的历史从这一轮（补上的用户消息）开始
+	} else {
+		t.base = max(t.base-cut, 0) // 本轮开始前的历史长度随之缩短
+	}
 	a.resetCalibration()
 	t.out.Emit(event.Compacted{
 		Mode: event.CompactSummary, TokensBefore: before, TokensAfter: a.requestTokens(), Dropped: cut, Summary: text,
+		SplitTurn: split,
 	})
 	return true
 }
 
 // foldSummary 把 head 总结成新的一层，追加到现有摘要后面，返回完整的新摘要。
-// 超过 maxSummaryLayers 层时再把最旧的两层合并。合并失败不算压缩失败：新的一层已经有了，
-// 只是摘要暂时多一层，下次压缩再试；但被取消时整体放弃，保持历史和摘要原样。
-func (t *turn) foldSummary(head []Message, focus string) (string, error) {
-	layer, err := t.summarize(head, focus)
+// 每层末尾附上 head 里读过、改过的文件清单（从工具调用参数直接取，不经过模型）。
+// 超过 maxSummaryLayers 层时再把最旧的两层合并，清单按确定的规则合并，不交给模型改写。
+// 合并失败不算压缩失败：新的一层已经有了，只是摘要暂时多一层，下次压缩再试；但被取消时整体放弃，保持历史和摘要原样。
+func (t *turn) foldSummary(head []Message, focus string, split bool) (string, error) {
+	layer, err := t.summarize(head, focus, split)
 	if err != nil {
 		return "", err
 	}
+	layer += formatFileLists(fileActivity(head))
 	layers := append(splitSummary(t.a.summary), layer)
 	if len(layers) > maxSummaryLayers {
-		merged, err := t.mergeSummaries(layers[0], layers[1])
+		older, oldRead, oldMod := splitFileLists(layers[0])
+		newer, newRead, newMod := splitFileLists(layers[1])
+		merged, err := t.mergeSummaries(older, newer)
 		switch {
 		case err == nil:
+			merged += formatFileLists(mergeFileLists(oldRead, oldMod, newRead, newMod))
 			layers = append([]string{merged}, layers[2:]...)
 		case t.ctx.Err() != nil:
 			return "", err
@@ -283,14 +358,18 @@ func (t *turn) foldSummary(head []Message, focus string) (string, error) {
 
 // summarize 调用同一个模型把 head 压缩成一层摘要。不带工具，增量不外发，失败可退避重试。
 // 只总结 head 本身，旧摘要不参与：旧的各层原样保留，不会被重写。
-// focus 非空时是用户对这份摘要的额外要求（手动 /compact 带的说明），追加在系统提示词末尾。
-func (t *turn) summarize(head []Message, focus string) (string, error) {
+// focus 非空时是用户对这份摘要的额外要求（手动 /compact 带的说明），追加在系统提示词末尾；
+// split 表示 head 的末尾是一轮没做完的任务的前半段。
+func (t *turn) summarize(head []Message, focus string, split bool) (string, error) {
 	a := t.a
 	limit := max(a.cfg.ContextWindow/2, 4000)
 	if a.cfg.ContextWindow <= 0 {
 		limit = 60000
 	}
 	system := summarySystemPrompt
+	if split {
+		system += splitTurnNote
+	}
 	if focus = strings.TrimSpace(focus); focus != "" {
 		system += "\n\n用户对这份摘要的额外要求（优先满足，但不要因此丢掉上面必须保留的内容）：\n" + clip(focus, maxFocusRunes)
 	}

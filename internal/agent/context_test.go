@@ -32,17 +32,18 @@ func TestContextBudget(t *testing.T) {
 	if contextBudget(0, 1000) != 0 || contextBudget(-1, 1000) != 0 {
 		t.Error("窗口未知时不应有预算（不做主动压缩）")
 	}
-	// 窗口 100000、输出上限 8000：预留 8000，剩余 92000 的 80%。
-	if got := contextBudget(100000, 8000); got != 73600 {
-		t.Errorf("预算 = %d，期望 73600", got)
-	}
-	// 输出上限大得离谱（比如 384000 配 100000 的窗口）时，预留封顶为窗口的 25%，不能把预算挤成负数。
-	if got := contextBudget(100000, 384000); got != 60000 {
-		t.Errorf("预算 = %d，期望 60000", got)
-	}
-	// 没配输出上限。
-	if got := contextBudget(100000, 0); got != 80000 {
-		t.Errorf("预算 = %d，期望 80000", got)
+	for _, c := range []struct{ window, maxOutput, want int }{
+		{100000, 8000, 79000},   // 预留 8000，余量 13000
+		{200000, 16000, 171000}, // 余量 13000（窗口的 5% 是 10000，取较大的）
+		{500000, 65536, 409464}, // 余量取窗口的 5%：25000
+		{100000, 384000, 62000}, // 输出上限大得离谱时预留封顶为窗口的 25%，不能把预算挤成负数
+		{100000, 0, 87000},      // 没配输出上限
+		{8000, 4000, 4000},      // 小窗口：预留和余量都不超过窗口的 25%
+		{800, 123, 477},         // 测试里用的小窗口
+	} {
+		if got := contextBudget(c.window, c.maxOutput); got != c.want {
+			t.Errorf("contextBudget(%d, %d) = %d，期望 %d", c.window, c.maxOutput, got, c.want)
+		}
 	}
 }
 

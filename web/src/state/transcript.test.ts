@@ -20,8 +20,9 @@ const result = (id: string, over: Partial<ToolResult> = {}): ToolResult => ({
   ...over,
 });
 
-const usage = (input: number, output: number, reasoning = 0): WireEvent => ({
+const usage = (input: number, output: number, reasoning = 0, context = 0): WireEvent => ({
   kind: "usage",
+  contextTokens: context,
   inputTokens: input,
   outputTokens: output,
   totalTokens: input + output,
@@ -91,6 +92,13 @@ describe("transcript reducer", () => {
     const stats = (t.entries[3] as { text: string }).text;
     expect(stats).not.toContain("耗时");
     expect(stats).toContain("合计 15");
+  });
+
+  it("上下文占用优先用内核认定的值：网关报整轮累计时不照搬；旧会话没有它时退回输入", () => {
+    const turn = (u: WireEvent) =>
+      replay([{ kind: "turn.started", prompt: "问", images: [] }, completed("答"), u, { kind: "turn.finished", reason: "stop" }]);
+    expect(turn(usage(482152, 5, 0, 65000)).ctxTokens).toBe(65000);
+    expect(turn(usage(1200, 5)).ctxTokens).toBe(1200);
   });
 
   it("后台任务：卡片显示后台运行中，模型答完后状态是等待后台任务，结果送达后补一行说明", () => {

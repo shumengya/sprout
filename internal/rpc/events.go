@@ -68,11 +68,13 @@ func wireEvent(turn int, e event.Event) map[string]any {
 		m["inputTokens"], m["outputTokens"], m["totalTokens"] = e.InputTokens, e.OutputTokens, e.TotalTokens
 		m["reasoningTokens"] = e.ReasoningTokens
 		m["cacheReadTokens"], m["cacheWriteTokens"] = e.CacheReadTokens, e.CacheWriteTokens
+		m["contextTokens"] = e.ContextTokens
 	case event.Retrying:
 		m["attempt"], m["max"], m["delayMs"], m["reason"] = e.Attempt, e.Max, e.Delay.Milliseconds(), e.Reason
 	case event.Compacted:
 		m["mode"], m["tokensBefore"], m["tokensAfter"] = e.Mode, e.TokensBefore, e.TokensAfter
 		m["dropped"], m["summary"], m["error"], m["manual"] = e.Dropped, e.Summary, e.Err, e.Manual
+		m["splitTurn"] = e.SplitTurn
 	case event.Interrupted:
 		m["reason"], m["content"], m["reasoning"], m["partial"] = e.Reason, e.Content, e.Reasoning, e.Partial
 	case event.Error:

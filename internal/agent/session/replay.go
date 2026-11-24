@@ -147,7 +147,8 @@ func (r *replayer) userMessage(rec rawRec) (agent.Message, []event.ImageInfo) {
 
 func (rec rawRec) usage() event.Usage {
 	return event.Usage{InputTokens: rec.InputTokens, OutputTokens: rec.OutputTokens, TotalTokens: rec.TotalTokens,
-		ReasoningTokens: rec.ReasoningTokens, CacheReadTokens: rec.CacheReadTokens, CacheWriteTokens: rec.CacheWriteTokens}
+		ReasoningTokens: rec.ReasoningTokens, CacheReadTokens: rec.CacheReadTokens, CacheWriteTokens: rec.CacheWriteTokens,
+		ContextTokens: rec.ContextTokens}
 }
 
 func (r *replayer) tool(rec rawRec) {
@@ -216,10 +217,12 @@ func (r *replayer) compact(rec rawRec) {
 	switch rec.Mode {
 	case event.CompactSummary:
 		cut := min(rec.Dropped, len(r.history))
-		r.history = append([]agent.Message(nil), r.history[cut:]...)
-		agent.DropNative(r.history) // 与运行时一致：压缩后不再回传原始思考块
+		r.history = agent.CutHistory(r.history, cut, rec.SplitTurn) // 与运行时同一个函数，含丢弃原始思考块
 		r.summary = rec.Summary
 		r.base = max(r.base-cut, 0)
+		if rec.SplitTurn {
+			r.base = 0 // 与运行时一致：留下的历史从这一轮（补上的用户消息）开始
+		}
 	case event.CompactPrune:
 		// 记录里的 Dropped 是当初裁掉的条数，从最旧的开始、按当初的策略版本裁同样多条。
 		// 旧版本一次裁光，那时的条数就是候选总数；旧记录没有版本（0），按版本 1 的统一策略裁，结果与当年相同。
@@ -227,7 +230,7 @@ func (r *replayer) compact(rec rawRec) {
 	}
 	r.emit(event.Compacted{
 		Mode: rec.Mode, TokensBefore: rec.TokensBefore, TokensAfter: rec.TokensAfter,
-		Dropped: rec.Dropped, Summary: rec.Summary, Manual: rec.Manual, PruneVersion: rec.PruneVersion,
+		Dropped: rec.Dropped, Summary: rec.Summary, Manual: rec.Manual, PruneVersion: rec.PruneVersion, SplitTurn: rec.SplitTurn,
 	})
 }
 

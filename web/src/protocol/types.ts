@@ -38,6 +38,8 @@ export interface UsageFields {
   reasoningTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  // 内核认定的上下文占用：服务端用量明显不是单次请求的（如网关报整轮累计）时是内核的估算。旧会话为 0。
+  contextTokens: number;
 }
 
 // event 通知的 params。实时推送带 turn；session/current、session/resume 重放出的没有。
@@ -68,6 +70,7 @@ export type WireEvent = { turn?: number } & (
       summary: string;
       error: string;
       manual: boolean;
+      splitTurn: boolean;
     }
   | { kind: "interrupted"; reason: string; content: string; reasoning: string; partial: boolean }
   | { kind: "error"; message: string; retryable: boolean }

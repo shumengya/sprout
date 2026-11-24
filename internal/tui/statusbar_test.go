@@ -121,6 +121,20 @@ func TestContextWithoutAKnownWindowShowsTheTokenCount(t *testing.T) {
 	}
 }
 
+func TestContextUsesKernelTokensOverReportedInput(t *testing.T) {
+	m := newSized(t, Options{Runner: scriptRunner(), Info: testInfo}, 200, 24)
+	// 网关报整轮累计：内核没拿它校准，ContextTokens 是估算，状态栏应显示它。
+	apply(m, event.Usage{InputTokens: 482152, ContextTokens: 65000})
+	if m.ctxTokens != 65000 {
+		t.Errorf("应显示内核认定的占用: %d", m.ctxTokens)
+	}
+	// 旧会话的记录没有 ContextTokens，退回 InputTokens。
+	apply(m, event.Usage{InputTokens: 1200})
+	if m.ctxTokens != 1200 {
+		t.Errorf("没有 ContextTokens 时退回 InputTokens: %d", m.ctxTokens)
+	}
+}
+
 func TestCompactedUpdatesTheContextAndAFailureDoesNot(t *testing.T) {
 	info := testInfo
 	info.ContextWindow = 10000

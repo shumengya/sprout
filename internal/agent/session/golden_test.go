@@ -86,9 +86,9 @@ func TestReplayReproducesLiveHistoryExactly(t *testing.T) {
 	dir := t.TempDir()
 	rec := NewRecorder(dir, Info{Provider: "p", Model: "m", Cwd: `D:\proj`, Tools: []string{"a", "b", "huge"}}, nil)
 	// 窗口要让这段对话先触发裁剪、再触发摘要。内容几乎全是汉字，窗口大小随汉字的估算系数变；
-	// 系数是 0.7、裁剪策略版本 2 时 2800–4000 都成立，取中间值留余量。
+	// 系数是 0.7、裁剪策略版本 2、预算按固定余量算（contextBudget）时 3000–4200 都成立，取中间值留余量。
 	ag, err := agent.New(agent.Config{
-		Provider: prov, Model: "m", System: "SYS", Recorder: &signalSink{rec: rec, id: "cb", done: bRecorded}, ContextWindow: 3400,
+		Provider: prov, Model: "m", System: "SYS", Recorder: &signalSink{rec: rec, id: "cb", done: bRecorded}, ContextWindow: 3600,
 		Tools: registryOf(t, slowA, fastB, huge), Retry: &agent.RetryPolicy{},
 	})
 	if err != nil {
@@ -520,5 +520,76 @@ func TestReplayReappliesPruneExactly(t *testing.T) {
 	}
 	if !reflect.DeepEqual(st.History, ag.History()) {
 		t.Fatalf("重放没有还原裁剪：\n重放:   %+v\n运行时: %+v", st.History, ag.History())
+	}
+}
+
+// 一轮里十几次工具调用，中途在轮内切开做摘要：留下的历史前面补了这一轮用户消息的副本。
+// 落盘后重放必须得到同样的历史和摘要，事件里的 SplitTurn 也不能丢。
+func TestReplayReproducesSplitTurnCompactionExactly(t *testing.T) {
+	edit := funcTool{name: "edit", run: func(context.Context) (tool.Result, error) {
+		return tool.Result{Command: "edit", Stdout: strings.Repeat("出", 1000)}, nil
+	}}
+	id, step := 0, 0
+	prov := funcProvider(func(req agent.Request) agent.Response {
+		switch {
+		case isMergeRequest(req):
+			return answer("合并摘要")
+		case isSummaryRequest(req):
+			return answer("轮内摘要")
+		}
+		// 新的一轮：最后一条是用户原话（轮内切开后补上的用户消息在最前面，不会是最后一条）。
+		if last := req.Messages[len(req.Messages)-1]; last.Role == agent.RoleUser && (last.Text() == "长任务" || last.Text() == "再来一轮") {
+			step = 0
+		}
+		if step < 12 {
+			id++
+			step++
+			return calls("", agent.ToolCall{ID: fmt.Sprintf("c%d", id), Name: "edit", Arguments: fmt.Sprintf(`{"path":"f%d.go"}`, id)})
+		}
+		return answer("完成")
+	})
+	dir := t.TempDir()
+	rec := NewRecorder(dir, Info{Provider: "p", Model: "m", Cwd: `D:\proj-split`, Tools: []string{"edit"}}, nil)
+	ag, err := agent.New(agent.Config{
+		Provider: prov, Model: "m", System: "SYS", Recorder: rec, ContextWindow: 4000,
+		Tools: registryOf(t, edit), Retry: &agent.RetryPolicy{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var splits int
+	sink := event.SinkFunc(func(e event.Event) {
+		if c, ok := e.(event.Compacted); ok && c.SplitTurn && c.Err == "" {
+			splits++
+		}
+	})
+	for _, q := range []string{"长任务", "再来一轮"} {
+		if err := ag.Run(context.Background(), agent.Input{Text: q}, sink); err != nil {
+			t.Fatalf("%q: %v", q, err)
+		}
+	}
+	rec.Close()
+	if splits < 2 {
+		t.Fatalf("前提不成立：两轮都应在轮内压缩过，实际 %d 次", splits)
+	}
+
+	st, err := Load(rec.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Summary != ag.Summary() {
+		t.Errorf("摘要不一致：\n重放:   %q\n运行时: %q", st.Summary, ag.Summary())
+	}
+	if !reflect.DeepEqual(st.History, ag.History()) {
+		t.Fatalf("历史不一致：\n重放:   %+v\n运行时: %+v", st.History, ag.History())
+	}
+	n := 0
+	for _, e := range st.Events {
+		if c, ok := e.(event.Compacted); ok && c.SplitTurn {
+			n++
+		}
+	}
+	if n != splits {
+		t.Errorf("重放出的 SplitTurn 事件 %d 个，运行时 %d 个", n, splits)
 	}
 }

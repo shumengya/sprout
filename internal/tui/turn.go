@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -230,11 +231,12 @@ func (m *Model) onQueuedSent() {
 
 // addUsage 把一次模型调用的用量记进状态栏和本轮的统计。
 // 上下文占用取最近一次请求的输入：它就是下一次请求大致要带的历史长度；服务端没报告时保持原值。
+// 优先用内核认定的值（ContextTokens）：有的网关报的是整轮累计，原样显示会远超实际；旧会话没有它，退回 InputTokens。
 func (m *Model) addUsage(e event.Usage) {
 	m.countUsage(e)
 	m.stats.add(e)
-	if e.InputTokens > 0 {
-		m.ctxTokens = e.InputTokens
+	if ctx := cmp.Or(e.ContextTokens, e.InputTokens); ctx > 0 {
+		m.ctxTokens = ctx
 	}
 	m.updateSpeed(e.OutputTokens)
 }

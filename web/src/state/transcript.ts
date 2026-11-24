@@ -274,7 +274,9 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
       s.output += e.outputTokens;
       s.cacheRead += e.cacheReadTokens;
       s.cacheWrite += e.cacheWriteTokens;
-      if (e.inputTokens > 0) d.ctxTokens = e.inputTokens;
+      // 与 TUI 一致：优先内核认定的值，旧会话没有它时退回服务端报告的输入。
+      const ctx = e.contextTokens || e.inputTokens;
+      if (ctx > 0) d.ctxTokens = ctx;
       if (e.outputTokens > 0 && d.genStart !== undefined && d.genEnd !== undefined && d.genEnd > d.genStart) {
         const ms = d.genEnd - d.genStart;
         d.speed = e.outputTokens / (ms / 1000);

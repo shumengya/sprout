@@ -64,6 +64,7 @@ type rawRec struct {
 	ReasoningTokens  int `json:"reasoning_tokens"` // 旧会话没有这个字段，读出来是 0
 	CacheReadTokens  int `json:"cache_read_tokens"`
 	CacheWriteTokens int `json:"cache_write_tokens"`
+	ContextTokens    int `json:"context_tokens"`
 
 	Reason string `json:"reason"`
 
@@ -74,6 +75,7 @@ type rawRec struct {
 	Summary      string `json:"summary"`
 	Manual       bool   `json:"manual"`
 	PruneVersion int    `json:"prune_version"`
+	SplitTurn    bool   `json:"split_turn"`
 
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
