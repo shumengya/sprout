@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/shumengya/sprout/internal/agent/tool"
 )
@@ -58,11 +59,14 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	text, images := renderContent(res.Content)
 	var out strings.Builder
 	out.WriteString(text)
-	if len(res.StructuredContent) > 0 && string(res.StructuredContent) != "null" {
+	// 规范要求返回 structuredContent 的服务端同时在 text 里放一份序列化 JSON，
+	// 两份都发给模型等于同一内容占两倍上下文；只在没有 text 时才用它。
+	if !hasText(res.Content) && len(res.StructuredContent) > 0 && string(res.StructuredContent) != "null" {
 		out.WriteString("\n--- structuredContent ---\n")
 		out.Write(res.StructuredContent)
 		out.WriteByte('\n')
 	}
+	stdout, truncated := clip(out.String())
 
 	exit := 0
 	stderr := ""
@@ -71,13 +75,44 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 		stderr = "工具报告失败（isError: true）"
 	}
 	return tool.Result{
-		Command:  "mcp " + t.client.spec.Name + "/" + t.remote,
-		Stdout:   out.String(),
-		Stderr:   stderr,
-		ExitCode: exit,
-		Duration: dur,
-		Images:   images,
+		Command:   "mcp " + t.client.spec.Name + "/" + t.remote,
+		Stdout:    stdout,
+		Stderr:    stderr,
+		ExitCode:  exit,
+		Truncated: truncated,
+		Duration:  dur,
+		Images:    images,
 	}, nil
+}
+
+func hasText(content []Content) bool {
+	for _, c := range content {
+		if c.Type == "text" && strings.TrimSpace(c.Text) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// maxOutput 与 shell 工具的输出上限（shell.MaxOutput）一致。搜索、抓取类服务端单条结果可达数十万字符，
+// 不设上限时一批并行调用就能吃掉十几万 token。不 import shell，理由同 maxImageBytes。
+const maxOutput = 50 * 1024
+
+// clip 超过 maxOutput 时保留头尾各一半、中间换成截断标记，标记格式与 shell 工具相同。
+// 切点落在多字节字符中间时向内收，保证结果仍是合法 UTF-8。
+func clip(s string) (string, bool) {
+	if len(s) <= maxOutput {
+		return s, false
+	}
+	cut := maxOutput / 2
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	start := len(s) - maxOutput/2
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return fmt.Sprintf("%s\n…[中间已截断 %d 字节]…\n%s", s[:cut], start-cut, s[start:]), true
 }
 
 // renderContent 把结果内容转成给模型的文本和图片；不合格的图片只在文本里说明原因。

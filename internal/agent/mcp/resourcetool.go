@@ -109,7 +109,8 @@ func (r *readResource) Run(ctx context.Context, raw json.RawMessage) (tool.Resul
 		return tool.Result{Command: cmd}, err
 	}
 	text, images := renderResource(contents)
-	return tool.Result{Command: cmd, Stdout: text, Images: images}, nil
+	text, truncated := clip(text)
+	return tool.Result{Command: cmd, Stdout: text, Truncated: truncated, Images: images}, nil
 }
 
 // renderResource 把资源内容转成文本和图片。图片按与工具结果图片相同的规则校验，

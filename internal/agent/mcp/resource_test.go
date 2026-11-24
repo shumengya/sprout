@@ -140,6 +140,25 @@ func TestListAndReadResources(t *testing.T) {
 	}
 }
 
+func TestReadResourceIsClipped(t *testing.T) {
+	srv := resourceServer(t, map[string][]ResourceContent{
+		"file:///big.txt": {{URI: "file:///big.txt", MimeType: "text/plain", Text: strings.Repeat("y", 200*1024)}},
+	})
+	defer srv.Close()
+	c, err := Dial(context.Background(), Spec{Name: "res", URL: srv.URL + "/mcp"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	got, err := ResourceTools(c)[1].Run(context.Background(), json.RawMessage(`{"uri":"file:///big.txt"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Truncated || len(got.Stdout) > maxOutput+100 {
+		t.Errorf("200KB 资源应被截断: truncated=%v len=%d", got.Truncated, len(got.Stdout))
+	}
+}
+
 func TestNoResourcesCapability(t *testing.T) {
 	var calls []string
 	srv := legacyServer(t, &calls)

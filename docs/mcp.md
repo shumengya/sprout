@@ -79,7 +79,7 @@ stdio 的读循环按 id 分发响应到等待者，所以同一批工具调用�
 
 `tools/list` 会跟着 `nextCursor` 翻页（最多 20 页，防止环状 cursor）。工具名清洗后拼上前缀：`mcp__` + 服务端名 + `__` + 原始工具名，只保留字母、数字、`_`、`-`，字母开头，最长 64 字符（`mcp.ToolName`）。
 
-`tools/call` 的结果按内容类型转换：`text` 直接拼接；`image` 校验后作为图片块跟在 tool 消息的文本后面交给模型，文本里留一行 `[图片 1：image/png，已附在结果后]`。校验要求 base64 能解开、解码后不超过 3 MB、内容嗅探是 png / jpeg / gif / webp（类型以嗅探为准，不信 `mimeType`），不合格的只写 `[图片内容：image/png，未附上：原因]`。模型不支持识图时，图片块和用户输入的图片一样换成占位文本。音频、资源、资源链接仍写成占位；`structuredContent` 附在后面；`isError: true` 映射成退出码 1，让模型看到失败但不会中断 agent。
+`tools/call` 的结果按内容类型转换：`text` 直接拼接；`image` 校验后作为图片块跟在 tool 消息的文本后面交给模型，文本里留一行 `[图片 1：image/png，已附在结果后]`。校验要求 base64 能解开、解码后不超过 3 MB、内容嗅探是 png / jpeg / gif / webp（类型以嗅探为准，不信 `mimeType`），不合格的只写 `[图片内容：image/png，未附上：原因]`。模型不支持识图时，图片块和用户输入的图片一样换成占位文本。音频、资源、资源链接仍写成占位；`structuredContent` 只在结果里没有 `text` 内容时才附在后面（规范要求返回它的服务端同时在 `text` 里放一份序列化 JSON，两份都发等于重复）；`isError: true` 映射成退出码 1，让模型看到失败但不会中断 agent。转换后的文本和 shell 工具一样以 50KB 为上限，超出时保留头尾各一半、中间换成截断标记，并标记 `truncated: true`；`resources/read` 的结果同样处理。搜索、抓取类服务端单条结果可达数十万字符，不设上限时一批并行调用就能占掉十几万 token。
 
 冲突：与内置工具、外部工具、其他 MCP 工具重名时先注册的赢（内置 > 外部 > MCP），被跳过的那条写在 `/tools` 的不可用列表里。
 
@@ -266,7 +266,8 @@ MCP 服务端                                                    已启用 1/2
 ## 测试
 
 - `internal/agent/mcp/mcp_test.go`：旧版 HTTP 握手与调用、无状态 `server/discover`、SSE 响应、HTTP 错误、工具名清洗。
-- `internal/agent/mcp/resource_test.go`：资源能力检测、分页列表、`-32601` 当作空、文本与图片资源的读取、非图片二进制只写说明。
+- `internal/agent/mcp/resource_test.go`：资源能力检测、分页列表、`-32601` 当作空、文本与图片资源的读取、非图片二进制只写说明、超长资源截断。
+- `internal/agent/mcp/tool_test.go`：结果图片校验、有 `text` 时不附 `structuredContent`、50KB 头尾截断（UTF-8 边界、`truncated: true`）。
 - `internal/agent/mcp/versions_test.go`：版本缓存往返、目标变化失效、令牌不落盘、坏文件容错、按缓存版本跳过探测、过期缓存回退。
 - `internal/agent/mcp/stdio_test.go`：真实子进程充当服务端（测试二进制自举），验证握手、分页外的调用、`isError`、命令不存在、超时。
 - `internal/agent/mcp/prompt_test.go`：提示词能力检测、分页、参数传递、消息渲染。
