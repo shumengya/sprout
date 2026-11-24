@@ -76,10 +76,14 @@ func PromptTools(c *Client) []tool.Tool {
 
 type listPrompts struct{ client *Client }
 
-func (l *listPrompts) Name() string { return ToolName(l.client.spec.Name, listPromptsTool) }
+func (l *listPrompts) Name() string { return QualifiedName(l.client.spec.Name, listPromptsTool) }
+
+func (l *listPrompts) Aliases() []string {
+	return []string{LegacyName(l.client.spec.Name, listPromptsTool)}
+}
 
 func (l *listPrompts) Description() string {
-	return fmt.Sprintf("列出 MCP 服务端 %s 提供的提示词模板及其参数。用 get_prompt 按名字取展开后的内容。", l.client.spec.Name)
+	return fmt.Sprintf("列出 MCP 服务端 %s 提供的提示词模板及其参数。用 %s 按名字取展开后的内容。", l.client.spec.Name, QualifiedName(l.client.spec.Name, getPromptTool))
 }
 
 func (l *listPrompts) Parameters() json.RawMessage {
@@ -124,10 +128,14 @@ func (l *listPrompts) Run(ctx context.Context, _ json.RawMessage) (tool.Result, 
 
 type getPrompt struct{ client *Client }
 
-func (g *getPrompt) Name() string { return ToolName(g.client.spec.Name, getPromptTool) }
+func (g *getPrompt) Name() string { return QualifiedName(g.client.spec.Name, getPromptTool) }
+
+func (g *getPrompt) Aliases() []string {
+	return []string{LegacyName(g.client.spec.Name, getPromptTool)}
+}
 
 func (g *getPrompt) Description() string {
-	return fmt.Sprintf("取 MCP 服务端 %s 的一个提示词模板展开后的消息。name 用 list_prompts 给出的名字，arguments 是模板参数。", g.client.spec.Name)
+	return fmt.Sprintf("取 MCP 服务端 %s 的一个提示词模板展开后的消息。name 用 %s 给出的名字，arguments 是模板参数。", g.client.spec.Name, QualifiedName(g.client.spec.Name, listPromptsTool))
 }
 
 func (g *getPrompt) Parameters() json.RawMessage {

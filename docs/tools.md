@@ -143,8 +143,8 @@
 
 ## 与 MCP 工具的关系
 
-MCP 服务端提供的工具走同一张注册表，名字统一是 `mcp__<服务端>__<工具>`（见 `docs/mcp.md`）。它们排在 `tools.jsonc` 的内置与外部工具之后注册：
+MCP 服务端提供的工具和这里的工具是同等的：走同一张注册表，名字同样不带前缀（如 `web_search`），也能改名、改描述与参数、声明 `parallel` / `background`。区别只在配置写在哪：
 
-- `tools.jsonc` 管不到 MCP 工具：开关与屏蔽在 `mcp.jsonc` 的 `enable` / `excludeTools` 里。
-- 重名时先注册的赢（内置 > 外部 > MCP），被跳过的写在 `/tools` 的不可用列表里。
+- MCP 工具的开关、屏蔽与覆盖写在 `mcp.jsonc` 那个服务端下（`enable`、`excludeTools`、`tools`，见 `docs/mcp.md`「工具」），`tools.jsonc` 管不到它们。
+- 内置工具名和 `tools.jsonc` 里写过的名字（含没启用的）优先；MCP 工具和它们或彼此重名时改叫 `<服务端>_<工具>`。
 - 模型 `tools=false` 时不连接任何 MCP 服务端。

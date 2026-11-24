@@ -470,11 +470,16 @@ type transport interface {
 // requestHandler 处理一条服务端发来的请求，返回 result 或 JSON-RPC 错误。
 type requestHandler func(method string, params json.RawMessage) (any, *rpcError)
 
-// ToolName 是 MCP 工具注册给模型的名字：mcp__<服务端>__<工具>。
-// 两段都按模型的工具名约束清洗，整体再截到 64 个字符。
-func ToolName(server, tool string) string {
-	return sanitizeToolName(ToolPrefix + server + "__" + tool)
-}
+// ToolName 是 MCP 工具注册给模型的名字：服务端上的原始名字按模型的工具名约束清洗，不带服务端前缀，
+// 和内置工具一样短。几个服务端同名、或和内置 / tools.jsonc 里的名字撞上时，注册方改用 QualifiedName。
+func ToolName(tool string) string { return sanitizeToolName(tool) }
+
+// QualifiedName 是带服务端的名字 <服务端>_<工具>：重名时用；资源与提示词工具每个服务端各有一套，固定用它。
+func QualifiedName(server, tool string) string { return sanitizeToolName(server + "_" + tool) }
+
+// LegacyName 是旧版注册给模型的名字 mcp__<服务端>__<工具>。现在只用于匹配：
+// 子代理定义里写的 mcp__github__* 这类通配仍按它筛出一个服务端的全部工具。
+func LegacyName(server, tool string) string { return "mcp__" + server + "__" + tool }
 
 // sanitizeToolName 把工具名变成符合模型工具命名约束的名字：
 // 字母开头，只含字母、数字、下划线、连字符，最长 64。

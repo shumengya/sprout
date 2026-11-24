@@ -81,7 +81,7 @@ func TestPromptToolsRender(t *testing.T) {
 	defer c.Close()
 
 	tools := PromptTools(c)
-	if len(tools) != 2 || tools[0].Name() != "mcp__p__list_prompts" || tools[1].Name() != "mcp__p__get_prompt" {
+	if len(tools) != 2 || tools[0].Name() != "p_list_prompts" || tools[1].Name() != "p_get_prompt" {
 		t.Fatalf("工具 = %v", tools)
 	}
 

@@ -52,7 +52,15 @@ func TestLoadMCPValidation(t *testing.T) {
 	    "space-cmd": { "enable": true, "command": "npx -y pkg" },
 	    "neg-timeout": { "enable": true, "url": "https://x/mcp", "timeoutSeconds": -1 },
 	    "bad name": { "enable": true, "url": "https://x/mcp" },
-	    "excluded": { "enable": true, "url": "https://x/mcp", "excludeTools": ["a", ""] }
+	    "excluded": { "enable": true, "url": "https://x/mcp", "excludeTools": ["a", ""] },
+	    "over": { "enable": true, "url": "https://x/mcp", "tools": {
+	      "a": { "name": "9x" },
+	      "b": { "name": "read" },
+	      "c": { "name": "same" },
+	      "d": { "name": "same" },
+	      "e": { "background": true, "parallel": false },
+	      "f": { "parameters": { "type": "string" } }
+	    } }
 	  }
 	}`
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -71,6 +79,11 @@ func TestLoadMCPValidation(t *testing.T) {
 		"servers.neg-timeout.timeoutSeconds 不能为负数",
 		"不是合法的服务端名",
 		"servers.excluded.excludeTools 里有空字符串",
+		"servers.over.tools.a.name 不是合法的工具名",
+		`servers.over.tools.b.name 不能用内置工具名 "read"`,
+		"servers.over.tools.d.name 与 c 重名",
+		"servers.over.tools.e 不能同时设 background: true 和 parallel: false",
+		`servers.over.tools.f.parameters.type 必须是 "object"`,
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("缺少 %q:\n%s", want, msg)

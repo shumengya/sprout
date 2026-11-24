@@ -108,6 +108,23 @@ type Backgroundable interface {
 // BackgroundParam 是内核加进可后台工具参数里的开关名。执行前内核会把它从参数里去掉，工具自己看不到。
 const BackgroundParam = "run_in_background"
 
+// Aliased 由除了注册名之外还能按别的名字匹配的工具实现。目前是 MCP 工具：
+// 子代理定义里的 mcp__<服务端>__* 通配靠它选出一个服务端的全部工具。别名只用于匹配，不发给模型。
+type Aliased interface {
+	Aliases() []string
+}
+
+// Aliases 返回工具的别名；被 Decorator 包住的工具同样能取到。
+func Aliases(t Tool) []string {
+	if d, ok := t.(Decorator); ok {
+		t = d.Tool
+	}
+	if a, ok := t.(Aliased); ok {
+		return a.Aliases()
+	}
+	return nil
+}
+
 // Registry 按注册顺序保存工具。注册顺序决定下发给模型的顺序。
 type Registry struct {
 	order  []Tool

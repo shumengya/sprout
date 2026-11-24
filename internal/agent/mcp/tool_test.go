@@ -83,7 +83,7 @@ func runResultTool(t *testing.T, result map[string]any) string {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	res, err := NewTool(c, "mcp__r__t", "t", c.Tools()[0]).Run(context.Background(), json.RawMessage(`{}`))
+	res, err := NewTool(c, "t", "t", c.Tools()[0]).Run(context.Background(), json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestToolResultIsClipped(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	res, err := NewTool(c, "mcp__r__t", "t", c.Tools()[0]).Run(context.Background(), json.RawMessage(`{}`))
+	res, err := NewTool(c, "t", "t", c.Tools()[0]).Run(context.Background(), json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,25 +13,25 @@ import (
 	"github.com/shumengya/sprout/internal/agent/tool"
 )
 
-// ToolPrefix 是 MCP 工具在注册表里的名字前缀，格式为 mcp__<server>__<tool>。
-const ToolPrefix = "mcp__"
-
 // Tool 把一个 MCP 工具适配成 agent 的工具。
 type Tool struct {
 	client *Client
-	// Name 已在注册时定好：mcp__<服务端>__<工具>，满足模型的工具命名约束。
+	// name 由注册方定：通常是清洗后的原始名字（ToolName），重名时是 QualifiedName，或 mcp.jsonc 里改的名字。
 	name   string
 	remote string // 服务端上的原始工具名
 	schema json.RawMessage
 	desc   string
 }
 
-// NewTool 构造适配器。name 必须是已经过 sanitizeToolName 且有前缀的完整名字。
+// NewTool 构造适配器。name 必须已满足模型的工具命名约束。
 func NewTool(c *Client, name, remote string, info ToolInfo) *Tool {
 	return &Tool{client: c, name: name, remote: remote, schema: info.InputSchema, desc: info.Description}
 }
 
 func (t *Tool) Name() string { return t.name }
+
+// Aliases 让子代理定义里的 mcp__<服务端>__* 通配继续能按服务端选工具。
+func (t *Tool) Aliases() []string { return []string{LegacyName(t.client.spec.Name, t.remote)} }
 
 func (t *Tool) Description() string {
 	d := t.desc

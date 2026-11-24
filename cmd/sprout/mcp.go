@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -323,54 +325,96 @@ func expandEnv(s string, getenv func(string) string) string {
 
 // registerMCPTools 把 MCP 工具注册进注册表。
 //
-// 名字统一是 mcp__<服务端>__<工具>。同名时先注册的赢：内置工具 > 外部工具 > MCP，
-// 冲突的那条记进 unavailable，让用户知道为什么少了一个工具。
-func registerMCPTools(reg *tool.Registry, set *mcpSet, f *config.MCPFile, add func(tool.Tool, string) error, log *slog.Logger) []string {
+// 名字和内置工具一样不带前缀：用服务端上的原始名字（清洗后）。几个服务端都有同名工具、或和内置工具 /
+// tools.jsonc 里的名字（reserved，含没启用的）撞上时，所有撞名的都改用 <服务端>_<工具>，不看连接先后，
+// 结果每次启动都一样。mcp.jsonc 里 tools.<工具>.name 指定的名字原样使用，撞名就跳过。
+// 冲突与写错的覆盖记进返回的 notes，让用户知道为什么少了一个工具。
+func registerMCPTools(reg *tool.Registry, set *mcpSet, f *config.MCPFile, reserved func(string) bool, add func(tool.Tool, string) error, log *slog.Logger) []string {
 	if set == nil || f == nil {
 		return nil
 	}
-	var notes []string
-	// 按服务端名排序注册，保证每次启动的工具顺序一致，冲突时的胜负也稳定。
+	type candidate struct {
+		server, remote, name string
+		client               *mcp.Client
+		info                 mcp.ToolInfo
+		override             config.MCPToolOverride
+		renamed              bool
+	}
+	var (
+		notes []string
+		cands []candidate
+		count = map[string]int{}  // 没改名的工具按清洗后的原名计数
+		fixed = map[string]bool{} // 用户在 tools.<工具>.name 里指定的名字
+	)
+	// 按服务端名排序，保证每次启动的工具顺序一致。
 	for _, name := range f.ServerNames() {
 		c := set.clients[name]
 		if c == nil {
 			continue
 		}
 		srv := f.Servers[name]
+		seen := map[string]bool{}
 		for _, info := range c.Tools() {
+			seen[strings.ToLower(info.Name)] = true
 			if srv.IsExcluded(info.Name) {
 				continue
 			}
-			full := mcp.ToolName(name, info.Name)
-			if _, exists := reg.Get(full); exists {
-				notes = append(notes, "MCP 工具 "+full+" 与已注册的工具重名，已跳过")
-				continue
+			k := candidate{server: name, remote: info.Name, client: c, info: info}
+			k.override, _ = srv.ToolOverride(info.Name)
+			if k.override.Name != "" {
+				k.name, k.renamed = k.override.Name, true
+				fixed[k.name] = true
+			} else {
+				k.name = mcp.ToolName(info.Name)
+				count[k.name]++
 			}
-			if err := add(mcp.NewTool(c, full, info.Name, info), "MCP  "+name+"  "+info.Name); err != nil {
-				notes = append(notes, err.Error())
-				continue
-			}
-			log.Info("已注册 MCP 工具", "server", name, "tool", info.Name, "name", full)
+			cands = append(cands, k)
 		}
-		// 资源工具不受 excludeTools 控制：服务端的工具列表里没有这两个名字。
+		for _, remote := range slices.Sorted(maps.Keys(srv.Tools)) {
+			if !seen[strings.ToLower(remote)] {
+				notes = append(notes, fmt.Sprintf("mcp.jsonc 的 servers.%s.tools.%s 没有生效：服务端上没有这个工具", name, remote))
+			}
+		}
+	}
+
+	// remote 为空表示资源 / 提示词工具：名字固定，没法在 mcp.jsonc 里改。
+	register := func(t tool.Tool, server, remote, detail string) {
+		if _, exists := reg.Get(t.Name()); exists || reserved(t.Name()) {
+			msg := fmt.Sprintf("MCP 工具 %s（服务端 %s）与已有工具重名，已跳过", t.Name(), server)
+			if remote != "" {
+				msg += fmt.Sprintf("；可在 mcp.jsonc 的 servers.%s.tools.%s.name 改名", server, remote)
+			}
+			notes = append(notes, msg)
+			return
+		}
+		if err := add(t, detail); err != nil {
+			notes = append(notes, err.Error())
+			return
+		}
+		log.Info("已注册 MCP 工具", "server", server, "name", t.Name())
+	}
+	for _, k := range cands {
+		if !k.renamed && (count[k.name] > 1 || reserved(k.name) || fixed[k.name]) {
+			k.name = mcp.QualifiedName(k.server, k.remote)
+		}
+		var t tool.Tool = mcp.NewTool(k.client, k.name, k.remote, k.info)
+		if o := k.override; o.Description != "" || len(o.Parameters) > 0 || o.Parallel != nil || o.Background != nil {
+			t = tool.Decorator{Tool: t, DescriptionText: o.Description, ParamSchema: o.Parameters,
+				ParallelOverride: o.Parallel, BackgroundOverride: o.Background}
+		}
+		register(t, k.server, k.remote, "MCP  "+k.server+"  "+k.remote)
+	}
+	// 资源与提示词工具每个服务端各有一套，名字固定带服务端（<服务端>_read_resource 等），不受 excludeTools 控制。
+	for _, name := range f.ServerNames() {
+		c := set.clients[name]
+		if c == nil {
+			continue
+		}
 		for _, rt := range mcp.ResourceTools(c) {
-			if _, exists := reg.Get(rt.Name()); exists {
-				notes = append(notes, "MCP 工具 "+rt.Name()+" 与已注册的工具重名，已跳过")
-				continue
-			}
-			if err := add(rt, "MCP  "+name+"  资源"); err != nil {
-				notes = append(notes, err.Error())
-			}
+			register(rt, name, "", "MCP  "+name+"  资源")
 		}
-		// 提示词工具同理，名字固定，不受 excludeTools 控制。
 		for _, pt := range mcp.PromptTools(c) {
-			if _, exists := reg.Get(pt.Name()); exists {
-				notes = append(notes, "MCP 工具 "+pt.Name()+" 与已注册的工具重名，已跳过")
-				continue
-			}
-			if err := add(pt, "MCP  "+name+"  提示词"); err != nil {
-				notes = append(notes, err.Error())
-			}
+			register(pt, name, "", "MCP  "+name+"  提示词")
 		}
 	}
 	return notes

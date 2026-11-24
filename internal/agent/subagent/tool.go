@@ -163,7 +163,7 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 
 	reg := tool.NewRegistry()
 	for _, tl := range t.parent.List() {
-		if tl.Name() == ToolName || !def.Allows(tl.Name()) {
+		if tl.Name() == ToolName || !def.Allows(tl.Name(), tool.Aliases(tl)...) {
 			continue
 		}
 		if err := reg.Register(tl); err != nil {

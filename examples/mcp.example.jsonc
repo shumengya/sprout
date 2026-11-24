@@ -13,9 +13,17 @@
 //   oauth          远程服务端用 OAuth 登录：写 {} 后运行 sprout mcp login <服务端名>；
 //                  可选 clientId（预先注册的客户端，不写则动态注册）、scopes、callbackPort
 //   excludeTools   不交给模型的工具名（服务端上的原始名字）
+//   tools          按服务端上的原始名字逐个调整工具，可写：
+//                    name         注册给模型的名字（不写就用原名）
+//                    description  给模型看的说明，替换服务端给的
+//                    parameters   参数 JSON Schema（type 必须是 object），只改模型看到的，不约束服务端
+//                    parallel     false 表示独占执行，不和同一批别的调用重叠（默认 true）
+//                    background   true 表示模型可以把调用转入后台（默认 false；不能和 parallel: false 同时写）
 //
-// 服务端提供的工具会以 mcp__<服务端名>__<工具名> 的名字注册给模型；
-// 与内置工具或其他服务端重名时只保留先注册的那个，并在 /tools 里说明。
+// 服务端的工具和内置工具一样，直接用服务端上的名字注册给模型（如 web_search），不加前缀。
+// 几个服务端有同名工具，或和内置工具、tools.jsonc 里的名字重名时，这些工具都改叫 <服务端名>_<工具名>
+// （如 exa 与 parallel 都有 web_search 时，分别叫 exa_web_search、parallel_web_search）；
+// 想要别的名字就在 tools 里写 name。/tools 里能看到每个工具最终的名字和来源。
 //
 // 项目里还可以放一份 <项目>/.sprout/mcp.jsonc，格式相同，只在那个目录启动时生效；
 // 同名服务端以项目的为准，面板里的开关写回服务端所在的那份。
@@ -27,7 +35,11 @@
     //   "url": "https://mcp.example.com/mcp",
     //   "headers": { "Authorization": "Bearer 你的令牌" },
     //   "timeoutSeconds": 60,
-    //   "excludeTools": ["tavily_crawl"]
+    //   "excludeTools": ["tavily_crawl"],
+    //   "tools": {
+    //     "tavily_search": { "name": "web_search" },
+    //     "tavily_extract": { "background": true }
+    //   }
     // },
 
     // 需要 OAuth 登录的远程服务端：配置好后运行 sprout mcp login github 在浏览器里授权。

@@ -35,7 +35,8 @@ type Definition struct {
 	Description string // 给主代理看：什么时候派这种子代理
 	// Prompt 是角色说明，追加在子代理系统提示词的末尾；可以为空。
 	Prompt string
-	// Tools 是允许子代理使用的工具名，支持 path.Match 通配（如 mcp__github__*）；
+	// Tools 是允许子代理使用的工具名，支持 path.Match 通配；MCP 工具另外能按 mcp__<服务端>__<工具>
+	// 匹配（如 mcp__github__* 选出 github 服务端的全部工具）。
 	// nil 表示主代理的全部工具。agent 工具本身永远不给子代理：只允许一层。
 	Tools []string
 	// Model 是 models.jsonc 里的 provider/model 引用；空表示沿用主代理当前的模型。
@@ -46,14 +47,16 @@ type Definition struct {
 	Path   string // 定义文件的绝对路径；内置的为空
 }
 
-// Allows 报告名为 name 的工具能否交给这种子代理。
-func (d Definition) Allows(name string) bool {
+// Allows 报告名为 name 的工具能否交给这种子代理；aliases 是工具的别名（tool.Aliases），任一个匹配即可。
+func (d Definition) Allows(name string, aliases ...string) bool {
 	if d.Tools == nil {
 		return true
 	}
 	for _, p := range d.Tools {
-		if ok, _ := path.Match(p, name); ok {
-			return true
+		for _, n := range append([]string{name}, aliases...) {
+			if ok, _ := path.Match(p, n); ok {
+				return true
+			}
 		}
 	}
 	return false

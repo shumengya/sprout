@@ -1,6 +1,6 @@
 # MCP
 
-Sprout 内置一个最小化的 MCP（Model Context Protocol）客户端，把外部服务端提供的工具注册给模型，名字统一是 `mcp__<服务端>__<工具>`。
+Sprout 内置一个最小化的 MCP（Model Context Protocol）客户端，把外部服务端提供的工具注册给模型。MCP 工具和内置工具是同等的：名字不带前缀，能和 `tools.jsonc` 里的工具一样改名、改描述与参数、声明能否并行和后台（见「工具」）。
 
 协议参考：[modelcontextprotocol.io](https://modelcontextprotocol.io)。当前规范版本 `2026-07-28`，从这一版起协议改为无状态核心（没有 `initialize` 握手、没有 `Mcp-Session-Id`）。
 
@@ -50,6 +50,7 @@ Sprout 内置一个最小化的 MCP（Model Context Protocol）客户端，把�
 | `command` / `args` / `env` / `cwd` | 本地服务端。`command` 不经 shell，含空格会被拒绝（请写程序路径 + `args`） |
 | `timeoutSeconds` | 单次请求超时，默认 60，最大 600 |
 | `excludeTools` | 不注册的工具（服务端上的原始名字，大小写不敏感） |
+| `tools` | 按工具改名字、描述、参数，声明能否并行与后台，见「工具」一节 |
 | `oauth` | 远程服务端用 OAuth 登录，`{}` 即可；可选 `clientId`（支持 `${VAR}`）、`scopes`、`callbackPort`（0–65535，0 表示随机端口）。只能用在 `url` 服务端上，见「OAuth」一节 |
 
 `${VAR}` 会展开成当前进程的环境变量（`url`、`args`、`env`、`headers` 里的值），用来避免把令牌明文写进配置文件。展开发生在装载阶段，启动后改环境变量不影响已连接的会话。
@@ -77,20 +78,52 @@ stdio 的读循环按 id 分发响应到等待者，所以同一批工具调用�
 
 ### 工具
 
-`tools/list` 会跟着 `nextCursor` 翻页（最多 20 页，防止环状 cursor）。工具名清洗后拼上前缀：`mcp__` + 服务端名 + `__` + 原始工具名，只保留字母、数字、`_`、`-`，字母开头，最长 64 字符（`mcp.ToolName`）。
+`tools/list` 会跟着 `nextCursor` 翻页（最多 20 页，防止环状 cursor）。注册给模型的名字就是服务端上的原始名字，清洗成只含字母、数字、`_`、`-`，字母开头，最长 64 字符（`mcp.ToolName`），不加服务端前缀。
+
+重名时按下面的规则处理（`cmd/sprout` 的 `registerMCPTools`），结果只取决于配置和各服务端的工具列表，与连接先后无关：
+
+- 几个服务端都有同名工具：这些工具**都**改叫 `<服务端>_<工具>`（`mcp.QualifiedName`），比如 `exa_web_search`、`parallel_web_search`。不保留“先到的那个”用原名，免得名字随连接顺序变。
+- 和内置工具名或 `tools.jsonc` 里写过的名字（含 `enable: false` 的）重名：MCP 工具改叫 `<服务端>_<工具>`。关掉的内置名也不让给 MCP 工具，否则它会被套上那条配置的描述。
+- 改名后仍然重名，或 `tools.<工具>.name` 指定的名字重名：跳过这个工具，原因写在 `/tools` 的不可用列表里，并提示用 `name` 改名。
+
+旧版的名字 `mcp__<服务端>__<工具>` 还作为别名保留（`tool.Aliased`），只用来匹配子代理定义里的 `mcp__github__*` 这类通配，不发给模型。
+
+#### 按工具覆盖：`tools`
+
+每个服务端可以写 `tools`，键是服务端上的原始工具名（大小写不敏感），字段与 `tools.jsonc` 的同名字段含义相同：
+
+```jsonc
+"tavily": {
+  "enable": true,
+  "url": "https://mcp.example.com/mcp",
+  "tools": {
+    "tavily_search": { "name": "web_search", "description": "……" },
+    "tavily_crawl": { "parallel": false },
+    "tavily_extract": { "background": true }
+  }
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `name` | 注册给模型的名字，规则同 `tools.jsonc` 的工具名；不能是内置工具名，同一服务端内不能重复 |
+| `description` | 替换服务端给的说明 |
+| `parameters` | 替换模型看到的参数 schema（`type` 必须是 `object`）；只改模型看到的，服务端照样收到模型传的参数 |
+| `parallel` | 默认 `true`；`false` 表示独占执行 |
+| `background` | 默认 `false`；`true` 时模型可以用 `run_in_background` 把调用转入后台。不能和 `parallel: false` 同时写 |
+
+`tools` 里写了服务端上不存在的工具，在 `/tools` 里提示没有生效（多半是写错了名字）。
 
 `tools/call` 的结果按内容类型转换：`text` 直接拼接；`image` 校验后作为图片块跟在 tool 消息的文本后面交给模型，文本里留一行 `[图片 1：image/png，已附在结果后]`。校验要求 base64 能解开、解码后不超过 3 MB、内容嗅探是 png / jpeg / gif / webp（类型以嗅探为准，不信 `mimeType`），不合格的只写 `[图片内容：image/png，未附上：原因]`。模型不支持识图时，图片块和用户输入的图片一样换成占位文本。音频、资源、资源链接仍写成占位；`structuredContent` 只在结果里没有 `text` 内容时才附在后面（规范要求返回它的服务端同时在 `text` 里放一份序列化 JSON，两份都发等于重复）；`isError: true` 映射成退出码 1，让模型看到失败但不会中断 agent。转换后的文本和 shell 工具一样以 50KB 为上限，超出时保留头尾各一半、中间换成截断标记，并标记 `truncated: true`；`resources/read` 的结果同样处理。搜索、抓取类服务端单条结果可达数十万字符，不设上限时一批并行调用就能占掉十几万 token。
 
-冲突：与内置工具、外部工具、其他 MCP 工具重名时先注册的赢（内置 > 外部 > MCP），被跳过的那条写在 `/tools` 的不可用列表里。
-
 ### 资源
 
-服务端在握手时声明了 `resources` 能力，才会注册两个资源工具（`mcp.ResourceTools`）；没声明的不注册，模型不会白调一次才知道没有。名字同样走 `mcp.ToolName`：
+服务端在握手时声明了 `resources` 能力，才会注册两个资源工具（`mcp.ResourceTools`）；没声明的不注册，模型不会白调一次才知道没有。每个服务端各有一套，所以名字固定带服务端（`mcp.QualifiedName`），不能在 `tools` 里改：
 
 | 工具 | 作用 |
 | --- | --- |
-| `mcp__<服务端>__list_resources` | 调 `resources/list` 与 `resources/templates/list`，列出资源与模板。模板的 `uriTemplate` 里有 `{参数}`，要先填好再读 |
-| `mcp__<服务端>__read_resource` | 调 `resources/read`，参数 `{"uri": "..."}` |
+| `<服务端>_list_resources` | 调 `resources/list` 与 `resources/templates/list`，列出资源与模板。模板的 `uriTemplate` 里有 `{参数}`，要先填好再读 |
+| `<服务端>_read_resource` | 调 `resources/read`，参数 `{"uri": "..."}` |
 
 两个方法都跟着 `nextCursor` 翻页（最多 20 页）。服务端只实现了其中一个（另一个回 `-32601` 方法不存在）时，那一半当作空列表。
 
@@ -104,8 +137,8 @@ stdio 的读循环按 id 分发响应到等待者，所以同一批工具调用�
 
 | 工具 | 作用 |
 | --- | --- |
-| `mcp__<服务端>__list_prompts` | 调 `prompts/list`（跟着 `nextCursor` 翻页），列出模板名、标题、说明和参数（必填 / 可选） |
-| `mcp__<服务端>__get_prompt` | 调 `prompts/get`，参数 `{"name": "...", "arguments": {"键": "字符串值"}}`，返回展开后的消息，每条标出角色；图片按工具结果图片的规则校验后附上 |
+| `<服务端>_list_prompts` | 调 `prompts/list`（跟着 `nextCursor` 翻页），列出模板名、标题、说明和参数（必填 / 可选） |
+| `<服务端>_get_prompt` | 调 `prompts/get`，参数 `{"name": "...", "arguments": {"键": "字符串值"}}`，返回展开后的消息，每条标出角色；图片按工具结果图片的规则校验后附上 |
 
 提示词作为工具交给模型，不做成斜杠命令；`/技能名` 只对应 Agent Skills。
 

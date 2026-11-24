@@ -424,11 +424,15 @@ func (a *app) registerTools(cfg *config.File, e env) (*tool.Registry, error) {
 		}
 	}
 
-	// MCP 工具排在内置与外部工具之后：名字都带 mcp__ 前缀，正常情况下不会撞名，
-	// 万一撞了（比如两个服务端都叫同一个名字）先注册的赢，冲突的那条记进 Unavailable。
+	// MCP 工具排在内置与外部工具之后，名字不带前缀。内置名和 tools.jsonc 里写过的名字（含没启用的）都留给它们自己：
+	// 否则 MCP 工具会占用一个关掉的内置名，还会被 add 套上那条配置的描述。撞名的规则见 registerMCPTools。
 	// 集合与配置成对取：/mcp 面板会在另一个 goroutine 里换掉它们，分开取会配错版本。
+	reserved := func(name string) bool {
+		_, ok := a.tools.Entry(name)
+		return ok || config.IsBuiltin(name)
+	}
 	set, f := a.mcpSnapshot()
-	a.info.Unavailable = append(a.info.Unavailable, registerMCPTools(reg, set, f, add, a.log)...)
+	a.info.Unavailable = append(a.info.Unavailable, registerMCPTools(reg, set, f, reserved, add, a.log)...)
 	return reg, nil
 }
 

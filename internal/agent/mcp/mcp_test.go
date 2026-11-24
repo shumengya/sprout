@@ -239,16 +239,26 @@ func TestDialReportsHTTPError(t *testing.T) {
 }
 
 func TestToolName(t *testing.T) {
-	cases := map[[2]string]string{
-		{"tavily", "tavily_search"}:     "mcp__tavily__tavily_search",
-		{"my server", "a.b c"}:          "mcp__my_server__a_b_c",
-		{"x", "9lives"}:                 "mcp__x__9lives",
-		{"s", strings.Repeat("t", 100)}: "mcp__s__" + strings.Repeat("t", 64-8),
-		{"", ""}:                        "mcp____",
+	cases := map[string]string{
+		"tavily_search":         "tavily_search",
+		"a.b c":                 "a_b_c",
+		"9lives":                "t_9lives",
+		strings.Repeat("t", 99): strings.Repeat("t", 64),
+		"":                      "t_",
 	}
 	for in, want := range cases {
-		if got := ToolName(in[0], in[1]); got != want {
-			t.Errorf("ToolName(%q, %q) = %q，期望 %q", in[0], in[1], got, want)
+		if got := ToolName(in); got != want {
+			t.Errorf("ToolName(%q) = %q，期望 %q", in, got, want)
+		}
+	}
+	quals := map[[2]string]string{
+		{"tavily", "search"}:   "tavily_search",
+		{"deep-search", "a.b"}: "deep-search_a_b",
+		{"9s", "x"}:            "t_9s_x",
+	}
+	for in, want := range quals {
+		if got := QualifiedName(in[0], in[1]); got != want {
+			t.Errorf("QualifiedName(%q, %q) = %q，期望 %q", in[0], in[1], got, want)
 		}
 	}
 }

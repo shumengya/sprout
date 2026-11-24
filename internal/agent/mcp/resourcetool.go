@@ -27,7 +27,11 @@ func ResourceTools(c *Client) []tool.Tool {
 
 type listResources struct{ client *Client }
 
-func (l *listResources) Name() string { return ToolName(l.client.spec.Name, listResourcesTool) }
+func (l *listResources) Name() string { return QualifiedName(l.client.spec.Name, listResourcesTool) }
+
+func (l *listResources) Aliases() []string {
+	return []string{LegacyName(l.client.spec.Name, listResourcesTool)}
+}
 
 func (l *listResources) Description() string {
 	return fmt.Sprintf("列出 MCP 服务端 %s 提供的资源与资源模板。模板的 uriTemplate 里有 {参数}，要先填好参数再读取。", l.client.spec.Name)
@@ -86,10 +90,14 @@ func oneLine(s string) string {
 
 type readResource struct{ client *Client }
 
-func (r *readResource) Name() string { return ToolName(r.client.spec.Name, readResourceTool) }
+func (r *readResource) Name() string { return QualifiedName(r.client.spec.Name, readResourceTool) }
+
+func (r *readResource) Aliases() []string {
+	return []string{LegacyName(r.client.spec.Name, readResourceTool)}
+}
 
 func (r *readResource) Description() string {
-	return fmt.Sprintf("读取 MCP 服务端 %s 的一个资源。uri 用 list_resources 给出的地址；模板资源要先把 {参数} 换成实际值。", r.client.spec.Name)
+	return fmt.Sprintf("读取 MCP 服务端 %s 的一个资源。uri 用 %s 给出的地址；模板资源要先把 {参数} 换成实际值。", r.client.spec.Name, QualifiedName(r.client.spec.Name, listResourcesTool))
 }
 
 func (r *readResource) Parameters() json.RawMessage {

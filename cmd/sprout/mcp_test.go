@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,7 +109,7 @@ func fakeMCPServer(t *testing.T) *httptest.Server {
 	return httptest.NewServer(mux)
 }
 
-func TestMCPToolsAreRegisteredWithPrefixAndExclusions(t *testing.T) {
+func TestMCPToolsAreRegisteredWithPlainNamesAndExclusions(t *testing.T) {
 	srv := fakeMCPServer(t)
 	defer srv.Close()
 
@@ -130,10 +131,10 @@ func TestMCPToolsAreRegisteredWithPrefixAndExclusions(t *testing.T) {
 
 	reg, notes := registerMCPInto(t, set, f)
 	names := reg.Names()
-	if strings.Join(names, ",") != "mcp__fake__echo" {
+	if strings.Join(names, ",") != "echo" {
 		t.Fatalf("注册的工具 = %v（%v）", names, notes)
 	}
-	tl, _ := reg.Get("mcp__fake__echo")
+	tl, _ := reg.Get("echo")
 	if !strings.Contains(tl.Description(), "fake") {
 		t.Errorf("描述应注明来源服务端: %q", tl.Description())
 	}
@@ -265,19 +266,91 @@ func TestLoadMCPConfigCreatesTemplateOnce(t *testing.T) {
 	if len(f.Servers) != 0 {
 		t.Errorf("模板不该启用服务端: %+v", f.Servers)
 	}
-	if b, err := os.ReadFile(config.MCPPath(dataDir)); err != nil || !strings.Contains(string(b), "mcp__") {
+	if b, err := os.ReadFile(config.MCPPath(dataDir)); err != nil || !strings.Contains(string(b), "excludeTools") {
 		t.Errorf("应生成带说明的模板: %v", err)
 	}
 }
 
-// registerMCPInto 把 MCP 工具注册进一个新的空注册表，返回注册表与提示。
-func registerMCPInto(t *testing.T, set *mcpSet, f *config.MCPFile) (*tool.Registry, []string) {
+// connectFake 把 servers 里的每个服务端都连到同一个 fakeMCPServer（工具 echo、secret）。
+func connectFake(t *testing.T, servers map[string]config.MCPServer) (*mcpSet, *config.MCPFile) {
+	t.Helper()
+	srv := fakeMCPServer(t)
+	t.Cleanup(srv.Close)
+	for name, s := range servers {
+		s.Enable, s.URL = true, srv.URL+"/mcp"
+		servers[name] = s
+	}
+	f := &config.MCPFile{Servers: servers}
+	set := newMCPSet(f)
+	connectMCP(context.Background(), set, f, testEnv(nil, shellSet(true, true)), slog.New(slog.DiscardHandler),
+		mcp.LoadVersions(filepath.Join(t.TempDir(), "v.json")))
+	for _, s := range set.servers {
+		if s.Err != "" {
+			t.Fatalf("连接 %s 失败: %s", s.Name, s.Err)
+		}
+	}
+	return set, f
+}
+
+func TestMCPToolNameCollisionsAreQualified(t *testing.T) {
+	// 两个服务端都有 echo：两个都改叫 <服务端>_echo，不看谁先连上。secret 只有 a 有，保留原名。
+	set, f := connectFake(t, map[string]config.MCPServer{
+		"a": {},
+		"b": {ExcludeTools: []string{"secret"}},
+	})
+	reg, notes := registerMCPInto(t, set, f)
+	if got := strings.Join(reg.Names(), ","); got != "a_echo,secret,b_echo" || len(notes) != 0 {
+		t.Fatalf("注册的工具 = %s（%v）", got, notes)
+	}
+	tl, _ := reg.Get("a_echo")
+	if !slices.Contains(tool.Aliases(tl), "mcp__a__echo") {
+		t.Errorf("应保留旧名作别名，子代理的 mcp__a__* 才能匹配: %v", tool.Aliases(tl))
+	}
+
+	// 和内置 / tools.jsonc 的名字撞上同样改名。
+	reg, _ = registerMCPInto(t, set, f, "secret")
+	if got := strings.Join(reg.Names(), ","); got != "a_echo,a_secret,b_echo" {
+		t.Errorf("撞了保留名后 = %s", got)
+	}
+}
+
+func TestMCPToolOverrides(t *testing.T) {
+	no := false
+	set, f := connectFake(t, map[string]config.MCPServer{
+		"a": {Tools: map[string]config.MCPToolOverride{
+			"echo":    {Name: "say", Description: "改过的说明", Parallel: &no},
+			"Secret":  {Name: "bash"}, // 用户指定的名字撞了保留名：跳过并说明，不自动改名
+			"missing": {Description: "x"},
+		}},
+	})
+	reg, notes := registerMCPInto(t, set, f, "bash")
+	if got := strings.Join(reg.Names(), ","); got != "say" {
+		t.Fatalf("注册的工具 = %s（%v）", got, notes)
+	}
+	tl, _ := reg.Get("say")
+	if tl.Description() != "改过的说明" || tool.Parallel(tl) {
+		t.Errorf("覆盖没生效: 描述 %q，可并行 %v", tl.Description(), tool.Parallel(tl))
+	}
+	if !slices.Contains(tool.Aliases(tl), "mcp__a__echo") {
+		t.Errorf("包了 Decorator 后别名应还在: %v", tool.Aliases(tl))
+	}
+	joined := strings.Join(notes, "\n")
+	for _, want := range []string{"bash（服务端 a）与已有工具重名", "servers.a.tools.secret.name", "servers.a.tools.missing 没有生效"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("提示缺少 %q:\n%s", want, joined)
+		}
+	}
+}
+
+// registerMCPInto 把 MCP 工具注册进一个新的空注册表，返回注册表与提示。reserved 里的名字视为已被占用。
+func registerMCPInto(t *testing.T, set *mcpSet, f *config.MCPFile, reserved ...string) (*tool.Registry, []string) {
 	t.Helper()
 	reg := tool.NewRegistry()
-	notes := registerMCPTools(reg, set, f, func(tl tool.Tool, detail string) error {
-		_ = detail
-		return reg.Register(tl)
-	}, slog.New(slog.DiscardHandler))
+	notes := registerMCPTools(reg, set, f, func(name string) bool { return slices.Contains(reserved, name) },
+		func(tl tool.Tool, detail string) error {
+			_ = detail
+			return reg.Register(tl)
+		}, slog.New(slog.DiscardHandler))
 	return reg, notes
 }
 
@@ -303,7 +376,7 @@ func TestBackgroundMCPIsAppliedAndKeepsHistory(t *testing.T) {
 		t.Fatalf("启动时应先显示连接中: %+v", a.info.MCP)
 	}
 	// 连接期间 agent 已经可用，只是还没有 MCP 工具。
-	if _, ok := a.reg.Get("mcp__fake__echo"); ok {
+	if _, ok := a.reg.Get("echo"); ok {
 		t.Fatal("连好之前不该已经注册 MCP 工具")
 	}
 	before := a.ag
@@ -317,8 +390,8 @@ func TestBackgroundMCPIsAppliedAndKeepsHistory(t *testing.T) {
 	if len(info.MCP) != 1 || info.MCP[0].Pending || info.MCP[0].Err != "" || info.MCP[0].ToolCount() != 1 {
 		t.Fatalf("连好后的状态 = %+v", info.MCP)
 	}
-	if _, ok := a.reg.Get("mcp__fake__echo"); !ok {
-		t.Fatalf("应注册 mcp__fake__echo: %v", a.reg.Names())
+	if _, ok := a.reg.Get("echo"); !ok {
+		t.Fatalf("应注册 echo: %v", a.reg.Names())
 	}
 	if a.ag == before {
 		t.Fatal("增加工具后应重建 agent")
@@ -357,7 +430,7 @@ func TestMCPSetServerToggleWritesConfigAndRebuilds(t *testing.T) {
 	defer srv.Close()
 	a, dir := mcpApp(t, `{"servers": {"fake": {"enable": true, "url": "`+srv.URL+`/mcp", "excludeTools": ["secret"]}}}`)
 
-	if _, ok := a.reg.Get("mcp__fake__echo"); !ok {
+	if _, ok := a.reg.Get("echo"); !ok {
 		t.Fatalf("启用时应有工具: %v", a.reg.Names())
 	}
 	store := mcpStore{a}
@@ -373,7 +446,7 @@ func TestMCPSetServerToggleWritesConfigAndRebuilds(t *testing.T) {
 	if !strings.Contains(string(b), `"enable": false`) {
 		t.Errorf("应写回 enable=false:\n%s", b)
 	}
-	if _, ok := a.reg.Get("mcp__fake__echo"); ok {
+	if _, ok := a.reg.Get("echo"); ok {
 		t.Errorf("停用后 agent 里不该再有它的工具: %v", a.reg.Names())
 	}
 	if info, _ := a.applyMCP(); len(info.MCP) != 1 || info.MCP[0].Enabled {
@@ -385,7 +458,7 @@ func TestMCPSetServerToggleWritesConfigAndRebuilds(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.applyMCP()
-	if _, ok := a.reg.Get("mcp__fake__echo"); !ok {
+	if _, ok := a.reg.Get("echo"); !ok {
 		t.Errorf("重新启用后应恢复工具: %v", a.reg.Names())
 	}
 }
@@ -401,7 +474,7 @@ func TestMCPSetToolWritesExcludeTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.applyMCP()
-	if _, ok := a.reg.Get("mcp__fake__echo"); ok {
+	if _, ok := a.reg.Get("echo"); ok {
 		t.Errorf("停用的工具不该注册: %v", a.reg.Names())
 	}
 	b, _ := os.ReadFile(config.MCPPath(dir))
@@ -414,7 +487,7 @@ func TestMCPSetToolWritesExcludeTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.applyMCP()
-	if _, ok := a.reg.Get("mcp__fake__secret"); !ok {
+	if _, ok := a.reg.Get("secret"); !ok {
 		t.Errorf("解除屏蔽后应注册: %v", a.reg.Names())
 	}
 }
@@ -439,7 +512,7 @@ func TestMCPRefreshPicksUpEditedConfig(t *testing.T) {
 	if !strings.Contains(notice, "连接失败") {
 		t.Errorf("提示应说明失败: %q", notice)
 	}
-	if _, ok := a.reg.Get("mcp__fake__echo"); ok {
+	if _, ok := a.reg.Get("echo"); ok {
 		t.Error("连不上时不该注册工具")
 	}
 }

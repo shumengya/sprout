@@ -64,6 +64,10 @@ func TestLoadParsesFrontmatterAndBody(t *testing.T) {
 	if !slices.Equal(r.Tools, []string{"read", "bash", "mcp__gh__*"}) || !r.Allows("mcp__gh__issue") || r.Allows("mcp__other__x") {
 		t.Errorf("reviewer tools = %v", r.Tools)
 	}
+	// MCP 工具注册名不带前缀，靠别名 mcp__<服务端>__<工具> 匹配。
+	if !r.Allows("issue", "mcp__gh__issue") || r.Allows("issue", "mcp__other__issue") {
+		t.Error("应按别名匹配 MCP 工具")
+	}
 	l := m["list"] // 没写 name 时用文件名
 	if !slices.Equal(l.Tools, []string{"read", "powershell"}) || l.Model != "deepseek/deepseek-pro" || l.Prompt != "" {
 		t.Errorf("list = %+v", l)
