@@ -9,8 +9,8 @@ import (
 )
 
 // DefaultMaxParallelTools 是同一批 tool call 最多同时执行的个数。1 表示严格串行。
-// 模型一次发出的独立调用（读几个文件、跑几条查询）常常是 4 到 6 个，放宽到 5 能少等一轮排队。
-const DefaultMaxParallelTools = 5
+// 曾放宽到 5，实测同时跑 5 个时进度和输出难以跟踪、出错也不好控制，收回到 4。
+const DefaultMaxParallelTools = 4
 
 // toolMsg 是 worker 发回主 goroutine 的消息。每个调用恰好发一条 started（被跳过的除外）和一条终态，
 // 中间可能夹着若干条 progress（工具通过 tool.Call.Emit 转发的事件，如子代理的进度）。

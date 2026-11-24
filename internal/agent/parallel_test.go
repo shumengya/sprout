@@ -170,9 +170,9 @@ func TestConcurrencyIsCapped(t *testing.T) {
 	}
 }
 
-func TestDefaultLimitIsFive(t *testing.T) {
-	if DefaultMaxParallelTools != 5 {
-		t.Fatalf("默认并发上限应为 5，实际 %d", DefaultMaxParallelTools)
+func TestDefaultLimitIsFour(t *testing.T) {
+	if DefaultMaxParallelTools != 4 {
+		t.Fatalf("默认并发上限应为 4，实际 %d", DefaultMaxParallelTools)
 	}
 	// 发 7 个调用，峰值恰好等于上限才说明上限生效了。
 	var cs []ToolCall

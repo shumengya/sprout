@@ -43,7 +43,7 @@ surface 可以依赖下面这些规则，内核和测试保证它们成立。
 - 一轮里可以有多次模型调用（中间夹着工具往返）。每次调用的顺序是：零或多个 `reasoning.delta` / `message.delta`，然后一个 `message.completed`，紧接着一个 `usage`。`usage` 和它前面的 `message.completed` 属于同一次调用，中间不会插别的事件。有后台调用在跑时，它们转发的 `subagent` 事件可能夹在增量之间（不会夹在 `message.completed` 与 `usage` 之间）。
 - `error` 之后一定跟着 `turn.finished`，`Reason` 为 `error` 或 `max_steps`。
 - `interrupted` 之后一定跟着 `turn.finished`，`Reason` 为 `cancelled` 或 `error`。
-- 同一批工具调用并行执行（上限 `Config.MaxParallelTools`，默认 5；声明不可并行的工具如 `write` / `edit` / `delete` 独占执行，见 `docs/tools.md`「并行」）：`tool.requested` 按调用顺序发出，`tool.finished` 按完成顺序发出，用 `ID` 配对。被取消而没来得及执行的调用只有 `tool.finished`（`Cancelled` 为 true），没有 `tool.requested`。
+- 同一批工具调用并行执行（上限 `Config.MaxParallelTools`，默认 4；声明不可并行的工具如 `write` / `edit` / `delete` 独占执行，见 `docs/tools.md`「并行」）：`tool.requested` 按调用顺序发出，`tool.finished` 按完成顺序发出，用 `ID` 配对。被取消而没来得及执行的调用只有 `tool.finished`（`Cancelled` 为 true），没有 `tool.requested`。
 - `user.queued` 只出现在一批工具的 `tool.finished` 全部发完之后、下一次模型调用之前，或者内核等后台调用的时候，属于当前这一轮，不会另起 `turn.started`。同一批取到几条就连发几条，顺序与排队顺序一致。
 - 后台调用（见第 4 节 `ToolFinished.Background`）：`tool.requested` 之后立即是一个 `Background` 为 true 的 `tool.finished`，之后这次调用可能转发的 `subagent` 事件，最后是同一 `ID` 的 `background.finished`。`background.finished` 只在三个时刻发出：一批工具的 `tool.finished` 全部发完之后（排在同一时刻的 `user.queued` 之前）；模型给出没有工具调用的回答、内核等待后台调用的时候；一轮因取消、出错或超过步数结束、内核终止后台调用的时候（排在 `interrupted` / `error` 之前）。所以它总在这一轮的 `turn.finished` 之前，一轮不会在后台调用结束前收尾。
 - `retrying` 只在本次调用还没向界面输出任何内容时出现，所以重试不会让 surface 收到重复的增量。
