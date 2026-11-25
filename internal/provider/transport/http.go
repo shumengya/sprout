@@ -14,12 +14,18 @@ import (
 	"github.com/shumengya/sprout/internal/agent"
 )
 
-// DefaultHTTPClient 不设整体超时（流式响应可能持续很久，取消靠 ctx），
-// 只限制等待响应头的时间，避免服务端无响应时永远挂着。
-func DefaultHTTPClient() *http.Client {
+// defaultClient 由所有 provider 共享。每次请求新建 Transport 会让连接池和 TLS 会话缓存都失效，
+// 一轮几十次请求各自重做 TCP + TLS 握手，链路稍有丢包就容易撞上握手超时。
+var defaultClient = func() *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.ResponseHeaderTimeout = 2 * time.Minute
 	return &http.Client{Transport: tr}
+}()
+
+// DefaultHTTPClient 返回共享的默认客户端。不设整体超时（流式响应可能持续很久，取消靠 ctx），
+// 只限制等待响应头的时间，避免服务端无响应时永远挂着。
+func DefaultHTTPClient() *http.Client {
+	return defaultClient
 }
 
 // Client 是发送一次 JSON POST 请求并归一化错误的小封装。

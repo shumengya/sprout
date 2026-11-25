@@ -1,10 +1,45 @@
 package transport
 
 import (
+	"context"
 	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
+
+// 未注入 HTTP 客户端时，不同的 Client（不同 provider、热加载后的新 agent）也要复用同一个连接池，
+// 否则每次请求都重做 TCP + TLS 握手。
+func TestDefaultClientReusesConnections(t *testing.T) {
+	var conns atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "ok")
+	}))
+	srv.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+
+	for i := range 3 {
+		c := &Client{BaseURL: srv.URL}
+		resp, err := c.Post(context.Background(), RequestOptions{Path: "/"}, map[string]int{"i": i})
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+	}
+	if n := conns.Load(); n != 1 {
+		t.Errorf("3 次请求建立了 %d 条连接，想要 1 条", n)
+	}
+}
 
 func TestEncodeBodyMergesExtra(t *testing.T) {
 	body := map[string]any{"model": "m", "thinking": map[string]string{"type": "enabled"}}
