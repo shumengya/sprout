@@ -299,6 +299,88 @@ func TestEditRejectsBinary(t *testing.T) {
 	}
 }
 
+func TestEditAppliesBatchAgainstOriginal(t *testing.T) {
+	p := writeTemp(t, "b.go", "package b\n\nfunc A() {}\n\nfunc B() {}\n\nvar x = 1\nvar y = 1\n")
+	e := NewEdit(filepath.Dir(p))
+	// 每条都按修改前的原文定位，所以不必按文件里的先后排列；行号报的也是原文行号。
+	raw := `{"path":"b.go","edits":[
+		{"old_string":"func B() {}","new_string":"func B() int { return 2 }"},
+		{"old_string":"func A() {}","new_string":"func A() {}\n\nfunc B2() {}"},
+		{"old_string":"= 1","new_string":"= 0","replace_all":true}
+	]}`
+	res, err := e.Run(context.Background(), json.RawMessage(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Stdout, "应用 3 条修改，共替换 4 处") || !strings.Contains(res.Stdout, "第 3、5、7、8 行") {
+		t.Errorf("Stdout = %q", res.Stdout)
+	}
+	got, _ := os.ReadFile(p)
+	want := "package b\n\nfunc A() {}\n\nfunc B2() {}\n\nfunc B() int { return 2 }\n\nvar x = 0\nvar y = 0\n"
+	if string(got) != want {
+		t.Errorf("内容 = %q", got)
+	}
+}
+
+func TestEditBatchFailsAtomically(t *testing.T) {
+	const orig = "one\ntwo\nthree\n"
+	cases := map[string]string{
+		`[{"old_string":"one","new_string":"1"},{"old_string":"four","new_string":"4"}]`:     "找不到 edits 第 2 条的 old_string，整批 2 条修改都没有写入",
+		`[{"old_string":"one\ntwo","new_string":"x"},{"old_string":"two","new_string":"2"}]`: "第 1 条和第 2 条的 old_string 有重叠（第 2 行）",
+		`[{"old_string":"one","new_string":"1"},{"old_string":"two","new_string":"two"}]`:    "edits 第 2 条的 old_string 与 new_string 相同",
+		`[{"old_string":"one","new_string":"1"},{"old_string":"","new_string":"x"}]`:         "edits 第 2 条的 old_string 不能为空",
+		`[{"old_string":"one","new_string":"1"},{"old_string":"one","new_string":"uno"}]`:    "有重叠",
+		`{"old_string":"one"}`: "必须是",
+	}
+	for edits, want := range cases {
+		p := writeTemp(t, "c.txt", orig)
+		_, err := NewEdit(filepath.Dir(p)).Run(context.Background(), json.RawMessage(`{"path":"c.txt","edits":`+edits+`}`))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("edits=%s 应报错含 %q，得到 %v", edits, want, err)
+		}
+		if got, _ := os.ReadFile(p); string(got) != orig {
+			t.Errorf("edits=%s 失败时不应改动文件，内容 = %q", edits, got)
+		}
+	}
+}
+
+func TestEditBatchArgumentForms(t *testing.T) {
+	p := writeTemp(t, "d.txt", "a\nb\n")
+	e := NewEdit(filepath.Dir(p))
+	// 两种写法混用时不猜哪个是对的，直接报错。
+	_, err := e.Run(context.Background(), json.RawMessage(`{"path":"d.txt","old_string":"a","new_string":"x","edits":[{"old_string":"b","new_string":"y"}]}`))
+	if err == nil || !strings.Contains(err.Error(), "只能用一种") {
+		t.Fatalf("混用两种写法应报错，得到 %v", err)
+	}
+	// edits 被模型编码成字符串时也能用。
+	_, err = e.Run(context.Background(), json.RawMessage(`{"path":"d.txt","edits":"[{\"old_string\":\"a\",\"new_string\":\"x\"},{\"old_string\":\"b\",\"new_string\":\"y\"}]"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(p); string(got) != "x\ny\n" {
+		t.Errorf("内容 = %q", got)
+	}
+}
+
+func TestEditBatchKeepsCRLF(t *testing.T) {
+	p := writeTemp(t, "w.txt", "a\r\nb\r\nc\r\n")
+	_, err := NewEdit(filepath.Dir(p)).Run(context.Background(), json.RawMessage(`{"path":"w.txt","edits":[{"old_string":"a\nb","new_string":"A\nB"},{"old_string":"c","new_string":"C\nD"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(p); string(got) != "A\r\nB\r\nC\r\nD\r\n" {
+		t.Errorf("内容 = %q，换行风格应保持 CRLF", got)
+	}
+}
+
+func TestEditHintsReadLineNumbers(t *testing.T) {
+	p := writeTemp(t, "n.go", "func a() {\n\treturn\n}\n")
+	_, err := NewEdit(filepath.Dir(p)).Run(context.Background(), json.RawMessage(`{"path":"n.go","old_string":"1\tfunc a() {\n2\t\treturn","new_string":"x"}`))
+	if err == nil || !strings.Contains(err.Error(), "行号前缀") {
+		t.Errorf("抄进行号时应提示去掉行号，得到 %v", err)
+	}
+}
+
 func runDelete(t *testing.T, dir, raw string) (string, error) {
 	t.Helper()
 	res, err := NewDelete(dir).Run(context.Background(), json.RawMessage(raw))

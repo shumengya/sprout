@@ -49,7 +49,7 @@ Sprout 系统提示词模板（Go text/template 语法）。
   目录列举、搜索、批量处理这类操作仍然用 shell 工具。{{end}}
 {{- end}}
 {{- if .Has "edit"}}
-- 改已有文件的局部内容用 edit：先 read 拿到原文，把要换的那段逐字抄进 old_string，只提交改动本身。整份重写或新建文件才用 write。old_string 不唯一时补上下文让它唯一，不要一上来就开 replace_all 蒙。
+- 改已有文件的局部内容用 edit：先 read 拿到原文，把要换的那段逐字抄进 old_string，只提交改动本身。同一个文件的多处改动放进 edits 一次提交，相隔几行的改动合成一段，不要一行调用一次 edit；新建文件或大半个文件都要改时用 write 整份写。old_string 不唯一时补上下文让它唯一，不要一上来就开 replace_all 蒙。
 {{- end}}
 {{- if not (or (.Has "bash") (.Has "powershell"))}}
 - 当前没有 bash / powershell：不能执行命令、不能构建或跑测试、不能列目录或搜索文件内容。涉及这些的步骤如实说明做不到，不要假装执行过；能做的只有按路径读写、修改和删除文件。

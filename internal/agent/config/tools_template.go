@@ -70,7 +70,7 @@ const ToolsTemplate = `// Sprout 工具配置（JSONC：支持 // 和 /* */ 注�
     // write：写入（覆盖）文本文件，自动创建缺失的父目录。
     "write": { "enable": true },
 
-    // edit：把文件里的 old_string 替换成 new_string，只改这一段，其余内容原样保留。
+    // edit：把文件里的 old_string 替换成 new_string，其余内容原样保留；同一文件的多处改动可用 edits 一次提交。
     // 改已有文件的局部内容时优先用它，比先 read 再整份 write 更省 token，也不会抄错别处。
     "edit": { "enable": true },
 
