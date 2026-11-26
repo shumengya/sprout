@@ -47,6 +47,12 @@ type Sessions interface {
 	Rename(path, name string) error
 	// Delete 删除会话及其图片；当前会话不能删。
 	Delete(path string) error
+	// ListArchived 列出归档区里的会话，参数同 List。
+	ListArchived(all bool) ([]SessionInfo, error)
+	// Archive 把会话移进归档区（文件原样保留，不再出现在 List 里）；当前会话不能归档。
+	Archive(path string) error
+	// Unarchive 把归档区里的会话移回来。
+	Unarchive(path string) error
 	// New 开始一个空白会话：清空 agent 历史，之后的对话写进新的会话文件。不涉及网络，可以同步调用。
 	New() error
 	// Tree 读出当前会话的轮次树（所有分支都在同一个会话里）。

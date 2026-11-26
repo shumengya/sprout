@@ -258,6 +258,9 @@ func joinDataDir(dataDir, name string) string { return filepath.Join(dataDir, na
 // SessionsDir 是会话根目录。
 func SessionsDir(dataDir string) string { return filepath.Join(dataDir, "sessions") }
 
+// ArchiveDir 是会话归档区，结构与 SessionsDir 相同；自动清理不碰它。
+func ArchiveDir(dataDir string) string { return filepath.Join(dataDir, "sessions-archive") }
+
 // LogsDir 是日志目录。
 func LogsDir(dataDir string) string { return filepath.Join(dataDir, "logs") }
 

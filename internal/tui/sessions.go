@@ -15,8 +15,8 @@ import (
 // 会话浏览器（/resume）：替换输入框，上面是两行按键提示和搜索行，下面是会话列表。
 //
 //	恢复会话（当前目录）                 ◉ 当前目录 │ ○ 全部   名称：全部  排序：最近
-//	Tab 范围 · re:<正则> 正则 · "短语" 精确 · ↑↓ 选择 · Enter 恢复 · Esc 关闭
-//	Ctrl+S 排序 · Ctrl+N 已命名 · Ctrl+R 重命名 · Ctrl+D 删除 · Ctrl+P 路径（关）
+//	Tab 范围 · re:<正则> 正则 · "短语" 精确 · ↑↓ 选择 · Enter 恢复 · Ctrl+O 归档区 · Esc 关闭
+//	Ctrl+S 排序 · Ctrl+N 已命名 · Ctrl+R 重命名 · Ctrl+D 删除 · Ctrl+A 归档 · Ctrl+P 路径（关）
 //	> 搜索文字
 //	❯ 系统提示词的英文怎么说                                       3 轮  3小时前
 //	  帮我搜索一下去年的国产旗舰手机                              50 轮  4小时前
@@ -35,6 +35,7 @@ var sortNames = []string{"最近", "最早", "轮数"}
 
 type sessionBrowser struct {
 	all      bool // 范围：全部目录 / 当前目录
+	archived bool // 看的是归档区（Ctrl+O 切换）：Ctrl+A 变成取消归档，Enter 不能直接恢复
 	loading  bool
 	loadErr  string
 	items    []SessionInfo
@@ -70,9 +71,12 @@ func (m *Model) loadSessions() tea.Cmd {
 	b := m.browser
 	b.seq++
 	b.loading = true
-	seq, all, s := b.seq, b.all, m.opts.Sessions
+	seq, all, archived, s := b.seq, b.all, b.archived, m.opts.Sessions
 	return func() tea.Msg {
 		list, err := s.List(all)
+		if archived {
+			list, err = s.ListArchived(all)
+		}
 		return sessionsLoadedMsg{seq, list, err}
 	}
 }
@@ -256,9 +260,27 @@ func (m *Model) sessionKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		default:
 			b.mode, b.target = modeConfirm, sel
 		}
+	case "ctrl+o":
+		b.archived, b.cursor = !b.archived, 0
+		return true, m.loadSessions()
+	case "ctrl+a":
+		sel, ok := b.selected()
+		switch {
+		case !ok:
+		case b.archived:
+			return true, m.sessionOp(sel, "unarchive")
+		case sel.Current:
+			b.note, b.noteOK = "这是当前正在使用的会话，不能归档；先 /new 开一个新会话", false
+		default:
+			return true, m.sessionOp(sel, "archive")
+		}
 	case "enter":
 		sel, ok := b.selected()
 		if !ok {
+			return true, nil
+		}
+		if b.archived {
+			b.note, b.noteOK = "归档的会话要先按 Ctrl+A 取消归档，才能恢复", false
 			return true, nil
 		}
 		m.browser = nil
@@ -282,12 +304,25 @@ func (m *Model) sessionKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 	return true, nil
 }
 
-// sessionOp 异步执行重命名（op 为 "rename:名字"）或删除（op 为空），完成后重新加载列表。
+// sessionOp 异步执行重命名（op 为 "rename:名字"）、归档（"archive"）、取消归档（"unarchive"）
+// 或删除（op 为空），完成后重新加载列表。
 func (m *Model) sessionOp(target SessionInfo, op string) tea.Cmd {
 	s := m.opts.Sessions
 	m.browser.keep = target.Path
 	title := oneLineTitle(target.Title(), 20)
 	return func() tea.Msg {
+		switch op {
+		case "archive":
+			if err := s.Archive(target.Path); err != nil {
+				return sessionOpDoneMsg{err: fmt.Errorf("归档失败：%w", err)}
+			}
+			return sessionOpDoneMsg{note: "已归档「" + title + "」，Ctrl+O 可以在归档区找到它"}
+		case "unarchive":
+			if err := s.Unarchive(target.Path); err != nil {
+				return sessionOpDoneMsg{err: fmt.Errorf("取消归档失败：%w", err)}
+			}
+			return sessionOpDoneMsg{note: "已把「" + title + "」移回会话列表"}
+		}
 		if name, ok := strings.CutPrefix(op, "rename:"); ok {
 			if err := s.Rename(target.Path, name); err != nil {
 				return sessionOpDoneMsg{err: fmt.Errorf("重命名失败：%w", err)}
@@ -350,15 +385,27 @@ func (m *Model) browserView(w int) string {
 	right := radio(!b.all, "当前目录") + styFaint.Render(" │ ") + radio(b.all, "全部") +
 		styFaint.Render("   名称：") + styInfoThink.Render(named) +
 		styFaint.Render("  排序：") + styInfoThink.Render(sortNames[b.sortBy])
-	lines = append(lines, spread(styBrowseTitle.Render("恢复会话（"+scope+"）"), right, w))
+	heading := "恢复会话"
+	if b.archived {
+		heading = "已归档的会话"
+	}
+	lines = append(lines, spread(styBrowseTitle.Render(heading+"（"+scope+"）"), right, w))
 
 	path := "关"
 	if b.showPath {
 		path = "开"
 	}
+	enter, archive, area := "Enter 恢复", "Ctrl+A 归档", "Ctrl+O 归档区"
+	if b.archived {
+		enter, archive, area = "Ctrl+A 取消归档", "Ctrl+D 彻底删除", "Ctrl+O 返回会话列表"
+	}
+	second := "Ctrl+S 排序 · Ctrl+N 已命名 · Ctrl+R 重命名 · Ctrl+D 删除 · " + archive + " · Ctrl+P 路径（" + path + "）"
+	if b.archived {
+		second = "Ctrl+S 排序 · Ctrl+N 已命名 · Ctrl+R 重命名 · " + archive + " · Ctrl+P 路径（" + path + "）"
+	}
 	lines = append(lines,
-		styFaint.Render(`Tab 范围 · re:<正则> 正则 · "短语" 精确 · ↑↓ 选择 · Enter 恢复 · Esc 关闭`),
-		styFaint.Render("Ctrl+S 排序 · Ctrl+N 已命名 · Ctrl+R 重命名 · Ctrl+D 删除 · Ctrl+P 路径（"+path+"）"))
+		styFaint.Render(`Tab 范围 · re:<正则> 正则 · "短语" 精确 · ↑↓ 选择 · `+enter+" · "+area+" · Esc 关闭"),
+		styFaint.Render(second))
 
 	caret := styReverse.Render(" ")
 	switch b.mode {
@@ -378,6 +425,10 @@ func (m *Model) browserView(w int) string {
 		lines = append(lines, styErr.Render("  "+b.loadErr))
 	case qerr != "":
 		lines = append(lines, styErr.Render("  "+qerr))
+	case len(b.items) == 0 && b.archived && !b.all:
+		lines = append(lines, styFaint.Render("  当前目录下没有归档的会话，按 Tab 查看全部目录。"))
+	case len(b.items) == 0 && b.archived:
+		lines = append(lines, styFaint.Render("  还没有归档的会话。"))
 	case len(b.items) == 0 && !b.all:
 		lines = append(lines, styFaint.Render("  当前目录下还没有会话，按 Tab 查看全部目录。"))
 	case len(b.items) == 0:

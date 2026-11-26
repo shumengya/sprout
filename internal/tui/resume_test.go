@@ -28,6 +28,8 @@ type fakeSessions struct {
 	tree      *SessionTree
 	treeErr   error
 	navigated []int // 每次 Navigate 的轮次参数
+	archived  []SessionInfo
+	moved     []string // 每次归档 / 取消归档："archive:路径" 或 "unarchive:路径"
 }
 
 func (f *fakeSessions) List(all bool) ([]SessionInfo, error) {
@@ -60,6 +62,36 @@ func (f *fakeSessions) Delete(path string) error {
 	}
 	f.deleted = append(f.deleted, path)
 	f.list = slices.DeleteFunc(f.list, func(s SessionInfo) bool { return s.Path == path })
+	return nil
+}
+
+func (f *fakeSessions) ListArchived(all bool) ([]SessionInfo, error) {
+	f.listAll = append(f.listAll, all)
+	return f.archived, f.listErr
+}
+
+// Archive / Unarchive 在两个列表之间挪动条目，模拟文件移动。
+func (f *fakeSessions) Archive(path string) error {
+	if f.opErr != nil {
+		return f.opErr
+	}
+	f.moved = append(f.moved, "archive:"+path)
+	if i := slices.IndexFunc(f.list, func(s SessionInfo) bool { return s.Path == path }); i >= 0 {
+		f.archived = append(f.archived, f.list[i])
+		f.list = slices.Delete(f.list, i, i+1)
+	}
+	return nil
+}
+
+func (f *fakeSessions) Unarchive(path string) error {
+	if f.opErr != nil {
+		return f.opErr
+	}
+	f.moved = append(f.moved, "unarchive:"+path)
+	if i := slices.IndexFunc(f.archived, func(s SessionInfo) bool { return s.Path == path }); i >= 0 {
+		f.list = append(f.list, f.archived[i])
+		f.archived = slices.Delete(f.archived, i, i+1)
+	}
 	return nil
 }
 func (f *fakeSessions) Resume(sel string) (*Restored, error) {

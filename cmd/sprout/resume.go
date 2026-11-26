@@ -162,7 +162,7 @@ func (s sessionStore) List(all bool) ([]tui.SessionInfo, error) {
 }
 
 func (s sessionStore) Rename(path, name string) error {
-	return session.Rename(config.SessionsDir(s.a.dataDir), path, name)
+	return session.Rename(s.rootOf(path), path, name)
 }
 
 func (s sessionStore) Delete(path string) error {
@@ -170,7 +170,54 @@ func (s sessionStore) Delete(path string) error {
 	if s.a.rec != nil {
 		active = s.a.rec.Path()
 	}
-	return session.Delete(config.SessionsDir(s.a.dataDir), path, active)
+	return session.Delete(s.rootOf(path), path, active)
+}
+
+// rootOf 返回 path 所在的根目录：归档区里的会话也能在浏览器里重命名、删除。
+func (s sessionStore) rootOf(path string) string {
+	if archive := config.ArchiveDir(s.a.dataDir); underDir(path, archive) {
+		return archive
+	}
+	return config.SessionsDir(s.a.dataDir)
+}
+
+// ListArchived 列出归档区里的会话；all 为 false 时只列当前工作目录的。归档的会话都不是当前会话。
+func (s sessionStore) ListArchived(all bool) ([]tui.SessionInfo, error) {
+	dir := config.ArchiveDir(s.a.dataDir)
+	var (
+		list []session.Brief
+		err  error
+	)
+	if all {
+		list, err = session.ListAll(dir)
+	} else {
+		list, err = session.List(dir, s.a.cwd)
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]tui.SessionInfo, len(list))
+	for i, b := range list {
+		out[i] = tui.SessionInfo{
+			ID: b.ID, Path: b.Path, Prompt: b.Prompt, Name: b.Name, Cwd: b.Cwd, Model: b.Model,
+			Updated: b.Updated, Turns: b.Turns,
+		}
+	}
+	return out, nil
+}
+
+func (s sessionStore) Archive(path string) error {
+	active := ""
+	if s.a.rec != nil {
+		active = s.a.rec.Path()
+	}
+	_, err := session.Archive(config.SessionsDir(s.a.dataDir), config.ArchiveDir(s.a.dataDir), path, active)
+	return err
+}
+
+func (s sessionStore) Unarchive(path string) error {
+	_, err := session.Unarchive(config.ArchiveDir(s.a.dataDir), config.SessionsDir(s.a.dataDir), path)
+	return err
 }
 
 func (s sessionStore) Resume(selector string) (*tui.Restored, error) {

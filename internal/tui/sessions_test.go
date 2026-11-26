@@ -288,3 +288,51 @@ func TestAgo(t *testing.T) {
 		}
 	}
 }
+
+// Ctrl+A 把选中的会话移进归档区；Ctrl+O 切到归档区，在那里 Ctrl+A 移回来，Enter 不直接恢复。
+func TestBrowserArchiveAndRestore(t *testing.T) {
+	f := browserSessions()
+	m := openBrowser(t, f)
+	m.Update(press(tea.KeyDown, 0)) // 第一条是当前会话，选第二条
+	runCmd(m, update(m, ctrl('a')))
+	runCmd(m, m.loadSessions()) // 重新加载（真实程序里由结果消息触发）
+	if len(f.moved) != 1 || f.moved[0] != "archive:p/b.jsonl" {
+		t.Fatalf("moved = %v", f.moved)
+	}
+	mustContain(t, plain(m), "已归档「帮我搜索去年的国产旗舰手机」")
+	if ids := visibleIDs(m); slices.Contains(ids, "bbbb2222") {
+		t.Errorf("归档后不该还在列表里: %v", ids)
+	}
+
+	runCmd(m, update(m, ctrl('o')))
+	if !m.browser.archived || !slices.Equal(visibleIDs(m), []string{"bbbb2222"}) {
+		t.Fatalf("归档区 = %v", visibleIDs(m))
+	}
+	mustContain(t, plain(m), "已归档的会话", "Ctrl+A 取消归档", "Ctrl+O 返回会话列表")
+	if cmd := update(m, keyEnter); cmd != nil || m.browser == nil {
+		t.Fatal("归档区里 Enter 不该恢复会话")
+	}
+	mustContain(t, plain(m), "先按 Ctrl+A 取消归档")
+
+	runCmd(m, update(m, ctrl('a')))
+	runCmd(m, m.loadSessions())
+	if len(f.moved) != 2 || f.moved[1] != "unarchive:p/b.jsonl" || len(f.archived) != 0 {
+		t.Fatalf("moved = %v archived = %v", f.moved, f.archived)
+	}
+	mustContain(t, plain(m), "当前目录下没有归档的会话")
+}
+
+// 当前会话不能归档；归档失败时显示原因。
+func TestBrowserArchiveRefusals(t *testing.T) {
+	f := browserSessions()
+	m := openBrowser(t, f)
+	if cmd := update(m, ctrl('a')); cmd != nil || len(f.moved) != 0 {
+		t.Fatal("当前会话不该被归档")
+	}
+	mustContain(t, plain(m), "不能归档")
+
+	f.opErr = errors.New("文件被占用")
+	m.Update(press(tea.KeyDown, 0))
+	runCmd(m, update(m, ctrl('a')))
+	mustContain(t, plain(m), "归档失败：文件被占用")
+}

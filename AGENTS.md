@@ -42,7 +42,7 @@ go vet ./...
 | --- | --- |
 | LLM 协议 | OpenAI Chat Completions → OpenAI Responses → Anthropic Messages → Google Gemini，四种均已实现；其他供应商通过 `models.jsonc` 配置，不写死在代码里 |
 | 模型参数 | `contextWindow`、`maxOutput` 优先级：`models.jsonc` 手写 > models.dev 本地缓存 > 默认值（400000 / 16000）；价格只来自 models.dev，没有默认值。缓存由 `sprout models update` 更新，启动不联网 |
-| 会话 | JSONL 追加写，按 agent 工作目录分组：`<数据目录>/sessions/--<工作目录 slug>--/<yyyymmdd-hhmmss>_<id>.jsonl`（slug 规则见 `session.Slug`）；元数据都在会话文件里（`session` 头、`name` 记录），没有分组索引，旧版的 `meta.json` 只读 |
+| 会话 | JSONL 追加写，按 agent 工作目录分组：`<数据目录>/sessions/--<工作目录 slug>--/<yyyymmdd-hhmmss>_<id>.jsonl`（slug 规则见 `session.Slug`）；元数据都在会话文件里（`session` 头、`name` 记录），没有分组索引，旧版的 `meta.json` 只读；归档是把会话连同 `.images` / `.agents` 原样移到 `<数据目录>/sessions-archive/` 的同一相对位置，不参与列表与清理 |
 | 数据目录 | 默认 `<exeDir>/data/.sprout`（安装级/系统级，跟随二进制）；`sprout datadir home` 改用 `~/.sprout`（选择记在 `<exeDir>/data/datadir`）；`--data-dir` / `SPROUT_DATA_DIR` 覆盖 |
 | 工具 | 内置 `bash`、`powershell`、`read`、`write`、`edit`、`delete`，另可在 `tools.jsonc` 里用 `exec` 把外部命令包装成工具；条目必须 `"enable": true` 才注册给模型（见 `docs/tools.md`） |
 | MCP | 自带最小客户端（`internal/agent/mcp`，stdio + Streamable HTTP），配置在数据目录 `mcp.jsonc`，`<工作目录>/.sprout/mcp.jsonc` 叠在其上（同名以项目为准，开关写回所在那份）；MCP 工具与内置工具同等：按服务端上的原始名字注册、不带前缀，跨服务端或与内置 / `tools.jsonc` 的名字重名时一律改叫 `<服务端>_<工具>`（不看连接先后），`mcp.jsonc` 的 `tools` 可按工具改名、改描述与参数、声明 `parallel` / `background`；旧名 `mcp__<服务端>__<工具>` 只作别名供子代理通配匹配；启动时**后台**连接（界面不等服务端），连好后重建 agent 接入工具；协商版本缓存在 `<数据目录>/mcp-versions.json`；OAuth 令牌存在 `<数据目录>/mcp-auth.json`，只能由 `sprout mcp login` 在终端登录；elicitation / sampling 只在界面接了处理函数时才在握手里声明；当前自写客户端，是否引入外部库按「架构边界」里的依赖成本规则判断（见 `docs/mcp.md`） |
