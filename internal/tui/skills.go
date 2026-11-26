@@ -47,7 +47,6 @@ type skillPicker struct {
 	note       panelNote
 	adding     bool     // 正在输入要添加的技能目录
 	edit       lineEdit // 输入中的路径
-	confirm    string   // 非空表示等待确认删除这个技能的登记
 }
 
 // selected 返回当前高亮的技能；列表为空时 ok 为 false。
@@ -119,14 +118,6 @@ func (m *Model) skillKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 		return true, nil
 	}
-	if name := p.confirm; name != "" {
-		p.confirm = ""
-		if k.Text == "y" || k.Text == "Y" {
-			return true, m.skillDo("正在删除技能 "+name+" 的登记…", func(s SkillPanel) (string, error) { return s.RemoveSkill(name) })
-		}
-		p.note.set("已取消删除", false)
-		return true, nil
-	}
 	if p.nav.key(key, len(p.skills), m.skillRows(), navKeys{ctrl: true, vim: true}) {
 		return true, nil
 	}
@@ -153,7 +144,12 @@ func (m *Model) skillKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		p.adding, p.edit, p.note = true, lineEdit{}, panelNote{}
 	case "d", "delete":
 		if hasSkill {
-			p.confirm, p.note = sk.Name, panelNote{}
+			p.note = panelNote{}
+			m.openPopup(confirmPopup("删除技能登记", "删除技能 "+sk.Name+" 的登记？\n技能文件不会删除，还在扫描目录里的技能不能删登记。", "删除",
+				func() tea.Cmd {
+					return m.skillDo("正在删除技能 "+sk.Name+" 的登记…", func(s SkillPanel) (string, error) { return s.RemoveSkill(sk.Name) })
+				},
+				func() { p.note.set("已取消删除", false) }))
 		}
 	case "a":
 		on := !p.scanAgents
@@ -235,11 +231,8 @@ func (m *Model) skillView(w int) string {
 		spread(styBrowseTitle.Render("技能"), styFaint.Render(fmt.Sprintf("已启用 %d/%d", p.enabledCount(), len(p.skills))), w),
 		styFaint.Render("↑↓ 选择 · 空格 / Enter 开关 · n 添加 · d 删除登记 · a " + agents + "（按 a 切换）· r 重新扫描 · Esc 关闭"),
 	}
-	switch {
-	case p.adding:
+	if p.adding {
 		lines = append(lines, styWarn.Render("技能目录（单个技能或放了多个技能的目录，Enter 添加，Esc 取消）> ")+p.edit.text+"▏")
-	case p.confirm != "":
-		lines = append(lines, styWarn.Render("删除技能 "+p.confirm+" 的登记？技能文件不会删除（y 确认，其他键取消）"))
 	}
 	if len(p.skills) == 0 {
 		lines = append(lines, styFaint.Render("  没有发现技能，放进数据目录的 skills/ 或项目里的 .agents/skills/ 后按 r，或按 n 添加任意目录。"))

@@ -35,7 +35,7 @@ func (m *Model) View() tea.View {
 	if act != "" && hint != "" {
 		act, hint = overlayHint(act, hint, m.w), ""
 	}
-	parts := []string{overlayHint(m.overlaySticky(m.body()), hint, m.w)}
+	parts := []string{m.overlayPopup(overlayHint(m.overlaySticky(m.body()), hint, m.w))}
 	above := m.vp.Height() // 输入框上面的行数：对话区、活动行（如果有）、分隔线
 	if act != "" {
 		parts = append(parts, act)
@@ -51,8 +51,8 @@ func (m *Model) View() tea.View {
 	above++
 	v.Content = strings.Join(parts, "\n")
 
-	// 把输入框的光标位置换算到整个界面里。选择器打开时没有输入光标。
-	if !overlaid {
+	// 把输入框的光标位置换算到整个界面里。选择器或弹窗打开时没有输入光标。
+	if !overlaid && m.popup == nil {
 		if c := m.in.Cursor(); c != nil {
 			c.Y += above
 			v.Cursor = c

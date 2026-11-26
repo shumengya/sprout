@@ -60,6 +60,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.scrollStep()
 
 	case tea.MouseClickMsg:
+		if m.popup != nil { // 弹窗打开时点别处不起作用，免得误触下面的内容
+			if msg.Button == tea.MouseLeft {
+				return m, m.popupClick(msg.X, msg.Y)
+			}
+			return m, nil
+		}
 		m.onMouseClick(msg)
 		return m, nil
 
@@ -75,7 +81,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.PasteMsg:
-		if m.pasteIntoBrowser(msg.Content) || m.pasteIntoSkills(msg.Content) {
+		if m.popup != nil || m.pasteIntoBrowser(msg.Content) || m.pasteIntoSkills(msg.Content) {
 			return m, nil
 		}
 		// 剪贴板里只有图片时，有的终端拦下 Ctrl+V 后送来一次空粘贴：这时去读剪贴板里的图片。
@@ -230,6 +236,10 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.askKey(k) { // 服务端请求输入时优先接管，否则 MCP 调用会一直等不到回答
 		m.refresh()
 		return m, nil
+	}
+	if handled, cmd := m.popupKey(k); handled { // 弹窗打开时下面的面板收不到按键
+		m.refresh()
+		return m, cmd
 	}
 	if handled, cmd := m.pickerKey(k); handled { // 选择器打开时接管全部按键
 		m.refresh()

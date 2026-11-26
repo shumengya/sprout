@@ -196,6 +196,7 @@ type Model struct {
 	mcpPicker *mcpPicker      // /mcp 服务端面板；同上
 	skillPick *skillPicker    // /skills 技能面板；同上
 	treePick  *treePicker     // /tree 会话树面板；同上
+	popup     *popup          // 确认弹窗：盖在对话区上，打开时独占键盘与鼠标（MCP 输入请求除外）
 	ask       *askState       // MCP 服务端请求输入时的表单；同上，优先级最高
 	askQueue  []*Ask          // 已到达但还没轮到的请求，按先后顺序作答
 	sug       suggestState    // 输入 / 开头时输入框上方的命令候选

@@ -25,9 +25,8 @@ import (
 type browseMode int
 
 const (
-	modeBrowse  browseMode = iota
-	modeRename             // 编辑名字
-	modeConfirm            // 确认删除
+	modeBrowse browseMode = iota
+	modeRename            // 编辑名字
 )
 
 // 排序方式，Ctrl+S 依次切换。
@@ -49,7 +48,7 @@ type sessionBrowser struct {
 
 	mode   browseMode
 	edit   lineEdit    // 重命名时正在编辑的名字
-	target SessionInfo // 重命名或删除的对象
+	target SessionInfo // 重命名的对象
 	note   panelNote   // 最近一次操作的结果，显示在底部
 }
 
@@ -181,13 +180,6 @@ func (m *Model) sessionKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 	}
 	key := k.String()
 	switch b.mode {
-	case modeConfirm:
-		b.mode = modeBrowse
-		if k.Text == "y" || k.Text == "Y" {
-			return true, m.sessionOp(b.target, "")
-		}
-		b.note.set("已取消删除", false)
-		return true, nil
 	case modeRename:
 		switch key {
 		case "esc", "ctrl+c":
@@ -233,7 +225,10 @@ func (m *Model) sessionKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		case sel.Current:
 			b.note.set("这是当前正在使用的会话，不能删除；先 /new 开一个新会话", false)
 		default:
-			b.mode, b.target = modeConfirm, sel
+			m.openPopup(confirmPopup("删除会话",
+				"删除「"+oneLineTitle(sel.Title(), 30)+"」？\n会删掉会话记录和图片，不能撤销。", "删除",
+				func() tea.Cmd { return m.sessionOp(sel, "") },
+				func() { b.note.set("已取消删除", false) }))
 		}
 	case "ctrl+o":
 		b.archived, b.nav.cursor = !b.archived, 0
@@ -410,11 +405,7 @@ func (m *Model) browserView(w int) string {
 		}
 	}
 
-	foot := panelFooter(b.nav.cursor, len(v), "", b.note)
-	if b.mode == modeConfirm {
-		foot = styWarn.Render("删除「" + oneLineTitle(b.target.Title(), 30) + "」？会删掉会话记录和图片，按 y 确认，其他键取消")
-	}
-	return panelView(append(lines, foot), w)
+	return panelView(append(lines, panelFooter(b.nav.cursor, len(v), "", b.note)), w)
 }
 
 // row 渲染一行：标题（起过名字的用青色）、可选的工作目录，右边是轮数和最近使用时间。

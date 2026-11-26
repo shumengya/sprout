@@ -199,14 +199,19 @@ func TestBrowserDeleteNeedsConfirmation(t *testing.T) {
 	m := openBrowser(t, f)
 
 	m.Update(ctrl('d')) // 当前会话不能删
-	if m.browser.mode != modeBrowse {
-		t.Fatal("当前会话不应进入删除确认")
+	if m.popup != nil {
+		t.Fatal("当前会话不应弹出删除确认")
 	}
 	mustContain(t, plain(m), "不能删除")
 
 	m.Update(press(tea.KeyDown, 0))
 	m.Update(ctrl('d'))
-	mustContain(t, plain(m), "删除「帮我搜索去年的国产旗舰手机」？", "按 y 确认")
+	mustContain(t, plain(m), "删除会话", "删除「帮我搜索去年的国产旗舰手机」？", "[ 删除 ]", "[ 取消 ]")
+	m.Update(keyEnter) // 默认停在“取消”上
+	if len(f.deleted) != 0 || m.popup != nil || m.browser == nil {
+		t.Fatal("直接回车应取消，且浏览器保持打开")
+	}
+	m.Update(ctrl('d'))
 	m.Update(keyRune('n'))
 	if len(f.deleted) != 0 {
 		t.Fatal("没按 y 不应删除")
