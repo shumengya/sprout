@@ -107,6 +107,9 @@ func (m *Model) onMouseClick(msg tea.MouseClickMsg) {
 	if msg.Y < 0 || msg.Y >= m.vp.Height() {
 		return // 状态行、信息栏等别处：不选任何东西
 	}
+	if msg.Y == 0 && m.jumpToSticky() {
+		return // 点的是钉在顶部的用户消息：跳过去，不开始拖选
+	}
 	p := m.posAt(msg.X, msg.Y)
 	m.sel = selection{dragging: true, anchor: p, head: p, row: m.vp.YOffset() + msg.Y, dismiss: dismiss}
 }

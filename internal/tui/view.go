@@ -35,7 +35,7 @@ func (m *Model) View() tea.View {
 	if act != "" && hint != "" {
 		act, hint = overlayHint(act, hint, m.w), ""
 	}
-	parts := []string{overlayHint(m.body(), hint, m.w)}
+	parts := []string{overlayHint(m.overlaySticky(m.body()), hint, m.w)}
 	above := m.vp.Height() // 输入框上面的行数：对话区、活动行（如果有）、分隔线
 	if act != "" {
 		parts = append(parts, act)
