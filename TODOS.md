@@ -67,6 +67,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 - [x] 思维链淡色显示：流式预览最后 3 行；结束后折叠成一行“已思考 N秒 N token：内容…”，点击单条展开或收起，`/think` 一次切换全部。思维链 token 取服务端报告值（未报告时显示内核估算并标“约”）。token 数缩写为 2.9k、12k 这样。
 - [x] `/help` `/tools` `/think` `/mouse` `/model` `/effort` `/new` `/compact` `/image` `/resume` `/install-sprout` `/uninstall-sprout` `/mcp` `/skills` `/quit`；缺 API Key 时禁止发送并显示配置提示。
 - [x] `/mcp` 面板：替换输入框，列出全部 MCP 服务端与展开后的工具，空格开关、→ / ← 展开收起、`r` 重读配置并重连；开关直接写回 `mcp.jsonc`，保留注释与排版（`internal/tui/mcp.go`、`internal/agent/config/mcp_edit.go`）。
+- [x] `/tools` 面板：列出全部内置工具与 `tools.jsonc` 里的外部工具，空格 / Enter 开关，写回 `tools.jsonc` 的 `enable`（保留注释，缺内置条目时补一条），空闲时重建 agent 并保留历史；已启用但本机不可用的标 `✗` 并给出原因（`internal/tui/tools.go`、`cmd/sprout/tools.go`）。
 - [x] `/skills` 面板：列出注册的技能与来源，空格 / Enter 开关单个技能，`a` 切换 `.agents` 自动加载，`r` 重新扫描并自动注册新技能，`n` 按路径添加技能（单个或整个目录），`d` 删除登记；加载失败的登记标 `✗` 列出；开关写回 `skills.jsonc`，保留注释（`internal/tui/skills.go`）。
 - [x] 技能手动触发：`/技能名 任务` 把技能正文直接交给模型；内置命令优先，名字不是技能时整段按普通提问发送；输入 `/` 的候选列表包含可触发的技能。设计见 `docs/skills.md`。
 - [x] `/compact [说明]` 手动压缩：把前面的全部对话总结成摘要（分层摘要，说明可以让摘要特别保留某些内容；`/compact -k` 保留最近一轮原文），压缩期间禁止发送与切换，Esc 取消；会话落盘后恢复得到同样的结果。设计见 `docs/m1-implementation.md` §15。
@@ -124,7 +125,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 - [x] **换模型后的历史重放**：Claude（开思考、带工具调用）开头的会话依次用 `-c` 换成 Responses、Gemini、Chat 再回到 Claude 恢复，每次都答对了前文的暗号和工具输出（2026-11-20 实测）。TUI 里 `/model` 当场切换走的是同一段重放逻辑，没在真实终端里点过。
 - [ ] **双击 `sprout.exe` 启动**（含出错后等待回车）：用 `Start-Process` 模拟（新开控制台、进程独占）（2026-11-20 实测）：参数错误时进程停住等回车，正常启动时 TUI 保持运行；没有人眼看过窗口里的内容。
 - [ ] **`sprout update` 的真实网络往返**：Windows 上已对真实发布完整替换过一次（2026-11-20 实测）：临时目录里版本号注入成 2026.11.12 的程序，下载 `v2026.11.19` 的 windows_amd64 产物、校验 `SHA256SUMS.txt`、试运行后替换成功，运行中的旧程序改名成 `.old`，下次启动时删掉。Termux / macOS / Linux 产物的平台匹配没在真机上确认。
-- [ ] **`/mcp`、`/skills` 面板的真实终端操作**：只有模型级渲染与按键测试；`mcp.jsonc` / `skills.jsonc` 保留注释的写回用临时文件验证过，没有对用户手写的复杂配置做过大量实测。
+- [ ] **`/mcp`、`/skills`、`/tools` 面板的真实终端操作**：只有模型级渲染与按键测试；`mcp.jsonc` / `skills.jsonc` 保留注释的写回用临时文件验证过，没有对用户手写的复杂配置做过大量实测。
 - [ ] **每轮统计行**：只有模型级测试，没在真实终端和真实模型上看过数字。
 - [ ] **`models.jsonc` 热加载**：用两种真实写法在 app 层验证过（2026-11-20 实测）：PowerShell 5.1 `Set-Content`（先清空再写、带 BOM）和写临时文件再改名（vim 式原子保存），都能读到新模型。没在 TUI 里配合 VS Code、记事本实际保存过。
 - [ ] **`/install-sprout` / `/uninstall-sprout` 的真实效果**：Windows 的流程用注册表替身和临时目录测试过，读取真实用户 / 系统 PATH 只做过只读演练，没有真正写过注册表、没有确认新开的终端能直接敲 `sprout`；Linux / macOS / Termux 的符号链接逻辑只用文件系统替身测试过，真实系统上没跑过。

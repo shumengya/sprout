@@ -145,6 +145,8 @@ type Options struct {
 	MCP MCPPanel
 	// Skills 提供 /skills 面板的读写操作；为 nil 时 /skills 不可用。
 	Skills SkillPanel
+	// Tools 提供 /tools 面板的工具开关；为 nil 时 /tools 只输出检测报告。
+	Tools ToolPanel
 	// Asks 是 MCP 服务端向用户要输入时的通道（表单或采样确认）。
 	// 为 nil 表示当前界面不处理这类请求（如 sprout run）。TUI 答完后向 Ask.Reply 回一次。
 	Asks <-chan *Ask
@@ -195,6 +197,7 @@ type Model struct {
 	browser   *sessionBrowser // /resume 会话浏览器；同上
 	mcpPicker *mcpPicker      // /mcp 服务端面板；同上
 	skillPick *skillPicker    // /skills 技能面板；同上
+	toolPick  *toolPicker     // /tools 工具面板；同上
 	treePick  *treePicker     // /tree 会话树面板；同上
 	popup     *popup          // 确认弹窗：盖在对话区上，打开时独占键盘与鼠标（MCP 输入请求除外）
 	ask       *askState       // MCP 服务端请求输入时的表单；同上，优先级最高
@@ -367,6 +370,7 @@ func (m *Model) applyMCP() {
 	m.opts.Info = info
 	m.syncMCPServers()
 	m.syncSkills()
+	m.syncTools()
 	for _, n := range notices {
 		m.add(&entry{kind: kindNotice, text: n})
 	}
@@ -444,6 +448,8 @@ func (m *Model) overlay() (string, bool) {
 		return m.mcpView(max(m.w, 1)), true
 	case m.skillPick != nil:
 		return m.skillView(max(m.w, 1)), true
+	case m.toolPick != nil:
+		return m.toolView(max(m.w, 1)), true
 	case m.treePick != nil:
 		return m.treeView(max(m.w, 1)), true
 	case m.ask != nil:

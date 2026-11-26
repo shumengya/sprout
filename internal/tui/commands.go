@@ -41,7 +41,7 @@ const helpText = `快捷键
   /resume             打开会话浏览器，可搜索、重命名、删除（按键提示在浏览器里）；/resume 选择器 直接恢复
   /think              展开 / 折叠全部思考过程；点击单条思考过程或工具调用可以单独展开或收起
   /mouse              开关鼠标上报（滚轮、对话区与输入框的拖选复制；关闭后改用终端自带的选中）
-  /tools              查看检测到的终端工具、MCP 服务端与已安装的技能
+  /tools              打开工具面板，启用 / 停用内置与外部工具（写回 tools.jsonc）；同时列出模型、目录、MCP 服务端与技能
   /mcp                打开 MCP 面板，启用 / 停用服务端与单个工具，r 刷新重连
   /skills             打开技能面板，启用 / 停用单个技能，r 重新扫描技能目录
   /技能名 任务         直接触发一个技能（输入 / 会列出可触发的技能）；名字不是技能时按普通提问发送
@@ -89,7 +89,7 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 	case "/help":
 		m.add(&entry{kind: kindNotice, text: helpText})
 	case "/tools":
-		m.add(&entry{kind: kindNotice, text: m.toolsReport()})
+		m.toolsCmd()
 	case "/mcp":
 		m.mcpCmd()
 	case "/skills":
@@ -124,23 +124,28 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 	return true, nil
 }
 
-func (m *Model) toolsReport() string {
+// toolsReport 是 /tools 写进对话区的概况。withTools 为 false 时省掉工具一节：工具面板里已经列出来了。
+func (m *Model) toolsReport(withTools bool) string {
 	info := m.opts.Info
 	var b strings.Builder
 	fmt.Fprintf(&b, "模型: %s（%s）\n工作目录: %s\n数据目录: %s\n", info.Model, info.Provider, info.Cwd, info.DataDir)
-	if len(info.Tools) == 0 {
-		b.WriteString("可用终端工具: 无")
-	} else {
-		b.WriteString("可用终端工具:")
-		for _, t := range info.Tools {
-			fmt.Fprintf(&b, "\n  %s  %s", t.Name, t.Detail)
+	if withTools {
+		if len(info.Tools) == 0 {
+			b.WriteString("可用终端工具: 无")
+		} else {
+			b.WriteString("可用终端工具:")
+			for _, t := range info.Tools {
+				fmt.Fprintf(&b, "\n  %s  %s", t.Name, t.Detail)
+			}
 		}
+		for _, u := range info.Unavailable {
+			b.WriteString("\n  " + u)
+		}
+		b.WriteString("\n\n")
+	} else {
+		b.WriteString("\n")
 	}
-	for _, u := range info.Unavailable {
-		b.WriteString("\n  " + u)
-	}
-
-	b.WriteString("\n\nMCP 服务端: ")
+	b.WriteString("MCP 服务端: ")
 	if len(info.MCP) == 0 {
 		b.WriteString("无（在数据目录的 mcp.jsonc 里配置）")
 	}

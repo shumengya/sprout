@@ -178,6 +178,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refresh()
 		return m, nil
 
+	case toolDoneMsg:
+		m.onToolDone(msg)
+		m.refresh()
+		return m, nil
+
 	case mcpReadyMsg:
 		m.mcpDone = m.opts.ApplyMCP != nil
 		return m, nil
@@ -258,6 +263,10 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if handled, cmd := m.skillKey(k); handled { // 技能面板同上
+		m.refresh()
+		return m, cmd
+	}
+	if handled, cmd := m.toolKey(k); handled { // 工具面板同上
 		m.refresh()
 		return m, cmd
 	}

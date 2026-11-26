@@ -52,7 +52,7 @@ type app struct {
 	dataDir string
 	cwd     string
 	cfg     *config.File
-	tools   *config.ToolsFile
+	tools   *config.ToolsFile // /tools 面板会在后台换掉它，由 mu 保护；读用 toolsFile
 	mcpCfg  *config.MCPFile
 	prompt  *agent.PromptTemplate // SYSTEMPROMPT.md；切模型、/new 时按同一份模板重新渲染
 	instr   []agent.Instruction   // AGENTS.md：启动时读一次，切模型时按同一份重新拼接
@@ -60,6 +60,8 @@ type app struct {
 	// skillCfg 是数据目录与项目的技能注册表；skillsDirty 表示改过、等待空闲时重建 agent。
 	skillCfg    *skillRegistry
 	skillsDirty bool
+	// toolsDirty 表示 /tools 面板改过 tools.jsonc 的开关，等待空闲时重建 agent。由 mu 保护。
+	toolsDirty bool
 	// subagents 是可派出的子代理类型（内置 + agents/*.md），启动时读一次。
 	subagents []subagent.Definition
 	env       env
@@ -312,6 +314,7 @@ func (a *app) registerTools(cfg *config.File, e env) (*tool.Registry, error) {
 		return "本机未检测到"
 	}
 
+	tools := a.toolsFile() // 整个注册过程用同一份配置
 	reg := tool.NewRegistry()
 	a.info.Tools = nil
 	a.info.Unavailable = nil
@@ -322,7 +325,7 @@ func (a *app) registerTools(cfg *config.File, e env) (*tool.Registry, error) {
 
 	add := func(t tool.Tool, detail string) error {
 		// tools.jsonc 里写了 description / parameters / parallel / background 时覆盖内置值；外部工具本来就用配置值，包一层也无害。
-		if entry, ok := a.tools.Entry(t.Name()); ok && (entry.Description != "" || len(entry.Parameters) > 0 || entry.Parallel != nil || entry.Background != nil) {
+		if entry, ok := tools.Entry(t.Name()); ok && (entry.Description != "" || len(entry.Parameters) > 0 || entry.Parallel != nil || entry.Background != nil) {
 			t = tool.Decorator{Tool: t, DescriptionText: entry.Description, ParamSchema: entry.Parameters,
 				ParallelOverride: entry.Parallel, BackgroundOverride: entry.Background}
 			// write / edit / delete 默认不可并行，配置校验看不到这层隐含的冲突，在这里报错，免得开关静默失效。
@@ -338,10 +341,10 @@ func (a *app) registerTools(cfg *config.File, e env) (*tool.Registry, error) {
 	}
 
 	for _, name := range config.KnownTools {
-		if !a.tools.Enabled(name) {
+		if !tools.Enabled(name) {
 			// 区分“配置里根本没写这条”和“写了但关着”：前者常见于升级后才新增的内置工具，
 			// 用户按提示补一条即可，不必翻模板找位置。
-			if _, ok := a.tools.Entry(name); ok {
+			if _, ok := tools.Entry(name); ok {
 				a.info.Unavailable = append(a.info.Unavailable, fmt.Sprintf("%s 未启用（tools.jsonc 中设成了 enable: false）", name))
 			} else {
 				a.info.Unavailable = append(a.info.Unavailable,
@@ -394,11 +397,11 @@ func (a *app) registerTools(cfg *config.File, e env) (*tool.Registry, error) {
 	}
 
 	// 外部工具：tools.jsonc 里非内置名字的条目，按名字排序注册在内置工具之后。
-	for _, name := range a.tools.Names() {
+	for _, name := range tools.Names() {
 		if config.IsBuiltin(name) {
 			continue
 		}
-		entry, _ := a.tools.Entry(name)
+		entry, _ := tools.Entry(name)
 		x := entry.Exec
 		var sh platform.Shell
 		switch x.Shell {
@@ -438,7 +441,7 @@ func (a *app) registerTools(cfg *config.File, e env) (*tool.Registry, error) {
 	// 否则 MCP 工具会占用一个关掉的内置名，还会被 add 套上那条配置的描述。撞名的规则见 registerMCPTools。
 	// 集合与配置成对取：/mcp 面板会在另一个 goroutine 里换掉它们，分开取会配错版本。
 	reserved := func(name string) bool {
-		_, ok := a.tools.Entry(name)
+		_, ok := tools.Entry(name)
 		return ok || config.IsBuiltin(name)
 	}
 	set, f := a.mcpSnapshot()

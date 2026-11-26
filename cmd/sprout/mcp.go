@@ -161,7 +161,7 @@ func (a *app) mcpSnapshot() (*mcpSet, *config.MCPFile) {
 func (a *app) applyMCP() (tui.Info, []string) {
 	// 技能开关改了也要走到重建这一步，所以不能因为没配置 MCP 就提前返回。
 	a.mu.Lock()
-	dirty := a.skillsDirty
+	dirty := a.skillsDirty || a.toolsDirty
 	a.mu.Unlock()
 	set, _ := a.mcpSnapshot()
 	if set == nil && !dirty {
@@ -192,7 +192,7 @@ func (a *app) applyMCP() (tui.Info, []string) {
 			ag.Restore(a.ag.History(), a.ag.Summary())
 			a.ag, a.reg = ag, reg
 			a.mu.Lock()
-			a.skillsDirty = false
+			a.skillsDirty, a.toolsDirty = false, false
 			a.mu.Unlock()
 			a.log.Info("agent 已重建", "tools", len(reg.Names()), "skills", len(a.info.Skills))
 			return a.info, notices
