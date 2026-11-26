@@ -5,12 +5,12 @@ import (
 	"strings"
 )
 
-// skillFor 判断这次工具调用是不是在读某个技能的文件，返回技能名（不是则返回空串）。
+// skillFor 判断这次工具调用是不是在加载某个技能（读它的 SKILL.md），返回技能名（不是则返回空串）。
 //
 // 技能正文约定由模型用 read 工具按 location 读取，但模型也可能用 bash / powershell
-// 的 cat、Get-Content 去读，所以不能只看工具名：凡是参数里出现某个技能的 SKILL.md，
-// 或该技能目录下的任何文件（正文里引用的 scripts/、references/），都算命中。
-// 只匹配已安装技能的路径，别的文件读得再多也不会误标。
+// 的 cat、Get-Content 去读，所以不能只看工具名：参数里出现某个技能的 SKILL.md 就算命中。
+// 与 codex 一致只认 SKILL.md：技能目录下的 scripts/、references/ 不算，否则用过一次技能后，
+// 每条带着它脚本路径的普通命令都会挂上标签，看着像在反复触发技能。
 func (m *Model) skillFor(args string) string {
 	path := pathInArgs(args)
 	if path == "" {
@@ -27,23 +27,8 @@ func (m *Model) skillFor(args string) string {
 		if sameFile(got, normalizePath(sk.Path)) {
 			return sk.Name
 		}
-		// 技能目录下的资源文件也算：模型读 references/ 说明它正在按这个技能办事。
-		if dir := skillDir(sk.Path); dir != "" && strings.Contains(got, dir) {
-			return sk.Name
-		}
 	}
 	return ""
-}
-
-// skillDir 返回 SKILL.md 所在的目录，统一成 normalizePath 的形式并带上结尾斜杠，
-// 这样按前缀匹配时不会把 lark 和 lark-drive 混为一谈。
-func skillDir(skillPath string) string {
-	p := normalizePath(skillPath)
-	i := strings.LastIndex(p, "/")
-	if i <= 0 {
-		return ""
-	}
-	return p[:i+1]
 }
 
 // pathInArgs 取出工具参数里可能与文件路径有关的字符串：read / write 的 path，
