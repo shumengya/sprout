@@ -58,7 +58,7 @@ func (t titler) Title(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	name, err := agent.Title(ctx, prov, agent.TitleRequest{
+	name, err := agent.Title(ctx, prov, agent.FastRequest{
 		Model: sel.ModelName, MaxOutputTokens: sel.Model.MaxOutput, MaxTokensParam: sel.Model.MaxTokensParam,
 	}, st.History)
 	if err != nil {

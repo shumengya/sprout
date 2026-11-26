@@ -94,7 +94,7 @@ func (m *Model) modelCmd(arg string) tea.Cmd {
 	switch {
 	case s == nil:
 		m.add(&entry{kind: kindNotice, text: "当前不能切换模型（没有可用的 agent）。"})
-	case m.running || m.resuming || m.compacting || m.titling != nil:
+	case m.running || m.resuming || m.compacting || m.chore != nil:
 		m.status = "正在生成、恢复或压缩中，暂时不能切换模型"
 	case m.switching:
 		// 同时跑两次切换会互相覆盖 agent；重新读取 models.jsonc 也算在内。

@@ -24,15 +24,15 @@ const titleInputLimit = 12000
 // maxTitleRunes 是标题保留的最大字符数；模型偶尔不守长度要求。
 const maxTitleRunes = 40
 
-// TitleRequest 是起标题请求里与模型相关的参数。
-type TitleRequest struct {
+// FastRequest 是起标题、挑垃圾会话这类小任务请求里与模型相关的参数。
+type FastRequest struct {
 	Model           string
 	MaxOutputTokens int // 0 表示不发送；推理模型会先花输出 token 思考，所以和摘要请求用同一个下限
 	MaxTokensParam  string
 }
 
 // Title 让模型给一段历史起标题，发一次不带工具、不带思考参数的请求。
-func Title(ctx context.Context, p Provider, r TitleRequest, history []Message) (string, error) {
+func Title(ctx context.Context, p Provider, r FastRequest, history []Message) (string, error) {
 	input := renderForTitle(history, titleInputLimit)
 	if input == "" {
 		return "", ErrNothingToTitle

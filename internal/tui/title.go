@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync/atomic"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -22,12 +21,6 @@ type Titler interface {
 	Title(ctx context.Context, path string) (string, error)
 }
 
-// titleJob 是进行中的 /title。done / total 由后台 goroutine 更新、渲染时读取，所以用原子量。
-type titleJob struct {
-	all         bool
-	done, total atomic.Int32
-}
-
 type titleResult struct {
 	s    SessionInfo
 	name string
@@ -36,6 +29,7 @@ type titleResult struct {
 
 // titleDoneMsg 是 /title 结束后发回 Update 的消息。err 是取目标会话时的错误；单个会话的失败在 results 里。
 type titleDoneMsg struct {
+	all     bool
 	targets int
 	results []titleResult
 	err     error
@@ -56,14 +50,7 @@ func (m *Model) titleCmd(arg string) tea.Cmd {
 		m.status = "正在生成、恢复、切换模型、压缩或起标题中，请稍后再试"
 		return nil
 	}
-	job := &titleJob{all: all}
-	m.titling = job
-	m.started = m.now()
-	m.status = ""
-	ctx, cancel := context.WithCancel(context.Background())
-	m.cancel = cancel
-	finished := make(chan struct{})
-	m.finished = finished
+	job, ctx, finished := m.startChore("起标题")
 	t := m.opts.Titler
 
 	run := func() (msg tea.Msg) {
@@ -71,12 +58,12 @@ func (m *Model) titleCmd(arg string) tea.Cmd {
 		var results []titleResult
 		defer func() {
 			if r := recover(); r != nil {
-				msg = titleDoneMsg{results: results, err: fmt.Errorf("内部错误: %v", r)}
+				msg = titleDoneMsg{all: all, results: results, err: fmt.Errorf("内部错误: %v", r)}
 			}
 		}()
 		targets, err := t.Targets(all)
 		if err != nil {
-			return titleDoneMsg{err: err}
+			return titleDoneMsg{all: all, err: err}
 		}
 		job.total.Store(int32(len(targets)))
 		for _, s := range targets {
@@ -87,27 +74,15 @@ func (m *Model) titleCmd(arg string) tea.Cmd {
 			results = append(results, titleResult{s, name, err})
 			job.done.Add(1)
 		}
-		return titleDoneMsg{targets: len(targets), results: results}
+		return titleDoneMsg{all: all, targets: len(targets), results: results}
 	}
 	return tea.Batch(run, m.sp.Tick)
 }
 
-// label 是活动行与状态栏里的说法；批量时带上进度。
-func (j *titleJob) label() string {
-	if total := j.total.Load(); j.all && total > 0 {
-		return fmt.Sprintf("起标题 %d/%d", min(j.done.Load()+1, total), total)
-	}
-	return "起标题"
-}
-
 // onTitleDone 汇报结果：成功的列出新名字，失败的列出原因，取消时说明还剩几个没处理。
 func (m *Model) onTitleDone(msg titleDoneMsg) {
-	all := m.titling != nil && m.titling.all
-	m.titling, m.status = nil, ""
-	if m.cancel != nil {
-		m.cancel() // 释放 context
-		m.cancel = nil
-	}
+	all := msg.all
+	m.endChore()
 	switch {
 	case errors.Is(msg.err, agent.ErrNothingToTitle):
 		m.add(&entry{kind: kindNotice, text: "当前会话还没有对话，没什么可总结的。"})

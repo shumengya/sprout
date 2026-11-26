@@ -255,6 +255,7 @@ func runTUI(ap *app, resume string, stderr io.Writer) int {
 		opts.Efforts = effortStore{ap}
 		opts.Compactor = compactor{ap}
 		opts.Titler = titler{ap}
+		opts.Tidier = tidier{ap}
 		opts.MCP = mcpStore{ap}
 		opts.Skills = skillStore{ap}
 		if ap.input != nil {

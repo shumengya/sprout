@@ -141,7 +141,7 @@ func TestTitleEdgeCases(t *testing.T) {
 	m = titleModel(t, &fakeTitler{})
 	m.running = true
 	submit(m, "/title")
-	if m.titling != nil {
+	if m.chore != nil {
 		t.Error("忙时不该开始起标题")
 	}
 

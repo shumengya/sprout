@@ -87,12 +87,12 @@ func (m *Model) activityLine() string {
 		left = styOK.Render(m.status)
 	case m.status != "":
 		left = styWarn.Render(m.status)
-	case m.running || m.compacting || m.titling != nil:
+	case m.running || m.compacting || m.chore != nil:
 		left = m.runningLabel()
 	default:
 		return ""
 	}
-	if !m.running && !m.compacting && m.titling == nil {
+	if !m.running && !m.compacting && m.chore == nil {
 		return ansi.Truncate(left, m.w, "…")
 	}
 	right := styFaint.Render("Esc 取消")

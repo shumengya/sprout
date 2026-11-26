@@ -8,7 +8,7 @@ import (
 )
 
 // 请求只带对话文字（不带工具调用与结果、不带工具声明和思考参数），输出清理成一行标题。
-func TestTitleRequestAndCleanup(t *testing.T) {
+func TestFastRequestAndCleanup(t *testing.T) {
 	p := &scripted{steps: []scriptStep{say("标题：「给 /skills 面板加删除登记」。\n多余的解释")}}
 	history := []Message{
 		NewTextMessage(RoleUser, "面板里删不掉失效的技能"),
@@ -16,7 +16,7 @@ func TestTitleRequestAndCleanup(t *testing.T) {
 		{Role: RoleTool, ToolID: "c1", Content: []Block{{Type: BlockText, Text: "TOOL_OUTPUT"}}},
 		NewTextMessage(RoleAssistant, "改好了"),
 	}
-	got, err := Title(context.Background(), p, TitleRequest{Model: "m", MaxOutputTokens: 100, MaxTokensParam: "max_completion_tokens"}, history)
+	got, err := Title(context.Background(), p, FastRequest{Model: "m", MaxOutputTokens: 100, MaxTokensParam: "max_completion_tokens"}, history)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,16 +40,16 @@ func TestTitleRequestAndCleanup(t *testing.T) {
 }
 
 func TestTitleErrors(t *testing.T) {
-	if _, err := Title(context.Background(), &scripted{}, TitleRequest{}, []Message{{Role: RoleTool}}); !errors.Is(err, ErrNothingToTitle) {
+	if _, err := Title(context.Background(), &scripted{}, FastRequest{}, []Message{{Role: RoleTool}}); !errors.Is(err, ErrNothingToTitle) {
 		t.Errorf("没有对话时应返回 ErrNothingToTitle，得到 %v", err)
 	}
 	h := []Message{NewTextMessage(RoleUser, "你好")}
 	cut := &scripted{steps: []scriptStep{{resp: Response{StopReason: StopLength}}}}
-	if _, err := Title(context.Background(), cut, TitleRequest{}, h); err == nil || !strings.Contains(err.Error(), "截断") {
+	if _, err := Title(context.Background(), cut, FastRequest{}, h); err == nil || !strings.Contains(err.Error(), "截断") {
 		t.Errorf("被截断且没有文字应报错，得到 %v", err)
 	}
 	empty := &scripted{steps: []scriptStep{say("  \n「」")}}
-	if _, err := Title(context.Background(), empty, TitleRequest{}, h); err == nil {
+	if _, err := Title(context.Background(), empty, FastRequest{}, h); err == nil {
 		t.Error("空标题应报错")
 	}
 }

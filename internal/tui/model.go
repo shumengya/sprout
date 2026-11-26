@@ -126,6 +126,8 @@ type Options struct {
 	Compactor Compactor
 	// Titler 让模型给会话起标题（/title）；为 nil 时 /title 不可用。
 	Titler Titler
+	// Tidier 让模型挑出没用的会话并归档（/tidy）；为 nil 时 /tidy 不可用。
+	Tidier Tidier
 	// Resources 采样整机内存和 CPU 占用，状态栏每秒调用一次（在 tea.Cmd 里，不占 Update）；
 	// 为 nil 时状态栏不显示这两项。
 	Resources func() Resources
@@ -202,7 +204,7 @@ type Model struct {
 	resuming   bool      // 正在恢复会话：此时不能发送，否则新提问会和恢复的历史交错
 	switching  bool      // 正在切换模型：同上，禁止发送
 	compacting bool      // 正在手动压缩上下文（/compact）：同上，且可用 Ctrl+C 取消
-	titling    *titleJob // 正在给会话起标题（/title）：同上
+	chore      *chore    // 正在后台让模型处理会话（/title、/tidy）：同上
 	mcpDone    bool      // 等待重建 agent（MCP 连好、/mcp 或 /skills 改了开关）；忙时推迟到本轮结束
 	reloadDue  bool      // models.jsonc 改过、等待重新读取；忙时同样推迟
 	started    time.Time // 本轮开始时间，状态行显示已耗时
@@ -372,7 +374,7 @@ func (m *Model) applyMCP() {
 
 // busy 表示当前有不能被打断的操作：生成、压缩、恢复会话、切换模型。
 func (m *Model) busy() bool {
-	return m.running || m.compacting || m.resuming || m.switching || m.titling != nil
+	return m.running || m.compacting || m.resuming || m.switching || m.chore != nil
 }
 
 func (m *Model) add(e *entry) *entry {
