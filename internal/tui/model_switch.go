@@ -45,13 +45,13 @@ type switchDoneMsg struct {
 // picker 是 /model 的全屏内联选择器：替换输入框，不遮挡对话区。
 type picker struct {
 	items  []ModelChoice
-	filter string
-	cursor int
+	filter lineEdit
+	nav    listNav // 光标是 visible 里的下标
 }
 
 // visible 返回按搜索词筛选后的选项下标。搜索词按空白拆开，每一项都要命中引用（提供商/模型）或协议。
 func (p *picker) visible() []int {
-	terms := strings.Fields(strings.ToLower(p.filter))
+	terms := strings.Fields(strings.ToLower(p.filter.text))
 	var out []int
 	for i, it := range p.items {
 		hay := strings.ToLower(it.Ref + " " + it.Protocol)
@@ -75,17 +75,7 @@ func (p *picker) selected() (int, bool) {
 	if len(v) == 0 {
 		return 0, false
 	}
-	return v[min(p.cursor, len(v)-1)], true
-}
-
-// move 上下移动光标，不越界。
-func (p *picker) move(d int) {
-	n := len(p.visible())
-	if n == 0 {
-		p.cursor = 0
-		return
-	}
-	p.cursor = min(max(p.cursor+d, 0), n-1)
+	return v[min(p.nav.cursor, len(v)-1)], true
 }
 
 // modelCmd 处理 /model。无参数时打开选择器；带参数时按引用或序号直接切换。
@@ -104,7 +94,7 @@ func (m *Model) modelCmd(arg string) tea.Cmd {
 		// 光标先停在当前模型上：多数时候只是想看看或换到相邻的一个。
 		for i, it := range m.picker.items {
 			if it.Current {
-				m.picker.cursor = i
+				m.picker.nav.cursor = i
 			}
 		}
 		m.status = ""
@@ -191,7 +181,7 @@ func (m *Model) onModelsReloaded(msg modelsReloadedMsg) {
 	m.applyModelInfo(msg.info)
 	if m.picker != nil && m.opts.Models != nil {
 		m.picker.items = m.opts.Models.List()
-		m.picker.move(0) // 列表可能变短，把光标收回范围内
+		m.picker.nav.clamp(len(m.picker.visible())) // 列表可能变短，把光标收回范围内
 	}
 	for _, n := range msg.notices {
 		m.add(&entry{kind: kindNotice, text: n})
@@ -203,15 +193,15 @@ func (m *Model) pickerKey(k tea.KeyPressMsg) (handled bool, cmd tea.Cmd) {
 	if m.picker == nil {
 		return false, nil
 	}
+	p := m.picker
+	if p.nav.key(k.String(), len(p.visible()), pickerMaxRows, navKeys{ctrl: true}) {
+		return true, nil
+	}
 	switch k.String() {
 	case "esc", "ctrl+c":
 		m.picker = nil
 		m.status = "已取消选择模型"
 		return true, nil
-	case "up", "ctrl+p":
-		m.picker.move(-1)
-	case "down", "ctrl+n":
-		m.picker.move(1)
 	case "enter":
 		if m.switching { // 后台正在重新读取 models.jsonc：读完列表会刷新，再选
 			m.status = "正在重新读取 models.jsonc，请稍候"
@@ -225,24 +215,12 @@ func (m *Model) pickerKey(k tea.KeyPressMsg) (handled bool, cmd tea.Cmd) {
 		ref := m.pickerRef(idx) // 先取引用，再关闭选择器
 		m.picker = nil
 		return true, m.doSwitch(ref)
-	case "backspace":
-		r := []rune(m.picker.filter)
-		if len(r) > 0 {
-			m.picker.filter = string(r[:len(r)-1])
-			m.picker.cursor = 0
-		}
-	case "ctrl+u":
-		m.picker.filter = ""
-		m.picker.cursor = 0
 	case "ctrl+d":
 		return true, nil // 选择器里 Ctrl+D 不退出，避免误触
 	default:
-		if k.Text != "" {
-			m.picker.filter += k.Text
-			m.picker.cursor = 0
-			return true, nil
+		if p.filter.key(k) {
+			p.nav.cursor = 0
 		}
-		return true, nil
 	}
 	return true, nil
 }
@@ -292,10 +270,10 @@ func (m *Model) pickerView(w, maxRows int) string {
 	b.WriteString("\n")
 
 	search := styInfoThink.Render("搜索 › ")
-	if p.filter == "" {
+	if p.filter.text == "" {
 		search += styFaint.Render("输入提供商、模型名或协议过滤")
 	} else {
-		search += p.filter + styReverse.Render(" ")
+		search += p.filter.text + caret
 	}
 	count := styFaint.Render(fmt.Sprintf("%d / %d", len(v), len(p.items)))
 	b.WriteString(padBetween(search, count, w))
@@ -306,16 +284,14 @@ func (m *Model) pickerView(w, maxRows int) string {
 		return b.String()
 	}
 	rows := p.rows()
-	cur := min(p.cursor, len(v)-1)
+	cur := min(p.nav.cursor, len(v)-1)
 	at := 0
 	for i, r := range rows {
 		if !r.header && r.pos == cur {
 			at = i
 		}
 	}
-	start := max(at-maxRows/2, 0)
-	end := min(start+maxRows, len(rows))
-	start = max(min(start, end-maxRows), 0)
+	start, end := centerWindow(at, len(rows), maxRows)
 	// 窗口从组的中间开始时，补上这一组的组头，再少显示一行，看得出这些模型属于谁。
 	var shown []pickerRow
 	if !rows[start].header {

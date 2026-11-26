@@ -104,8 +104,8 @@ func TestSkillsPanelTogglesSkill(t *testing.T) {
 	if len(f.calls) != 1 || f.calls[0] != "skill:lark:off" {
 		t.Fatalf("应请求停用 lark，得到 %v", f.calls)
 	}
-	if m.skillPick.busy != "" || m.skillPick.note != "已停用技能 lark，下一轮对话生效" {
-		t.Errorf("完成后应显示结果: busy=%q note=%q", m.skillPick.busy, m.skillPick.note)
+	if m.skillPick.busy != "" || m.skillPick.note.text != "已停用技能 lark，下一轮对话生效" {
+		t.Errorf("完成后应显示结果: busy=%q note=%q", m.skillPick.busy, m.skillPick.note.text)
 	}
 }
 

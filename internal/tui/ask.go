@@ -54,7 +54,7 @@ type AskAnswer struct {
 type askState struct {
 	ask    *Ask
 	cursor int
-	bufs   []string
+	bufs   []lineEdit // 文本、数字字段的输入
 	picks  []int
 	err    string
 }
@@ -88,7 +88,7 @@ func (m *Model) onAsk(a *Ask) {
 }
 
 func (m *Model) openAsk(a *Ask) {
-	st := &askState{ask: a, bufs: make([]string, len(a.Fields)), picks: make([]int, len(a.Fields))}
+	st := &askState{ask: a, bufs: make([]lineEdit, len(a.Fields)), picks: make([]int, len(a.Fields))}
 	for i, f := range a.Fields {
 		st.picks[i] = -1
 		switch f.Kind {
@@ -106,7 +106,7 @@ func (m *Model) openAsk(a *Ask) {
 			}
 		default:
 			if f.Default != nil {
-				st.bufs[i] = fmt.Sprint(f.Default)
+				st.bufs[i].text = fmt.Sprint(f.Default)
 			}
 		}
 	}
@@ -160,16 +160,9 @@ func (m *Model) askKey(k tea.KeyPressMsg) bool {
 		} else if f := st.ask.Fields[st.cursor]; f.Kind == "boolean" || f.Kind == "enum" {
 			m.askStep(st, 1)
 		}
-	case "backspace":
-		if i := st.cursor; i < len(st.ask.Fields) && st.ask.Fields[i].Kind != "boolean" && st.ask.Fields[i].Kind != "enum" && len(st.bufs[i]) > 0 {
-			r := []rune(st.bufs[i])
-			st.bufs[i] = string(r[:len(r)-1])
-		}
 	default:
 		if i := st.cursor; i < len(st.ask.Fields) && st.ask.Fields[i].Kind != "boolean" && st.ask.Fields[i].Kind != "enum" {
-			if t := k.Text; t != "" && !strings.ContainsAny(t, "\n\r\t") {
-				st.bufs[i] += t
-			}
+			st.bufs[i].key(k)
 		}
 	}
 	return true
@@ -195,7 +188,7 @@ func (m *Model) askStep(st *askState, dir int) {
 func (m *Model) submitAsk(st *askState) {
 	values := map[string]any{}
 	for i, f := range st.ask.Fields {
-		v, filled, err := askValue(f, st.bufs[i], st.picks[i])
+		v, filled, err := askValue(f, st.bufs[i].text, st.picks[i])
 		if err != "" {
 			st.err = err
 			st.cursor = i
@@ -341,7 +334,7 @@ func (m *Model) askFieldView(st *askState, i int) string {
 		}
 		return strings.Join(parts, "  ")
 	}
-	v := st.bufs[i]
+	v := st.bufs[i].text
 	if i == st.cursor {
 		v += "▍"
 	}

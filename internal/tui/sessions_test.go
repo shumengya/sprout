@@ -81,31 +81,31 @@ func TestBrowserSearchModes(t *testing.T) {
 		{"bbbb", []string{"bbbb2222"}}, // 按 ID 搜
 	}
 	for _, c := range cases {
-		m.browser.query = c.q
+		m.browser.query.text = c.q
 		if got := visibleIDs(m); !slices.Equal(got, c.want) {
 			t.Errorf("搜索 %q = %v，想要 %v", c.q, got, c.want)
 		}
 	}
-	m.browser.query = "re:("
+	m.browser.query.text = "re:("
 	mustContain(t, plain(m), "正则无效")
 
 	// 键盘输入进搜索框，Backspace 删除，Ctrl+U 清空。
-	m.browser.query = ""
+	m.browser.query.text = ""
 	typeText(m, "手机")
-	if m.browser.query != "手机" || len(visibleIDs(m)) != 1 {
-		t.Fatalf("query=%q", m.browser.query)
+	if m.browser.query.text != "手机" || len(visibleIDs(m)) != 1 {
+		t.Fatalf("query=%q", m.browser.query.text)
 	}
 	m.Update(press(tea.KeyBackspace, 0))
-	if m.browser.query != "手" {
-		t.Errorf("Backspace 后 = %q", m.browser.query)
+	if m.browser.query.text != "手" {
+		t.Errorf("Backspace 后 = %q", m.browser.query.text)
 	}
 	m.Update(ctrl('u'))
-	if m.browser.query != "" {
-		t.Errorf("Ctrl+U 后 = %q", m.browser.query)
+	if m.browser.query.text != "" {
+		t.Errorf("Ctrl+U 后 = %q", m.browser.query.text)
 	}
 	m.Update(tea.PasteMsg{Content: "飞书\n上传"})
-	if m.browser.query != "飞书 上传" || m.in.Value() != "" {
-		t.Errorf("粘贴应进搜索框：query=%q input=%q", m.browser.query, m.in.Value())
+	if m.browser.query.text != "飞书 上传" || m.in.Value() != "" {
+		t.Errorf("粘贴应进搜索框：query=%q input=%q", m.browser.query.text, m.in.Value())
 	}
 }
 

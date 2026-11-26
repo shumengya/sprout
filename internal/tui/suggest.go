@@ -217,9 +217,7 @@ func (m *Model) suggestRows() int {
 func (m *Model) suggestView(w int) string {
 	s := m.sug
 	n := len(s.items)
-	start := max(s.sel-suggestMaxRows/2, 0)
-	end := min(start+suggestMaxRows, n)
-	start = max(min(start, end-suggestMaxRows), 0)
+	start, end := centerWindow(s.sel, n, suggestMaxRows)
 
 	// 让说明列对齐：取可见项里最宽的“名称 + 参数”。
 	col := 0

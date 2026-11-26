@@ -41,11 +41,9 @@ type mcpRow struct {
 type mcpPicker struct {
 	servers  []MCPServerInfo
 	expanded map[string]bool
-	cursor   int
-	offset   int
+	nav      listNav
 	busy     string // 非空表示正在执行某个操作（重连可能要几秒），期间不再接受新操作
-	note     string // 最近一次操作的结果
-	noteOK   bool
+	note     panelNote
 }
 
 // rows 展开成可上下移动的行列表：服务端行，后面跟它展开时的工具行。
@@ -79,13 +77,7 @@ func (p *mcpPicker) selected() (mcpRow, bool) {
 	if len(rows) == 0 {
 		return mcpRow{}, false
 	}
-	return rows[min(p.cursor, len(rows)-1)], true
-}
-
-// move 上下移动光标，不越界。
-func (p *mcpPicker) move(d int) {
-	n := len(p.rows())
-	p.cursor = min(max(p.cursor+d, 0), max(n-1, 0))
+	return rows[min(p.nav.cursor, len(rows)-1)], true
 }
 
 // mcpCmd 处理 /mcp。没有实现时说明为什么不能用。
@@ -127,23 +119,14 @@ func (m *Model) mcpKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 		return true, nil
 	}
+	if p.nav.key(key, len(p.rows()), m.mcpRows(), navKeys{ctrl: true, vim: true}) {
+		return true, nil
+	}
 	row, hasRow := p.selected()
 	switch key {
 	case "esc", "ctrl+c":
 		m.mcpPicker = nil
 		m.status = "已关闭 MCP 面板"
-	case "up", "ctrl+p", "k":
-		p.cursor--
-	case "down", "ctrl+n", "j":
-		p.cursor++
-	case "pgup":
-		p.move(-m.mcpRows())
-	case "pgdown":
-		p.move(m.mcpRows())
-	case "home":
-		p.cursor = 0
-	case "end":
-		p.cursor = 1 << 30
 	case "right", "l":
 		if hasRow && row.tool == "" {
 			p.expanded[row.server] = true
@@ -156,7 +139,7 @@ func (m *Model) mcpKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 				p.syncCursor()
 				// 收起后光标要落在原来的服务端行上。
 				if i := p.indexOf(mcpRow{server: row.server}); i >= 0 {
-					p.cursor = i
+					p.nav.cursor = i
 				}
 			} else {
 				p.expanded[row.server] = false
@@ -186,9 +169,7 @@ func (p *mcpPicker) indexOf(want mcpRow) int {
 }
 
 // syncCursor 让光标落在有效范围内。
-func (p *mcpPicker) syncCursor() {
-	p.cursor = min(max(p.cursor, 0), max(len(p.rows())-1, 0))
-}
+func (p *mcpPicker) syncCursor() { p.nav.clamp(len(p.rows())) }
 
 // mcpToggle 开关当前行：服务端切换 enable，工具切换 excludeTools。
 func (m *Model) mcpToggle(row mcpRow) tea.Cmd {
@@ -240,11 +221,7 @@ func (m *Model) onMCPDone(msg mcpDoneMsg) {
 		return // 面板已经关了，结果只影响 Info（由 applyMCP 刷新）
 	}
 	p.busy = ""
-	if msg.err != nil {
-		p.note, p.noteOK = msg.err.Error(), false
-		return
-	}
-	p.note, p.noteOK = msg.notice, true
+	p.note.fromErr(msg.notice, msg.err)
 }
 
 // syncMCPServers 把刷新后的服务端列表交给打开着的面板。
@@ -257,57 +234,25 @@ func (m *Model) syncMCPServers() {
 }
 
 // mcpRows 是面板列表最多显示的行数：屏幕越高显示越多，3 到 14 行。
-func (m *Model) mcpRows() int { return min(max(m.h-14, 3), 14) }
+func (m *Model) mcpRows() int { return m.panelRows(14, 14) }
 
 // mcpView 渲染 MCP 面板，替换输入框的位置。
 func (m *Model) mcpView(w int) string {
 	p := m.mcpPicker
-	var lines []string
-
-	lines = append(lines, spread(
-		styBrowseTitle.Render("MCP 服务端"),
-		styFaint.Render(fmt.Sprintf("已启用 %d/%d", p.enabledCount(), len(p.servers))), w))
-	lines = append(lines, styFaint.Render("↑↓ 选择 · 空格 / Enter 开关 · → 展开 · ← 收起 · r 刷新 · Esc 关闭"))
-
+	lines := []string{
+		spread(styBrowseTitle.Render("MCP 服务端"), styFaint.Render(fmt.Sprintf("已启用 %d/%d", p.enabledCount(), len(p.servers))), w),
+		styFaint.Render("↑↓ 选择 · 空格 / Enter 开关 · → 展开 · ← 收起 · r 刷新 · Esc 关闭"),
+	}
 	if len(p.servers) == 0 {
 		lines = append(lines, styFaint.Render("  没有配置 MCP 服务端，在数据目录的 mcp.jsonc 里添加。"))
 	}
 	rows := p.rows()
-	if len(rows) > 0 {
-		p.cursor = min(p.cursor, len(rows)-1)
-		height := m.mcpRows()
-		if p.cursor < p.offset {
-			p.offset = p.cursor
-		}
-		if p.cursor >= p.offset+height {
-			p.offset = p.cursor - height + 1
-		}
-		p.offset = max(min(p.offset, len(rows)-height), 0)
-		for i := p.offset; i < min(p.offset+height, len(rows)); i++ {
-			lines = append(lines, p.row(rows[i], i == p.cursor, w))
-		}
+	from, to := p.nav.window(len(rows), m.mcpRows())
+	for i := from; i < to; i++ {
+		lines = append(lines, p.row(rows[i], i == p.nav.cursor, w))
 	}
-
-	foot := ""
-	if len(rows) > 0 {
-		foot = styFaint.Render(fmt.Sprintf("(%d/%d)", p.cursor+1, len(rows)))
-	}
-	switch {
-	case p.busy != "":
-		foot += "  " + styWarn.Render(p.busy)
-	case p.note != "" && p.noteOK:
-		foot += "  " + styOK.Render(p.note)
-	case p.note != "":
-		foot += "  " + styWarn.Render(p.note)
-	}
-	if foot != "" {
-		lines = append(lines, foot)
-	}
-
-	for i, l := range lines {
-		lines[i] = ansi.Truncate(l, w, "…")
-	}
-	return strings.Join(lines, "\n")
+	lines = append(lines, panelFooter(p.nav.cursor, len(rows), p.busy, p.note))
+	return panelView(lines, w)
 }
 
 // enabledCount 数已启用的服务端。
@@ -357,7 +302,7 @@ func (p *mcpPicker) row(r mcpRow, sel bool, w int) string {
 			desc = "  " + firstLine(t.Desc)
 		}
 		if sel {
-			return styBrowseSel.Render(padTo(ansi.Truncate(prefix+"    "+mark+" "+name+desc, w, "…"), w))
+			return selectedRow(prefix+"    "+mark+" "+name+desc, w)
 		}
 		return ansi.Truncate(prefix+"    "+markSty.Render(mark)+" "+name+styFaint.Render(desc), w, "…")
 	}
@@ -388,7 +333,7 @@ func (p *mcpPicker) row(r mcpRow, sel bool, w int) string {
 		scope = "  " + srv.Scope
 	}
 	if sel {
-		return styBrowseSel.Render(padTo(ansi.Truncate(prefix+arrow+" "+mark+" "+name+scope+"  "+meta, w, "…"), w))
+		return selectedRow(prefix+arrow+" "+mark+" "+name+scope+"  "+meta, w)
 	}
 	return ansi.Truncate(prefix+arrow+" "+markSty.Render(mark)+" "+name+styFaint.Render(scope+"  "+meta), w, "…")
 }

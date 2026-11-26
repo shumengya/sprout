@@ -85,8 +85,8 @@ func TestMCPPanelTogglesServer(t *testing.T) {
 	if len(f.calls) != 1 || f.calls[0] != "server:github:off" {
 		t.Fatalf("应请求停用 github，得到 %v", f.calls)
 	}
-	if m.mcpPicker.busy != "" || m.mcpPicker.note != "已停用服务端 github" {
-		t.Errorf("完成后应显示结果: busy=%q note=%q", m.mcpPicker.busy, m.mcpPicker.note)
+	if m.mcpPicker.busy != "" || m.mcpPicker.note.text != "已停用服务端 github" {
+		t.Errorf("完成后应显示结果: busy=%q note=%q", m.mcpPicker.busy, m.mcpPicker.note.text)
 	}
 }
 
@@ -95,7 +95,7 @@ func TestMCPPanelTogglesFirstServerOn(t *testing.T) {
 	servers[1].Enabled = true
 	f := &fakeMCP{servers: servers}
 	m := openMCP(t, f)
-	m.mcpPicker.cursor = m.mcpPicker.indexOf(mcpRow{server: "github"})
+	m.mcpPicker.nav.cursor = m.mcpPicker.indexOf(mcpRow{server: "github"})
 	_, cmd := m.Update(typed(" "))
 	runCmd(m, cmd)
 	if len(f.calls) == 0 || f.calls[0] != "server:github:off" {

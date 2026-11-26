@@ -36,8 +36,7 @@ type treeRow struct {
 type treePicker struct {
 	rows    []treeRow
 	current int
-	cursor  int
-	offset  int
+	nav     listNav
 	loading bool
 }
 
@@ -141,7 +140,7 @@ func (m *Model) onTreeLoaded(msg treeLoadedMsg) {
 	p.loading, p.rows, p.current = false, flattenTree(msg.tree), msg.tree.Current
 	for i, r := range p.rows {
 		if r.node.Turn == p.current {
-			p.cursor = i
+			p.nav.cursor = i
 		}
 	}
 }
@@ -161,21 +160,12 @@ func (m *Model) treeKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 	if p.loading || len(p.rows) == 0 {
 		return true, nil
 	}
+	if p.nav.key(key, len(p.rows), m.treeRows(), navKeys{ctrl: true, vim: true}) {
+		return true, nil
+	}
 	switch key {
-	case "up", "ctrl+p", "k":
-		p.cursor--
-	case "down", "ctrl+n", "j":
-		p.cursor++
-	case "pgup":
-		p.cursor -= m.treeRows()
-	case "pgdown":
-		p.cursor += m.treeRows()
-	case "home":
-		p.cursor = 0
-	case "end":
-		p.cursor = len(p.rows) - 1
 	case "enter":
-		n := p.rows[p.cursor].node
+		n := p.rows[p.nav.cursor].node
 		if n.Turn == p.current {
 			m.treePick = nil
 			m.status = "已经在这一轮之后了"
@@ -183,10 +173,9 @@ func (m *Model) treeKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 		return true, m.navigate(n.Turn, "")
 	case "e": // 改问：回到这一轮提问之前，原提问放进输入框
-		n := p.rows[p.cursor].node
+		n := p.rows[p.nav.cursor].node
 		return true, m.navigate(n.Parent, n.Prompt)
 	}
-	p.cursor = min(max(p.cursor, 0), len(p.rows)-1)
 	return true, nil
 }
 
@@ -203,7 +192,7 @@ func (m *Model) navigate(turn int, edit string) tea.Cmd {
 }
 
 // treeRows 是面板列表最多显示的行数：屏幕越高显示越多，3 到 16 行。
-func (m *Model) treeRows() int { return min(max(m.h-12, 3), 16) }
+func (m *Model) treeRows() int { return m.panelRows(12, 16) }
 
 // treeView 渲染会话树面板，替换输入框的位置。
 func (m *Model) treeView(w int) string {
@@ -216,22 +205,12 @@ func (m *Model) treeView(w int) string {
 		lines = append(lines, styFaint.Render("  正在读取…"))
 		return strings.Join(lines, "\n")
 	}
-	height := m.treeRows()
-	if p.cursor < p.offset {
-		p.offset = p.cursor
+	from, to := p.nav.window(len(p.rows), m.treeRows())
+	for i := from; i < to; i++ {
+		lines = append(lines, p.row(p.rows[i], i == p.nav.cursor, w))
 	}
-	if p.cursor >= p.offset+height {
-		p.offset = p.cursor - height + 1
-	}
-	p.offset = max(min(p.offset, len(p.rows)-height), 0)
-	for i := p.offset; i < min(p.offset+height, len(p.rows)); i++ {
-		lines = append(lines, p.row(p.rows[i], i == p.cursor, w))
-	}
-	lines = append(lines, styFaint.Render(fmt.Sprintf("(%d/%d)", p.cursor+1, len(p.rows))))
-	for i, l := range lines {
-		lines[i] = ansi.Truncate(l, w, "…")
-	}
-	return strings.Join(lines, "\n")
+	lines = append(lines, panelFooter(p.nav.cursor, len(p.rows), "", panelNote{}))
+	return panelView(lines, w)
 }
 
 // row 渲染一轮：树枝前缀、提问，后面跟着回复的开头。不在当前路径上的分支淡显。

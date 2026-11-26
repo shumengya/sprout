@@ -42,14 +42,12 @@ var ErrUnknownSkill = errors.New("没有这个技能")
 type skillPicker struct {
 	skills     []SkillInfo
 	scanAgents bool
-	cursor     int
-	offset     int
+	nav        listNav
 	busy       string // 非空表示正在执行某个操作，期间不再接受新操作
-	note       string // 最近一次操作的结果
-	noteOK     bool
-	adding     bool   // 正在输入要添加的技能目录
-	edit       string // 输入中的路径
-	confirm    string // 非空表示等待确认删除这个技能的登记
+	note       panelNote
+	adding     bool     // 正在输入要添加的技能目录
+	edit       lineEdit // 输入中的路径
+	confirm    string   // 非空表示等待确认删除这个技能的登记
 }
 
 // selected 返回当前高亮的技能；列表为空时 ok 为 false。
@@ -57,13 +55,7 @@ func (p *skillPicker) selected() (SkillInfo, bool) {
 	if len(p.skills) == 0 {
 		return SkillInfo{}, false
 	}
-	return p.skills[min(p.cursor, len(p.skills)-1)], true
-}
-
-// move 上下移动光标，不越界。
-func (p *skillPicker) move(d int) {
-	n := len(p.skills)
-	p.cursor = min(max(p.cursor+d, 0), max(n-1, 0))
+	return p.skills[min(p.nav.cursor, len(p.skills)-1)], true
 }
 
 // enabledCount 数启用的技能。
@@ -113,22 +105,17 @@ func (m *Model) skillKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 	if p.adding {
 		switch key {
 		case "esc", "ctrl+c":
-			p.adding, p.edit, p.note, p.noteOK = false, "", "已取消添加", false
+			p.adding, p.edit = false, lineEdit{}
+			p.note.set("已取消添加", false)
 		case "enter":
-			path := strings.TrimSpace(p.edit)
+			path := strings.TrimSpace(p.edit.text)
 			if path == "" {
 				return true, nil
 			}
-			p.adding, p.edit = false, ""
+			p.adding, p.edit = false, lineEdit{}
 			return true, m.skillDo("正在添加技能 "+path+"…", func(s SkillPanel) (string, error) { return s.AddSkill(path) })
-		case "backspace":
-			if r := []rune(p.edit); len(r) > 0 {
-				p.edit = string(r[:len(r)-1])
-			}
-		case "ctrl+u":
-			p.edit = ""
 		default:
-			p.edit += k.Text
+			p.edit.key(k)
 		}
 		return true, nil
 	}
@@ -137,7 +124,10 @@ func (m *Model) skillKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		if k.Text == "y" || k.Text == "Y" {
 			return true, m.skillDo("正在删除技能 "+name+" 的登记…", func(s SkillPanel) (string, error) { return s.RemoveSkill(name) })
 		}
-		p.note, p.noteOK = "已取消删除", false
+		p.note.set("已取消删除", false)
+		return true, nil
+	}
+	if p.nav.key(key, len(p.skills), m.skillRows(), navKeys{ctrl: true, vim: true}) {
 		return true, nil
 	}
 	sk, hasSkill := p.selected()
@@ -145,18 +135,6 @@ func (m *Model) skillKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 	case "esc", "ctrl+c":
 		m.skillPick = nil
 		m.status = "已关闭技能面板"
-	case "up", "ctrl+p", "k":
-		p.cursor--
-	case "down", "ctrl+n", "j":
-		p.cursor++
-	case "pgup":
-		p.move(-m.skillRows())
-	case "pgdown":
-		p.move(m.skillRows())
-	case "home":
-		p.cursor = 0
-	case "end":
-		p.cursor = 1 << 30
 	case "space", "enter": // bubbletea v2 里空格的 String() 是 "space"
 		if !hasSkill {
 			return true, nil
@@ -172,10 +150,10 @@ func (m *Model) skillKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 	case "r":
 		return true, m.skillDo("正在重新扫描技能目录…", func(s SkillPanel) (string, error) { return s.Rescan() })
 	case "n":
-		p.adding, p.edit, p.note = true, "", ""
+		p.adding, p.edit, p.note = true, lineEdit{}, panelNote{}
 	case "d", "delete":
 		if hasSkill {
-			p.confirm, p.note = sk.Name, ""
+			p.confirm, p.note = sk.Name, panelNote{}
 		}
 	case "a":
 		on := !p.scanAgents
@@ -187,7 +165,6 @@ func (m *Model) skillKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 			return s.SetScanAgents(on)
 		})
 	}
-	p.cursor = min(max(p.cursor, 0), max(len(p.skills)-1, 0))
 	return true, nil
 }
 
@@ -217,12 +194,8 @@ func (m *Model) onSkillDone(msg skillDoneMsg) {
 	// 先就地同步一次，等 applyMCP 刷新 Info 前面板也不会停在旧状态。
 	p.skills = m.opts.Skills.Skills()
 	p.scanAgents = m.opts.Skills.ScanAgents()
-	p.cursor = min(max(p.cursor, 0), max(len(p.skills)-1, 0))
-	if msg.err != nil {
-		p.note, p.noteOK = msg.err.Error(), false
-		return
-	}
-	p.note, p.noteOK = msg.notice, true
+	p.nav.clamp(len(p.skills))
+	p.note.fromErr(msg.notice, msg.err)
 }
 
 // syncSkills 把刷新后的技能列表交给打开着的面板。面板要列出加载失败的登记，所以从 SkillPanel 取。
@@ -235,7 +208,7 @@ func (m *Model) syncSkills() {
 		m.skillPick.skills = m.opts.Skills.Skills()
 		m.skillPick.scanAgents = m.opts.Skills.ScanAgents()
 	}
-	m.skillPick.cursor = min(max(m.skillPick.cursor, 0), max(len(m.skillPick.skills)-1, 0))
+	m.skillPick.nav.clamp(len(m.skillPick.skills))
 }
 
 // pasteIntoSkills 把粘贴的内容放进正在输入的技能路径，返回是否已处理。
@@ -244,75 +217,42 @@ func (m *Model) pasteIntoSkills(text string) bool {
 	if p == nil || !p.adding || p.busy != "" {
 		return false
 	}
-	p.edit += strings.TrimSpace(strings.Join(strings.Fields(text), " "))
+	p.edit.paste(text)
 	return true
 }
 
 // skillRows 是面板列表最多显示的行数：屏幕越高显示越多，3 到 14 行。
-func (m *Model) skillRows() int { return min(max(m.h-14, 3), 14) }
+func (m *Model) skillRows() int { return m.panelRows(14, 14) }
 
 // skillView 渲染技能面板，替换输入框的位置。
 func (m *Model) skillView(w int) string {
 	p := m.skillPick
-	var lines []string
-
-	lines = append(lines, spread(
-		styBrowseTitle.Render("技能"),
-		styFaint.Render(fmt.Sprintf("已启用 %d/%d", p.enabledCount(), len(p.skills))), w))
 	agents := ".agents 自动加载：关"
 	if p.scanAgents {
 		agents = ".agents 自动加载：开"
 	}
-	lines = append(lines, styFaint.Render("↑↓ 选择 · 空格 / Enter 开关 · n 添加 · d 删除登记 · a "+agents+"（按 a 切换）· r 重新扫描 · Esc 关闭"))
+	lines := []string{
+		spread(styBrowseTitle.Render("技能"), styFaint.Render(fmt.Sprintf("已启用 %d/%d", p.enabledCount(), len(p.skills))), w),
+		styFaint.Render("↑↓ 选择 · 空格 / Enter 开关 · n 添加 · d 删除登记 · a " + agents + "（按 a 切换）· r 重新扫描 · Esc 关闭"),
+	}
 	switch {
 	case p.adding:
-		lines = append(lines, styWarn.Render("技能目录（单个技能或放了多个技能的目录，Enter 添加，Esc 取消）> ")+p.edit+"▏")
+		lines = append(lines, styWarn.Render("技能目录（单个技能或放了多个技能的目录，Enter 添加，Esc 取消）> ")+p.edit.text+"▏")
 	case p.confirm != "":
 		lines = append(lines, styWarn.Render("删除技能 "+p.confirm+" 的登记？技能文件不会删除（y 确认，其他键取消）"))
 	}
-
 	if len(p.skills) == 0 {
 		lines = append(lines, styFaint.Render("  没有发现技能，放进数据目录的 skills/ 或项目里的 .agents/skills/ 后按 r，或按 n 添加任意目录。"))
 	}
-	if len(p.skills) > 0 {
-		p.cursor = min(p.cursor, len(p.skills)-1)
-		height := m.skillRows()
-		if p.cursor < p.offset {
-			p.offset = p.cursor
-		}
-		if p.cursor >= p.offset+height {
-			p.offset = p.cursor - height + 1
-		}
-		p.offset = max(min(p.offset, len(p.skills)-height), 0)
-		for i := p.offset; i < min(p.offset+height, len(p.skills)); i++ {
-			lines = append(lines, p.row(p.skills[i], i == p.cursor, w))
-		}
+	from, to := p.nav.window(len(p.skills), m.skillRows())
+	for i := from; i < to; i++ {
+		lines = append(lines, p.row(p.skills[i], i == p.nav.cursor, w))
 	}
-
-	foot := ""
-	if len(p.skills) > 0 {
-		foot = styFaint.Render(fmt.Sprintf("(%d/%d)", p.cursor+1, len(p.skills)))
-	}
-	switch {
-	case p.busy != "":
-		foot += "  " + styWarn.Render(p.busy)
-	case p.note != "" && p.noteOK:
-		foot += "  " + styOK.Render(p.note)
-	case p.note != "":
-		foot += "  " + styWarn.Render(p.note)
-	}
-	if foot != "" {
-		lines = append(lines, foot)
-	}
-
-	for i, l := range lines {
-		lines[i] = ansi.Truncate(l, w, "…")
-	}
-	return strings.Join(lines, "\n")
+	lines = append(lines, panelFooter(p.nav.cursor, len(p.skills), p.busy, p.note))
+	return panelView(lines, w)
 }
 
-// row 渲染一行技能：开关标记、名字、范围，后面是 description 的首行。名字补齐成一列，范围和说明才对得齐；
-// 选中行用纯文本整行上底色，原因同 MCP 面板的 row。
+// row 渲染一行技能：开关标记、名字、范围，后面是 description 的首行。名字补齐成一列，范围和说明才对得齐。
 func (p *skillPicker) row(sk SkillInfo, sel bool, w int) string {
 	mark, markSty := "○", styFaint
 	if sk.Enabled {
@@ -337,7 +277,7 @@ func (p *skillPicker) row(sk SkillInfo, sel bool, w int) string {
 		tail += "  " + firstLine(sk.Desc)
 	}
 	if sel {
-		return styBrowseSel.Render(padTo(ansi.Truncate("❯ "+mark+" "+padTo(sk.Name, nameW)+tail, w, "…"), w))
+		return selectedRow("❯ "+mark+" "+padTo(sk.Name, nameW)+tail, w)
 	}
 	return ansi.Truncate("  "+markSty.Render(mark)+" "+padTo(sk.Name, nameW)+styFaint.Render(tail), w, "…")
 }

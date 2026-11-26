@@ -41,18 +41,16 @@ type sessionBrowser struct {
 	items    []SessionInfo
 	seq      int    // 加载批次，丢弃过期的结果
 	keep     string // 重新加载后要停留的会话路径
-	query    string
+	query    lineEdit
 	sortBy   int
 	named    bool // 只看起过名字的
 	showPath bool
-	cursor   int // visible 里的下标
-	offset   int // 列表滚动位置
+	nav      listNav // 光标是 visible 里的下标
 
 	mode   browseMode
-	edit   string      // 重命名时正在编辑的名字
+	edit   lineEdit    // 重命名时正在编辑的名字
 	target SessionInfo // 重命名或删除的对象
-	note   string      // 最近一次操作的结果，显示在底部
-	noteOK bool
+	note   panelNote   // 最近一次操作的结果，显示在底部
 }
 
 type sessionsLoadedMsg struct {
@@ -90,10 +88,10 @@ func (m *Model) onSessionsLoaded(msg sessionsLoadedMsg) {
 	if msg.err != nil {
 		b.items, b.loadErr = nil, "读取会话列表失败："+msg.err.Error()
 	}
-	b.cursor = 0
+	b.nav.cursor = 0
 	if b.keep != "" {
 		if i := slices.IndexFunc(b.visible(), func(it SessionInfo) bool { return it.Path == b.keep }); i >= 0 {
-			b.cursor = i
+			b.nav.cursor = i
 		}
 		b.keep = ""
 	}
@@ -105,10 +103,7 @@ func (m *Model) onSessionOp(msg sessionOpDoneMsg) tea.Cmd {
 	if b == nil {
 		return nil
 	}
-	b.note, b.noteOK = msg.note, msg.err == nil
-	if msg.err != nil {
-		b.note = msg.err.Error()
-	}
+	b.note.fromErr(msg.note, msg.err)
 	return m.loadSessions()
 }
 
@@ -120,7 +115,7 @@ func (m *Model) onSessionOp(msg sessionOpDoneMsg) tea.Cmd {
 //
 // 正则写错时返回错误说明，列表显示为空。
 func (b *sessionBrowser) matcher() (func([]string) bool, string) {
-	q := strings.TrimSpace(b.query)
+	q := strings.TrimSpace(b.query.text)
 	anyField := func(f func(string) bool) func([]string) bool {
 		return func(fields []string) bool { return slices.ContainsFunc(fields, f) }
 	}
@@ -175,12 +170,7 @@ func (b *sessionBrowser) selected() (SessionInfo, bool) {
 	if len(v) == 0 {
 		return SessionInfo{}, false
 	}
-	return v[min(b.cursor, len(v)-1)], true
-}
-
-func (b *sessionBrowser) move(d int) {
-	n := len(b.visible())
-	b.cursor = min(max(b.cursor+d, 0), max(n-1, 0))
+	return v[min(b.nav.cursor, len(v)-1)], true
 }
 
 // sessionKey 在浏览器打开时处理按键，返回 true 表示已消费。
@@ -196,45 +186,30 @@ func (m *Model) sessionKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		if k.Text == "y" || k.Text == "Y" {
 			return true, m.sessionOp(b.target, "")
 		}
-		b.note, b.noteOK = "已取消删除", false
+		b.note.set("已取消删除", false)
 		return true, nil
 	case modeRename:
 		switch key {
 		case "esc", "ctrl+c":
-			b.mode, b.note, b.noteOK = modeBrowse, "已取消重命名", false
+			b.mode = modeBrowse
+			b.note.set("已取消重命名", false)
 		case "enter":
 			b.mode = modeBrowse
-			name := strings.TrimSpace(b.edit)
-			return true, m.sessionOp(b.target, "rename:"+name)
-		case "backspace":
-			if r := []rune(b.edit); len(r) > 0 {
-				b.edit = string(r[:len(r)-1])
-			}
-		case "ctrl+u":
-			b.edit = ""
+			return true, m.sessionOp(b.target, "rename:"+strings.TrimSpace(b.edit.text))
 		default:
-			b.edit += k.Text
+			b.edit.key(k)
 		}
 		return true, nil
 	}
 
-	b.note = ""
+	b.note = panelNote{}
+	if b.nav.key(key, len(b.visible()), m.browserRows(), navKeys{}) { // Ctrl+P / Ctrl+N 另有用途，字母要进搜索框
+		return true, nil
+	}
 	switch key {
 	case "esc", "ctrl+c":
 		m.browser = nil
 		m.status = "已取消恢复会话"
-	case "up":
-		b.move(-1)
-	case "down":
-		b.move(1)
-	case "pgup":
-		b.move(-m.browserRows())
-	case "pgdown":
-		b.move(m.browserRows())
-	case "home":
-		b.cursor = 0
-	case "end":
-		b.move(1 << 30)
 	case "tab":
 		b.all = !b.all
 		if sel, ok := b.selected(); ok {
@@ -242,26 +217,26 @@ func (m *Model) sessionKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 		return true, m.loadSessions()
 	case "ctrl+s":
-		b.sortBy, b.cursor = (b.sortBy+1)%len(sortNames), 0
+		b.sortBy, b.nav.cursor = (b.sortBy+1)%len(sortNames), 0
 	case "ctrl+n":
-		b.named, b.cursor = !b.named, 0
+		b.named, b.nav.cursor = !b.named, 0
 	case "ctrl+p":
 		b.showPath = !b.showPath
 	case "ctrl+r":
 		if sel, ok := b.selected(); ok {
-			b.mode, b.target, b.edit = modeRename, sel, sel.Name
+			b.mode, b.target, b.edit = modeRename, sel, lineEdit{text: sel.Name}
 		}
 	case "ctrl+d":
 		sel, ok := b.selected()
 		switch {
 		case !ok:
 		case sel.Current:
-			b.note, b.noteOK = "这是当前正在使用的会话，不能删除；先 /new 开一个新会话", false
+			b.note.set("这是当前正在使用的会话，不能删除；先 /new 开一个新会话", false)
 		default:
 			b.mode, b.target = modeConfirm, sel
 		}
 	case "ctrl+o":
-		b.archived, b.cursor = !b.archived, 0
+		b.archived, b.nav.cursor = !b.archived, 0
 		return true, m.loadSessions()
 	case "ctrl+a":
 		sel, ok := b.selected()
@@ -270,7 +245,7 @@ func (m *Model) sessionKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		case b.archived:
 			return true, m.sessionOp(sel, "unarchive")
 		case sel.Current:
-			b.note, b.noteOK = "这是当前正在使用的会话，不能归档；先 /new 开一个新会话", false
+			b.note.set("这是当前正在使用的会话，不能归档；先 /new 开一个新会话", false)
 		default:
 			return true, m.sessionOp(sel, "archive")
 		}
@@ -280,7 +255,7 @@ func (m *Model) sessionKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 			return true, nil
 		}
 		if b.archived {
-			b.note, b.noteOK = "归档的会话要先按 Ctrl+A 取消归档，才能恢复", false
+			b.note.set("归档的会话要先按 Ctrl+A 取消归档，才能恢复", false)
 			return true, nil
 		}
 		m.browser = nil
@@ -290,15 +265,9 @@ func (m *Model) sessionKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 		m.follow = true
 		return true, m.startResume(sel.Path)
-	case "backspace":
-		if r := []rune(b.query); len(r) > 0 {
-			b.query, b.cursor = string(r[:len(r)-1]), 0
-		}
-	case "ctrl+u":
-		b.query, b.cursor = "", 0
 	default:
-		if k.Text != "" {
-			b.query, b.cursor = b.query+k.Text, 0
+		if b.query.key(k) {
+			b.nav.cursor = 0
 		}
 	}
 	return true, nil
@@ -345,18 +314,18 @@ func (m *Model) pasteIntoBrowser(text string) bool {
 	if b == nil {
 		return false
 	}
-	text = strings.Join(strings.Fields(text), " ")
 	switch b.mode {
 	case modeRename:
-		b.edit += text
+		b.edit.paste(text)
 	case modeBrowse:
-		b.query, b.cursor = b.query+text, 0
+		b.query.paste(text)
+		b.nav.cursor = 0
 	}
 	return true
 }
 
 // browserRows 是列表最多显示的行数：屏幕越高显示越多，但至少 3 行，最多 12 行。
-func (m *Model) browserRows() int { return min(max(m.h-14, 3), 12) }
+func (m *Model) browserRows() int { return m.panelRows(14, 12) }
 
 var (
 	styBrowseTitle = lipgloss.NewStyle().Bold(true)
@@ -407,17 +376,15 @@ func (m *Model) browserView(w int) string {
 		styFaint.Render(`Tab 范围 · re:<正则> 正则 · "短语" 精确 · ↑↓ 选择 · `+enter+" · "+area+" · Esc 关闭"),
 		styFaint.Render(second))
 
-	caret := styReverse.Render(" ")
 	switch b.mode {
 	case modeRename:
-		lines = append(lines, styWarn.Render("重命名（Enter 保存，留空清除名字，Esc 取消）> ")+b.edit+caret)
+		lines = append(lines, styWarn.Render("重命名（Enter 保存，留空清除名字，Esc 取消）> ")+b.edit.text+caret)
 	default:
-		lines = append(lines, "> "+b.query+caret)
+		lines = append(lines, "> "+b.query.text+caret)
 	}
 
 	_, qerr := b.matcher()
 	v := b.visible()
-	rows := m.browserRows()
 	switch {
 	case b.loading && len(b.items) == 0:
 		lines = append(lines, styFaint.Render("  正在读取会话…"))
@@ -436,41 +403,18 @@ func (m *Model) browserView(w int) string {
 	case len(v) == 0:
 		lines = append(lines, styFaint.Render("  没有匹配的会话。"))
 	default:
-		b.cursor = min(b.cursor, len(v)-1)
-		// 光标移出可见区域时才滚动，翻看时列表不会每按一下就跳。
-		if b.cursor < b.offset {
-			b.offset = b.cursor
-		}
-		if b.cursor >= b.offset+rows {
-			b.offset = b.cursor - rows + 1
-		}
-		b.offset = max(min(b.offset, len(v)-rows), 0)
+		from, to := b.nav.window(len(v), m.browserRows())
 		now := m.now()
-		for i := b.offset; i < min(b.offset+rows, len(v)); i++ {
-			lines = append(lines, b.row(v[i], i == b.cursor, now, w))
+		for i := from; i < to; i++ {
+			lines = append(lines, b.row(v[i], i == b.nav.cursor, now, w))
 		}
 	}
 
-	var foot string
-	if len(v) > 0 {
-		foot = styFaint.Render(fmt.Sprintf("(%d/%d)", b.cursor+1, len(v)))
-	}
-	switch {
-	case b.mode == modeConfirm:
+	foot := panelFooter(b.nav.cursor, len(v), "", b.note)
+	if b.mode == modeConfirm {
 		foot = styWarn.Render("删除「" + oneLineTitle(b.target.Title(), 30) + "」？会删掉会话记录和图片，按 y 确认，其他键取消")
-	case b.note != "" && b.noteOK:
-		foot += "  " + styOK.Render(b.note)
-	case b.note != "":
-		foot += "  " + styWarn.Render(b.note)
 	}
-	if foot != "" {
-		lines = append(lines, foot)
-	}
-
-	for i, l := range lines {
-		lines[i] = ansi.Truncate(l, w, "…")
-	}
-	return strings.Join(lines, "\n")
+	return panelView(append(lines, foot), w)
 }
 
 // row 渲染一行：标题（起过名字的用青色）、可选的工作目录，右边是轮数和最近使用时间。

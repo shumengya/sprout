@@ -68,8 +68,8 @@ func TestTreePanelNavigate(t *testing.T) {
 	m := openTree(t, f)
 	s := plain(m)
 	mustContain(t, s, "会话树", "改问2", "问3", "← 当前")
-	if p := m.treePick; p.rows[p.cursor].node.Turn != 5 {
-		t.Fatalf("光标应停在当前位置，得到第 %d 轮", p.rows[p.cursor].node.Turn)
+	if p := m.treePick; p.rows[p.nav.cursor].node.Turn != 5 {
+		t.Fatalf("光标应停在当前位置，得到第 %d 轮", p.rows[p.nav.cursor].node.Turn)
 	}
 
 	// 在当前位置上按 Enter：什么都不做，直接关闭。
