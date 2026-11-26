@@ -133,9 +133,23 @@ func (m *Model) scrollHint() string {
 	if m.follow {
 		return ""
 	}
-	s := fmt.Sprintf("历史 %d%%，End 回到底部", int(m.vp.ScrollPercent()*100))
+	s := fmt.Sprintf("历史 %d%%，点击或 End 回到底部", int(m.vp.ScrollPercent()*100))
 	if m.unseen {
 		s += "，有新内容"
 	}
 	return styWarn.Render(s)
+}
+
+// onScrollHint 报告屏幕坐标 (x, y) 是否落在历史提示上。提示的位置与 View 一致：
+// 有活动行时叠在活动行右端，否则叠在对话区最后一行右端。
+func (m *Model) onScrollHint(x, y int) bool {
+	hint := m.scrollHint()
+	if hint == "" {
+		return false
+	}
+	row := m.vp.Height() - 1
+	if m.activityLine() != "" {
+		row = m.vp.Height()
+	}
+	return y == row && x >= m.w-min(ansi.StringWidth(hint), m.w)
 }

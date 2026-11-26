@@ -96,6 +96,10 @@ func (m *Model) onMouseClick(msg tea.MouseClickMsg) {
 	if msg.Button != tea.MouseLeft {
 		return // 右键等不开始拖选
 	}
+	if m.onScrollHint(msg.X, msg.Y) {
+		m.scrollBottom() // 点的是右下角的历史提示：回到底部并恢复跟随
+		return
+	}
 	if m.inInput(msg.Y) {
 		if m.in.Value() == "" {
 			return // 空输入框里显示的是占位提示，不是可复制的文字

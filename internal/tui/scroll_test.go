@@ -268,3 +268,28 @@ func TestWelcomeHintMentionsScrolling(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 100, 24)
 	mustContain(t, plain(m), "PgUp / PgDn", "鼠标滚轮", "/help")
 }
+
+// 右下角的历史提示可以点：点中它回到底部并恢复跟随，点同一行别处不受影响。
+func TestClickScrollHintJumpsToBottom(t *testing.T) {
+	m := scrolled(t)
+	m.scrollBy(-10)
+	row := m.vp.Height() - 1
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 0, Y: row})
+	m.Update(tea.MouseReleaseMsg{Button: tea.MouseLeft, X: 0, Y: row})
+	if m.follow {
+		t.Fatal("点提示以外的地方不该回到底部")
+	}
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: m.w - 2, Y: row})
+	if !m.follow || !m.vp.AtBottom() || m.sel.dragging {
+		t.Fatalf("点中提示应回到底部且不开始拖选: follow=%v sel=%+v", m.follow, m.sel)
+	}
+
+	// 有活动行时提示叠在活动行上，点那一行。
+	m.scrollBy(-10)
+	m.status = "已复制"
+	m.refresh()
+	m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: m.w - 2, Y: m.vp.Height()})
+	if !m.follow {
+		t.Fatal("提示在活动行上时点中也应回到底部")
+	}
+}
