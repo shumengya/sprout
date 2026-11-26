@@ -36,6 +36,7 @@ const helpText = `快捷键
   /image 路径          附加一张图片到下一条消息；/image 查看待发送的图片，/image clear 清空
                       消息里直接写现有图片文件的路径（png / jpeg / gif / webp）也会自动附上
                       Ctrl+V 或 Alt+V 粘贴剪贴板里的图片（截图、复制的图片或图片文件）
+  /title [all]        让模型总结当前会话并起标题；all 给当前目录下还没起名的会话逐个起标题
   /resume             打开会话浏览器，可搜索、重命名、删除（按键提示在浏览器里）；/resume 选择器 直接恢复
   /think              展开 / 折叠全部思考过程；点击单条思考过程或工具调用可以单独展开或收起
   /mouse              开关鼠标上报（滚轮、对话区与输入框的拖选复制；关闭后改用终端自带的选中）
@@ -70,6 +71,9 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 	case "/compact":
 		m.follow = true
 		return true, m.compactCmd(strings.TrimSpace(arg))
+	case "/title":
+		m.follow = true
+		return true, m.titleCmd(strings.TrimSpace(arg))
 	case "/image":
 		return true, m.imageCmd(strings.TrimSpace(arg))
 	case "/install-sprout", "/uninstall-sprout":

@@ -392,6 +392,8 @@ func (m *Model) busyLabel() string {
 	switch {
 	case m.compacting:
 		label = "压缩上下文"
+	case m.titling != nil:
+		label = m.titling.label()
 	case len(names) == 1:
 		label = "执行 " + names[0]
 	case len(names) > 1:

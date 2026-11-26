@@ -180,6 +180,24 @@ func TestValidateDefault(t *testing.T) {
 	}
 }
 
+// titleModel 可以不写；写了就和 default 一样必须指向已定义的模型。
+func TestValidateTitleModel(t *testing.T) {
+	prov := Provider{Protocol: ProtocolChat, BaseURL: "https://x.test", Models: map[string]Model{"m": {}}}
+	for ref, want := range map[string]string{
+		"":      "",
+		"p/m":   "",
+		"pm":    `titleModel "pm" 必须是 provider/model 形式`,
+		"q/m":   `titleModel 引用的 provider "q" 不存在`,
+		"p/zzz": `titleModel 引用的模型 "zzz" 不在 provider "p" 下`,
+	} {
+		f := &File{Default: "p/m", TitleModel: ref, Providers: map[string]Provider{"p": prov}}
+		joined := strings.Join(f.problems(), "\n")
+		if want == "" && joined != "" || want != "" && !strings.Contains(joined, want) {
+			t.Errorf("titleModel=%q: 期望 %q，得到 %q", ref, want, joined)
+		}
+	}
+}
+
 func TestValidateEmptyProviders(t *testing.T) {
 	f := &File{Default: "p/m"}
 	if !strings.Contains(strings.Join(f.problems(), "\n"), "providers 不能为空") {

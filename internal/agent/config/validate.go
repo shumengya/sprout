@@ -27,6 +27,16 @@ func (e *ValidationError) Error() string {
 func (f *File) problems() []string {
 	var out []string
 	add := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
+	// checkRef 检查 default、titleModel 这类 provider/model 引用是否指向已定义的模型。
+	checkRef := func(key, ref string) {
+		if pn, mn, ok := splitRef(ref); !ok {
+			add("%s %q 必须是 provider/model 形式", key, ref)
+		} else if p, ok := f.Providers[pn]; !ok {
+			add("%s 引用的 provider %q 不存在", key, pn)
+		} else if _, ok := p.Models[mn]; !ok {
+			add("%s 引用的模型 %q 不在 provider %q 下", key, mn, pn)
+		}
+	}
 
 	if len(f.Providers) == 0 {
 		add("providers 不能为空，至少定义一个 provider")
@@ -73,12 +83,11 @@ func (f *File) problems() []string {
 
 	if f.Default == "" {
 		add("default 不能为空，格式为 provider/model")
-	} else if pn, mn, ok := splitRef(f.Default); !ok {
-		add("default %q 必须是 provider/model 形式", f.Default)
-	} else if p, ok := f.Providers[pn]; !ok {
-		add("default 引用的 provider %q 不存在", pn)
-	} else if _, ok := p.Models[mn]; !ok {
-		add("default 引用的模型 %q 不在 provider %q 下", mn, pn)
+	} else {
+		checkRef("default", f.Default)
+	}
+	if f.TitleModel != "" {
+		checkRef("titleModel", f.TitleModel)
 	}
 	return out
 }

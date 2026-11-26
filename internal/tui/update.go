@@ -117,6 +117,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refresh()
 		return m, nil
 
+	case titleDoneMsg:
+		m.onTitleDone(msg)
+		m.refresh()
+		return m, nil
+
 	case sessionsLoadedMsg:
 		m.onSessionsLoaded(msg)
 		return m, nil
@@ -203,7 +208,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case spinner.TickMsg:
-		if !m.running && !m.compacting { // 停止转发即停止动画，不会残留空转的定时器
+		if !m.running && !m.compacting && m.titling == nil { // 停止转发即停止动画，不会残留空转的定时器
 			return m, nil
 		}
 		var cmd tea.Cmd
@@ -252,7 +257,7 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.clearSel() // 内容已经在选中时复制过了；继续操作就让高亮消失
 	switch k.String() {
 	case "ctrl+c":
-		if m.running || m.compacting {
+		if m.running || m.compacting || m.titling != nil {
 			m.cancel()
 			m.status = "正在取消…"
 			return m, nil
@@ -261,7 +266,7 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		// Esc 取消生成，和多数终端 agent 一致；Ctrl+C 保留为习惯用法。
 		// 候选列表或选择器打开时 Esc 已被它们接管，到这里说明没有面板占用。
-		if m.running || m.compacting {
+		if m.running || m.compacting || m.titling != nil {
 			m.cancel()
 			m.status = "正在取消…"
 		}
@@ -303,6 +308,9 @@ func (m *Model) submit() (tea.Model, tea.Cmd) {
 		return m, nil
 	case m.compacting:
 		m.status = "正在压缩上下文，请稍候，或按 Esc 取消"
+		return m, nil
+	case m.titling != nil:
+		m.status = "正在起标题，请稍候，或按 Esc 取消"
 		return m, nil
 	case m.opts.Disabled != "":
 		m.status = "无法发送：" + firstLine(m.opts.Disabled)
@@ -423,7 +431,7 @@ func (m *Model) unqueueFirst() *entry {
 // startQueued 在本轮结束后发出队首那条。还在忙或队列为空时返回 nil。
 // 排队内容是用户主动提交的，上一轮被取消也照发：取消的是那一轮的回答，不是这些提问。
 func (m *Model) startQueued() tea.Cmd {
-	if m.running || m.resuming || m.switching || m.compacting {
+	if m.busy() {
 		return nil
 	}
 	in, ok := m.queue.pop()

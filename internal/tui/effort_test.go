@@ -146,7 +146,7 @@ func TestInfoLineShowsEffortOnlyWhenDeclared(t *testing.T) {
 	m := effortModel(t, testEfforts())
 	mustContain(t, plain(m), "思考强度 high")
 
-	m = newSized(t, Options{Runner: scriptRunner()}, 100, 30)
+	m = newSized(t, Options{Runner: scriptRunner()}, 100, 40) // 帮助比 30 行长，/effort 在上半部分
 	if strings.Contains(plain(m), "思考强度") {
 		t.Error("没声明 effort 时信息栏不应显示档位")
 	}

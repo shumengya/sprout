@@ -21,9 +21,11 @@ var Protocols = []string{ProtocolChat, ProtocolResponses, ProtocolAnthropic, Pro
 
 // File 对应 models.jsonc 的顶层结构。
 type File struct {
-	Default   string              `json:"default"`
-	Providers map[string]Provider `json:"providers"`
-	Shell     Shell               `json:"shell"`
+	Default string `json:"default"`
+	// TitleModel 是 /title 起会话标题用的模型（provider/model）；空表示用当前对话的模型。
+	TitleModel string              `json:"titleModel"`
+	Providers  map[string]Provider `json:"providers"`
+	Shell      Shell               `json:"shell"`
 }
 
 // Provider 是一个模型渠道商。

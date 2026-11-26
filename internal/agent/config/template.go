@@ -14,6 +14,8 @@ const Template = `// Sprout 模型配置（JSONC：支持 // 和 /* */ 注释，
 {
   // 默认使用的模型，格式为 "provider名/模型名"，两边都必须在下面定义过。
   "default": "deepseek/deepseek-flash",
+  // 给会话起标题（/title）用的模型，格式同 default；不写就用当前对话的模型。适合填一个便宜、快的小模型。
+  // "titleModel": "deepseek/deepseek-flash",
 
   "providers": {
     "deepseek": {
