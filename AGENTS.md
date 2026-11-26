@@ -84,6 +84,8 @@ go vet ./...
 - 数据目录用 `os.Executable()` 定位，`go run` 时二进制在临时目录；开发时显式传 `--data-dir ./data/.sprout`，不要用 cwd 当默认。目录不可写时明确报错，不要静默回退到 `~/.sprout`。
 - `internal/webui` 只依赖标准库、只收发 JSON-RPC 的行，不 import `internal/agent` 或 `internal/rpc`；WebUI 要的新能力先加到 `sprout serve` 的方法里（同步 `docs/rpc.md`），再在前端用。它的安全校验（只监听本机、令牌 Cookie、`Host` / `Origin` / `X-Sprout` 检查、`/api/files` 路径限制、Markdown 净化与外部图片拦截）都有测试，默认完全权限下它们就是远程执行的门，别为方便调试放宽。
 - 前端的对话区只有一个纯函数 reducer（`web/src/state/transcript.ts`），实时事件和快照、恢复会话的历史都走它，规则以 TUI 的 `onEvent` 为准；改 TUI 的事件显示规则时同步改它和它的测试。
+- TUI 新面板复用 `internal/tui/widget.go` 的 `listNav`、`lineEdit`、`panelFooter` 等部件，确认操作用 `popup.go` 的 `confirmPopup`（默认停在取消），别再各写一套光标滚动和“按 y 确认”。弹窗打开时按键优先级仅次于 MCP 输入请求（`onKey` 里 `askKey` 之后），鼠标、粘贴也归它。
+- 在后台让模型处理一批会话这类长任务（`/title`、`/tidy`）走 `internal/tui/chore.go` 的 `startChore` / `endChore`：`m.chore` 计入 `busy()`，热加载 `models.jsonc`、重建 agent、发送、排队都会等它结束，cmd 层因此可以不加锁读 `a.cfg`；另起一个忙碌标记就得把 `busy()`、Esc 取消、活动行、状态栏一处处补齐。
 - 所有路径处理用 `filepath`，不要手拼 `/` 或 `\`。
 
 ## 完成标准
