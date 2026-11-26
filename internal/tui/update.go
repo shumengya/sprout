@@ -75,7 +75,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.PasteMsg:
-		if m.pasteIntoBrowser(msg.Content) {
+		if m.pasteIntoBrowser(msg.Content) || m.pasteIntoSkills(msg.Content) {
 			return m, nil
 		}
 		// 剪贴板里只有图片时，有的终端拦下 Ctrl+V 后送来一次空粘贴：这时去读剪贴板里的图片。

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -190,27 +191,78 @@ func insertMember(text []byte, obj *hujson.Value, key, value string) []byte {
 	return out
 }
 
+// removeMember 删掉对象里的键 key，与 insertMember 对称：多行对象删掉它独占的整行（含行尾注释），
+// 被删的是最后一个成员时去掉前一个成员后面的逗号，单行对象连同前面的逗号一起删。
+func removeMember(text []byte, obj *hujson.Value, key string) []byte {
+	o, ok := obj.Value.(*hujson.Object)
+	if !ok {
+		return text
+	}
+	idx := slices.IndexFunc(o.Members, func(m hujson.ObjectMember) bool {
+		lit, ok := m.Name.Value.(hujson.Literal)
+		return ok && string(lit) == `"`+key+`"`
+	})
+	if idx < 0 {
+		return text
+	}
+	m := o.Members[idx]
+	from, to := m.Name.StartOffset, m.Value.EndOffset
+	if i := commaIndex(text[to : obj.EndOffset-1]); i >= 0 {
+		to += i + 1 // 值后面紧跟的逗号归这个成员
+	} else if idx > 0 {
+		// 最后一个成员：逗号在前一个成员后面
+		prevEnd := o.Members[idx-1].Value.EndOffset
+		if i := commaIndex(text[prevEnd:from]); i >= 0 {
+			comma := prevEnd + i
+			if len(bytes.TrimSpace(text[comma+1:from])) == 0 {
+				from = comma // 单行对象：连逗号和空白一起删
+			} else {
+				text = splice(text, comma, comma+1, "")
+				from, to = from-1, to-1
+			}
+		}
+	}
+	lineAt := lineFrom(text, from)
+	if len(bytes.TrimSpace(text[lineAt:from])) == 0 {
+		// 成员独占一行：行尾只剩空白或注释时整行删掉
+		end := len(text)
+		if j := bytes.IndexByte(text[to:], '\n'); j >= 0 {
+			end = to + j + 1
+		}
+		if rest := bytes.TrimSpace(text[to:end]); len(rest) == 0 || bytes.HasPrefix(rest, []byte("//")) {
+			return splice(text, lineAt, end, "")
+		}
+	}
+	for to < len(text) && (text[to] == ' ' || text[to] == '\t') {
+		to++
+	}
+	return splice(text, from, to, "")
+}
+
 // hasComma 报告两个位置之间（不含注释）是否有逗号。
-func hasComma(b []byte) bool {
+func hasComma(b []byte) bool { return commaIndex(b) >= 0 }
+
+// commaIndex 返回 b 里第一个不在注释中的逗号的下标，没有时返回 -1。
+func commaIndex(b []byte) int {
 	for i := 0; i < len(b); i++ {
 		switch {
 		case b[i] == ',':
-			return true
+			return i
 		case b[i] == '/' && i+1 < len(b) && b[i+1] == '/':
 			j := bytes.IndexByte(b[i:], '\n')
 			if j < 0 {
-				return false
+				return -1
 			}
 			i += j
 		case b[i] == '/' && i+1 < len(b) && b[i+1] == '*':
 			j := bytes.Index(b[i+2:], []byte("*/"))
 			if j < 0 {
-				return false
+				return -1
 			}
 			i += j + 3
 		}
 	}
-	return false
+	return -1
 }
 
 // lineFrom 返回 pos 所在行的行首下标。

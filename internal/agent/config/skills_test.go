@@ -59,6 +59,52 @@ func TestSetSkillEnabledKeepsComments(t *testing.T) {
 	}
 }
 
+// 删掉一条登记：其余条目、注释、缩进和别的键原样保留，删最后一条也不留下多余的逗号。
+func TestRemoveSkillKeepsRest(t *testing.T) {
+	const head = "\xEF\xBB\xBF{\n  // 我的技能\n  \"skills\": {\n"
+	const tail = "  },\n  \"scanAgents\": false\n}\n"
+	a := `    "a": {"path": "D:/a", "enable": true}` // 后面接逗号或注释
+	cases := []struct {
+		name, body, remove, want string
+	}{
+		{"中间一条", a + ", // 常用\n    \"b\": {\"path\": \"D:/b\", \"enable\": false}, // 旧的\n    \"c\": {\"path\": \"D:/c\", \"enable\": true}\n",
+			"b", a + ", // 常用\n    \"c\": {\"path\": \"D:/c\", \"enable\": true}\n"},
+		{"最后一条", a + ",\n    \"c\": {\"path\": \"D:/c\", \"enable\": true}\n", "c", a + "\n"},
+		{"最后一条且前一条带注释", a + ", // 常用\n    \"c\": {\"path\": \"D:/c\", \"enable\": true}\n", "c", a + " // 常用\n"},
+		{"唯一一条", a + "\n", "a", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeSkills(t, head+tc.body+tail)
+			if err := RemoveSkill(path, tc.remove); err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := os.ReadFile(path)
+			if got := string(raw); got != head+tc.want+tail {
+				t.Errorf("结果不对:\n%s\n期望:\n%s", got, head+tc.want+tail)
+			}
+			if err := RemoveSkill(path, tc.remove); err == nil {
+				t.Error("删除未注册的技能应报错")
+			}
+		})
+	}
+}
+
+func TestRemoveSkillInline(t *testing.T) {
+	for remove, want := range map[string]string{
+		"a": `{"skills": {"b": {"path": "D:/b", "enable": true}}}`,
+		"b": `{"skills": {"a": {"path": "D:/a", "enable": true}}}`,
+	} {
+		path := writeSkills(t, `{"skills": {"a": {"path": "D:/a", "enable": true}, "b": {"path": "D:/b", "enable": true}}}`)
+		if err := RemoveSkill(path, remove); err != nil {
+			t.Fatal(err)
+		}
+		if raw, _ := os.ReadFile(path); string(raw) != want {
+			t.Errorf("删除 %s 后:\n%s\n期望:\n%s", remove, raw, want)
+		}
+	}
+}
+
 func TestSetSkillEnabledUnknownSkill(t *testing.T) {
 	path := writeSkills(t, `{"skills": {"a": {"path": "D:/a", "enable": true}}}`)
 	if err := SetSkillEnabled(path, "nope", false); err == nil {

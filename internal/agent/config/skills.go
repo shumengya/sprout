@@ -171,6 +171,17 @@ func AddSkill(path, name, dir string) (bool, error) {
 	return true, nil
 }
 
+// RemoveSkill 把技能 name 从注册表里删掉，技能文件不动。
+func RemoveSkill(path, name string) error {
+	return editJSONC(path, "skills.jsonc", nil, func(text []byte, v *hujson.Value) ([]byte, error) {
+		obj := v.Find("/skills")
+		if obj == nil || findMember(obj, name) == nil {
+			return nil, fmt.Errorf("skills.jsonc 里没有注册技能 %q", name)
+		}
+		return removeMember(text, obj, name), nil
+	}, checkSkills)
+}
+
 // addSkillMember 在 /skills 下插入一条技能。没有 skills 对象时先补一个空对象。
 //
 // 每次改完都重新解析，后续插入的字节偏移才不会失效。

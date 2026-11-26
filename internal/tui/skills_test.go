@@ -28,6 +28,16 @@ func (f *fakeSkills) SetSkill(name string, enable bool) (string, error) {
 	return f.notice, f.err
 }
 
+func (f *fakeSkills) AddSkill(path string) (string, error) {
+	f.calls = append(f.calls, "add:"+path)
+	return f.notice, f.err
+}
+
+func (f *fakeSkills) RemoveSkill(name string) (string, error) {
+	f.calls = append(f.calls, "remove:"+name)
+	return f.notice, f.err
+}
+
 func (f *fakeSkills) Rescan() (string, error) {
 	f.calls = append(f.calls, "rescan")
 	return f.notice, f.err
@@ -206,6 +216,63 @@ func TestSkillsPanelTogglesScanAgents(t *testing.T) {
 	m.in.SetValue("/skills")
 	m.Update(keyEnter)
 	mustContain(t, plain(m), ".agents 自动加载：关")
+}
+
+// n 打开路径输入，键入与粘贴都进输入行，Enter 交给实现；Esc 取消不发操作。
+func TestSkillsPanelAddsSkill(t *testing.T) {
+	f := &fakeSkills{skills: skillList(), notice: "已添加技能：pdf"}
+	m := openSkills(t, f)
+	m.Update(typed("n"))
+	mustContain(t, plain(m), "技能目录")
+	m.Update(typed("D:/sk"))
+	m.Update(tea.PasteMsg{Content: "ills/pdf\n"})
+	m.Update(typed("a")) // 输入中的字母不触发面板快捷键
+	_, cmd := m.Update(keyEnter)
+	runCmd(m, cmd)
+	if len(f.calls) != 1 || f.calls[0] != "add:D:/skills/pdfa" {
+		t.Fatalf("calls = %v", f.calls)
+	}
+	mustContain(t, plain(m), "已添加技能：pdf")
+
+	m.Update(typed("n"))
+	m.Update(typed("x"))
+	m.Update(keyEsc)
+	if m.skillPick == nil || m.skillPick.adding || len(f.calls) != 1 {
+		t.Errorf("Esc 应只取消输入: picker=%v calls=%v", m.skillPick, f.calls)
+	}
+}
+
+// d 删除登记要先按 y 确认；其他键取消。
+func TestSkillsPanelRemovesSkill(t *testing.T) {
+	f := &fakeSkills{skills: skillList()}
+	m := openSkills(t, f)
+	m.Update(typed("d"))
+	mustContain(t, plain(m), "删除技能 lark 的登记")
+	m.Update(typed("n"))
+	if len(f.calls) != 0 || m.skillPick.adding {
+		t.Fatalf("取消确认不该调用实现或进入输入: calls=%v", f.calls)
+	}
+	mustContain(t, plain(m), "已取消删除")
+
+	m.Update(typed("d"))
+	_, cmd := m.Update(typed("y"))
+	runCmd(m, cmd)
+	if len(f.calls) != 1 || f.calls[0] != "remove:lark" {
+		t.Errorf("calls = %v", f.calls)
+	}
+}
+
+// 加载失败的登记在面板里标出来，不计入已启用，也不出现在 /技能名 候选里。
+func TestSkillsPanelShowsBroken(t *testing.T) {
+	f := &fakeSkills{skills: append(skillList(), SkillInfo{Name: "larkold", Source: "全局", Enabled: true, Broken: "找不到 C:/old/SKILL.md"})}
+	m := openSkills(t, f)
+	mustContain(t, plain(m), "✗", "larkold", "未加载：找不到 C:/old/SKILL.md", "已启用 1/3")
+	m.Update(keyEsc)
+	m.in.SetValue("/lark")
+	m.syncSuggest()
+	if len(m.sug.items) != 1 {
+		t.Errorf("候选 = %+v", m.sug.items)
+	}
 }
 
 // /技能名 任务 手动触发：发出去的是技能正文 + 任务，对话区保留用户的原始输入。

@@ -435,3 +435,121 @@ func TestSkillStoreTrigger(t *testing.T) {
 		t.Errorf("停用后应报错，得到 %v", err)
 	}
 }
+
+func panelByName(store skillStore) map[string]tui.SkillInfo {
+	out := map[string]tui.SkillInfo{}
+	for _, sk := range store.Skills() {
+		out[sk.Name] = sk
+	}
+	return out
+}
+
+// 技能从 ~/.agents/skills 挪进数据目录 skills/ 后：旧登记指向的目录没了，面板里要能看到它（哪怕 scanAgents 关着），
+// 删掉旧登记后同名技能按新位置登记并加载。
+func TestSkillStoreRemoveStaleEntryPicksUpMovedSkill(t *testing.T) {
+	dataDir, home := t.TempDir(), t.TempDir()
+	old := filepath.Join(home, ".agents", "skills", "lark")
+	if err := os.WriteFile(config.SkillsPath(dataDir), []byte(`{
+  "skills": {
+    "lark": {"path": `+strconv.Quote(filepath.ToSlash(old))+`, "enable": true}
+  },
+  "scanAgents": false
+}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(dataDir, "skills", "lark")
+	writeSkillAt(t, moved, "lark")
+
+	a := &app{dataDir: dataDir, env: env{home: home}}
+	store := skillStore{a: a}
+	if _, err := store.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if got := panelByName(store)["lark"]; got.Broken == "" || len(a.activeSkills()) != 0 {
+		t.Fatalf("旧登记应标为加载失败: %+v / active=%d", got, len(a.activeSkills()))
+	}
+
+	notice, err := store.RemoveSkill("lark")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(notice, "已按新位置登记") {
+		t.Errorf("提示 = %q", notice)
+	}
+	got := panelByName(store)["lark"]
+	if got.Broken != "" || !got.Enabled || len(a.activeSkills()) != 1 {
+		t.Errorf("删除旧登记后应加载新位置: %+v", got)
+	}
+	if dir := a.skillCfg.dirOf("lark", dataDir); !strings.EqualFold(filepath.Clean(dir), moved) {
+		t.Errorf("新登记 = %q，期望 %q", dir, moved)
+	}
+	if !a.skillsDirty {
+		t.Error("删除后应标记待重建")
+	}
+}
+
+// 扫描目录里还在的技能不让删登记：删了下次扫描又会加回来。
+func TestSkillStoreRemoveRefusesScannedSkill(t *testing.T) {
+	dataDir := t.TempDir()
+	writeSkillAt(t, filepath.Join(dataDir, "skills", "demo"), "demo")
+	a := &app{dataDir: dataDir}
+	store := skillStore{a: a}
+	if _, err := store.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RemoveSkill("demo"); err == nil || !strings.Contains(err.Error(), "停用") {
+		t.Errorf("应拒绝并建议停用，得到 %v", err)
+	}
+	if _, ok := a.skillCfg.Entry("demo"); !ok {
+		t.Error("登记不该被删")
+	}
+	if _, err := store.RemoveSkill("nope"); err == nil {
+		t.Error("没登记的技能应报错")
+	}
+}
+
+// 手动添加：单个技能目录、含多个技能的目录都行；手动登记的技能可以再删掉；同名冲突不覆盖旧登记。
+func TestSkillStoreAddSkill(t *testing.T) {
+	dataDir, cwd, ext := t.TempDir(), t.TempDir(), t.TempDir()
+	writeSkillAt(t, filepath.Join(ext, "alpha"), "alpha")
+	writeSkillAt(t, filepath.Join(ext, "group", "beta"), "beta")
+	a := &app{dataDir: dataDir, cwd: cwd}
+	store := skillStore{a: a}
+	if _, err := store.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+
+	notice, err := store.AddSkill(`"` + filepath.Join(ext, "alpha") + `"`)
+	if err != nil || !strings.Contains(notice, "已添加技能：alpha") {
+		t.Fatalf("添加单个技能: %q / %v", notice, err)
+	}
+	notice, err = store.AddSkill(ext) // 目录本身没有 SKILL.md：登记下面的全部技能
+	if err != nil || !strings.Contains(notice, "已添加技能：beta") || !strings.Contains(notice, "已在注册表里：alpha") {
+		t.Fatalf("添加技能集合: %q / %v", notice, err)
+	}
+	if n := len(a.activeSkills()); n != 2 {
+		t.Errorf("应加载 2 个技能，得到 %d", n)
+	}
+
+	// 同名但不同目录：不覆盖，提示先删旧登记。
+	other := filepath.Join(cwd, "other", "alpha")
+	writeSkillAt(t, other, "alpha")
+	if _, err := store.AddSkill(filepath.Join("other", "alpha")); err == nil || !strings.Contains(err.Error(), "先按 d 删掉旧登记") {
+		t.Errorf("同名冲突应报错，得到 %v", err)
+	}
+	if _, err := store.RemoveSkill("alpha"); err != nil {
+		t.Fatalf("手动登记的技能应能删除: %v", err)
+	}
+	if notice, err := store.AddSkill(filepath.Join("other", "alpha")); err != nil || !strings.Contains(notice, "已添加技能：alpha") {
+		t.Fatalf("相对路径按工作目录解析: %q / %v", notice, err)
+	}
+	if dir := a.skillCfg.dirOf("alpha", dataDir); !strings.EqualFold(filepath.Clean(dir), other) {
+		t.Errorf("alpha 登记为 %q，期望 %q", dir, other)
+	}
+
+	for _, bad := range []string{"", filepath.Join(cwd, "missing"), t.TempDir()} {
+		if _, err := store.AddSkill(bad); err == nil {
+			t.Errorf("AddSkill(%q) 应报错", bad)
+		}
+	}
+}

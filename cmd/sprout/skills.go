@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -81,6 +83,15 @@ type skillRegistry struct {
 	global, project *config.SkillsFile
 	globalPath      string
 	projectPath     string // 空串表示没有项目级（见 projectDir）
+	// broken 是登记了却加载不了的技能（目录被挪走、SKILL.md 写坏），由 skillCatalog 填；
+	// 不交给模型，只在 /skills 面板里列出来，让用户删掉旧登记或修好文件。
+	broken []brokenSkill
+}
+
+type brokenSkill struct {
+	name    string
+	project bool
+	reason  string
 }
 
 // loadSkillRegistry 读取两份注册表。项目注册表不存在时是空表，等扫到项目技能再生成。
@@ -116,6 +127,18 @@ func (r *skillRegistry) pathOf(name string) string {
 		return r.projectPath
 	}
 	return r.globalPath
+}
+
+// dirOf 返回登记的技能目录（绝对路径）；没登记或旧配置没写 path 时返回空串。
+func (r *skillRegistry) dirOf(name, dataDir string) string {
+	e, ok := r.Entry(name)
+	if !ok || strings.TrimSpace(e.Path) == "" {
+		return ""
+	}
+	if _, ok := r.project.Entry(name); ok {
+		return resolveSkillDir(strings.TrimSpace(e.Path), filepath.Dir(r.projectPath))
+	}
+	return resolveSkillDir(strings.TrimSpace(e.Path), dataDir)
 }
 
 // resolveSkillDir 把注册表里的 path 换成绝对路径：相对路径按注册表所在目录解析。
@@ -248,12 +271,16 @@ func skillCatalog(dataDir, cwd, home string) (reg *skillRegistry, list []skills.
 		byName[sk.Name] = sk
 	}
 	load := func(name string, e config.SkillEntry, project bool) {
+		broken := func(reason string) {
+			problems = append(problems, fmt.Sprintf("技能 %q 未加载：%s", name, reason))
+			reg.broken = append(reg.broken, brokenSkill{name: name, project: project, reason: reason})
+		}
 		dir := strings.TrimSpace(e.Path)
 		switch {
 		case dir == "":
 			sk, ok := byName[name]
 			if !ok {
-				problems = append(problems, fmt.Sprintf("技能 %q 没有写 path，扫描位置里也没找到", name))
+				broken("没有写 path，扫描位置里也没找到")
 				return
 			}
 			dir = sk.Dir
@@ -265,8 +292,14 @@ func skillCatalog(dataDir, cwd, home string) (reg *skillRegistry, list []skills.
 		if !project && legacyProjectSkill(dir, dataDir, home) {
 			return
 		}
-		if !reg.ScansAgents() && slices.ContainsFunc(agents, func(root string) bool { return underDir(dir, root) }) {
+		_, statErr := os.Stat(filepath.Join(dir, skills.FileName))
+		if statErr == nil && !reg.ScansAgents() && slices.ContainsFunc(agents, func(root string) bool { return underDir(dir, root) }) {
 			// scanAgents 是用户自己关的，跳过不算问题，不提示：.agents 下常有十来个技能，逐个提示会刷满一屏。
+			// 目录已经不在的旧登记照样算加载失败，面板里要能看到并删掉它。
+			return
+		}
+		if errors.Is(statErr, fs.ErrNotExist) {
+			broken("找不到 " + filepath.Join(dir, skills.FileName))
 			return
 		}
 		src := skills.SourceProject
@@ -276,7 +309,7 @@ func skillCatalog(dataDir, cwd, home string) (reg *skillRegistry, list []skills.
 		sk, warns, loadErr := skills.Load(dir, src)
 		problems = append(problems, warns...)
 		if loadErr != nil {
-			problems = append(problems, fmt.Sprintf("技能 %q 未加载：%v", name, loadErr))
+			broken(loadErr.Error())
 			return
 		}
 		if sk.Name != name {
@@ -361,7 +394,17 @@ type skillStore struct{ a *app }
 
 var _ tui.SkillPanel = skillStore{}
 
-func (s skillStore) Skills() []tui.SkillInfo { return s.a.skillInfosLocked() }
+func (s skillStore) Skills() []tui.SkillInfo {
+	infos := s.a.skillInfosLocked()
+	s.a.mu.Lock()
+	cfg := s.a.skillCfg
+	s.a.mu.Unlock()
+	for _, b := range cfg.broken {
+		e, _ := cfg.Entry(b.name)
+		infos = append(infos, tui.SkillInfo{Name: b.name, Source: scopeLabel(b.project), Enabled: e.Enable, Broken: b.reason})
+	}
+	return infos
+}
 
 // ScanAgents 报告是否加载 .agents/skills 下的技能。
 func (s skillStore) ScanAgents() bool {
@@ -420,6 +463,9 @@ func (s skillStore) SetSkill(name string, enable bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	a.mu.Lock()
+	cfg.broken = a.skillCfg.broken // 只改开关，加载结果不变
+	a.mu.Unlock()
 	a.commitSkills(cfg, a.skillList())
 	action := "启用"
 	if !enable {
@@ -466,6 +512,134 @@ func (s skillStore) Rescan() (string, error) {
 		notice += "\n" + p
 	}
 	return notice, nil
+}
+
+// RemoveSkill 删掉一条技能登记，技能文件不动。
+//
+// 还在自动扫描目录里的技能不让删：删了下次扫描又会登记回来，看着像没删掉；这种要么停用，要么删掉目录。
+// 目录已经不在的旧登记总能删，删完立即重扫，挪到扫描目录里的同名技能会按新位置登记。
+func (s skillStore) RemoveSkill(name string) (string, error) {
+	a := s.a
+	a.mu.Lock()
+	reg := a.skillCfg
+	a.mu.Unlock()
+	if _, ok := reg.Entry(name); !ok {
+		return "", fmt.Errorf("没有登记技能 %s", name)
+	}
+	if dir := reg.dirOf(name, a.dataDir); dir != "" {
+		if _, err := os.Stat(filepath.Join(dir, skills.FileName)); err == nil {
+			for _, r := range skillRoots(a.dataDir, a.cwd, a.env.home, reg.ScansAgents()) {
+				if underDir(dir, r.Dir) {
+					return "", fmt.Errorf("技能 %s 在自动扫描的 %s 里，删掉登记下次扫描又会加回来；不想用就按空格停用，或者删掉它的目录", name, r.Dir)
+				}
+			}
+		}
+	}
+	if err := config.RemoveSkill(reg.pathOf(name), name); err != nil {
+		return "", err
+	}
+	if _, err := a.reloadSkills(); err != nil {
+		return "", err
+	}
+	notice := "已删除技能 " + name + " 的登记，技能文件没动"
+	a.mu.Lock()
+	if dir := a.skillCfg.dirOf(name, a.dataDir); dir != "" {
+		notice += "；扫描到同名技能，已按新位置登记：" + dir
+	}
+	a.mu.Unlock()
+	return notice, nil
+}
+
+// AddSkill 登记 input 指向的技能目录。目录里没有 SKILL.md 时当作技能集合，登记其下找到的每个技能；
+// 只登记这一次，之后再往里放的新技能不会自动出现。相对路径按工作目录解析，写进数据目录 skills.jsonc 的是绝对路径。
+func (s skillStore) AddSkill(input string) (string, error) {
+	a := s.a
+	home := a.env.home
+	dir := strings.Trim(strings.TrimSpace(input), `"'`) // 资源管理器“复制路径”会带引号
+	if dir == "" {
+		return "", errors.New("请输入技能目录的路径")
+	}
+	if home != "" && (dir == "~" || strings.HasPrefix(dir, "~/") || strings.HasPrefix(dir, `~\`)) {
+		dir = filepath.Join(home, dir[1:])
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(a.cwd, dir)
+	}
+	dir = filepath.Clean(dir)
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("找不到目录 %s", dir)
+	}
+
+	var found []skills.Skill
+	var warns []string
+	if _, err := os.Stat(filepath.Join(dir, skills.FileName)); err == nil {
+		sk, w, err := skills.Load(dir, skills.SourceExtra)
+		if err != nil {
+			return "", fmt.Errorf("技能 %s 加载失败：%v", dir, err)
+		}
+		found, warns = []skills.Skill{sk}, w
+	} else if found, warns = skills.Discover([]skills.Root{{Dir: dir, Source: skills.SourceExtra}}); len(found) == 0 {
+		return "", errors.New(strings.Join(append([]string{dir + " 下没有找到 SKILL.md"}, warns...), "\n"))
+	}
+
+	// 先照常重扫一遍：落在扫描目录里的技能由自动登记写进对应的注册表（项目里的存相对路径），这里不重复写。
+	a.mu.Lock()
+	before := a.skillCfg
+	a.mu.Unlock()
+	if _, err := a.reloadSkills(); err != nil {
+		return "", err
+	}
+	a.mu.Lock()
+	reg := a.skillCfg
+	a.mu.Unlock()
+
+	agents := agentSkillRoots(a.cwd, home)
+	var added, have, skipped []string
+	write := false
+	for _, sk := range found {
+		if _, ok := reg.Entry(sk.Name); ok {
+			old := reg.dirOf(sk.Name, a.dataDir)
+			switch _, had := before.Entry(sk.Name); {
+			case old != "" && !strings.EqualFold(filepath.Clean(old), sk.Dir):
+				skipped = append(skipped, fmt.Sprintf("%s 已登记为 %s，先按 d 删掉旧登记再添加", sk.Name, old))
+			case had:
+				have = append(have, sk.Name)
+			default:
+				added = append(added, sk.Name)
+			}
+			continue
+		}
+		switch {
+		case !reg.ScansAgents() && slices.ContainsFunc(agents, func(root string) bool { return underDir(sk.Dir, root) }):
+			skipped = append(skipped, sk.Name+" 在 .agents/skills 下，按 a 打开自动加载才会生效")
+			continue
+		case legacyProjectSkill(sk.Dir, a.dataDir, home):
+			skipped = append(skipped, sk.Name+" 属于某个项目的技能目录，在那个项目里启动 sprout 会自动登记")
+			continue
+		}
+		if _, err := config.AddSkill(reg.globalPath, sk.Name, sk.Dir); err != nil {
+			return "", err
+		}
+		added, write = append(added, sk.Name), true
+	}
+	if write {
+		if _, err := a.reloadSkills(); err != nil {
+			return "", err
+		}
+	}
+
+	var lines []string
+	if len(added) > 0 {
+		lines = append(lines, "已添加技能："+strings.Join(added, "、"))
+	}
+	if len(have) > 0 {
+		lines = append(lines, "已在注册表里："+strings.Join(have, "、"))
+	}
+	lines = append(append(lines, skipped...), warns...)
+	if len(added) == 0 && len(have) == 0 {
+		return "", errors.New(strings.Join(lines, "\n"))
+	}
+	return strings.Join(lines, "\n"), nil
 }
 
 // skillList 返回锁内的技能列表副本。

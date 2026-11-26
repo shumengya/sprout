@@ -136,7 +136,7 @@ func (m *Model) skillSuggestions(low string) []suggestion {
 	var out []suggestion
 	for _, sk := range m.opts.Skills.Skills() {
 		name := "/" + sk.Name
-		if !sk.Enabled || !strings.HasPrefix(strings.ToLower(name), low) {
+		if !sk.Enabled || sk.Broken != "" || !strings.HasPrefix(strings.ToLower(name), low) {
 			continue
 		}
 		if slices.ContainsFunc(slashCommands, func(c slashCommand) bool { return c.name == name }) {

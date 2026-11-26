@@ -63,6 +63,8 @@ type SkillInfo struct {
 	Desc    string // SKILL.md 里的 description，面板里截断显示
 	Source  string // 项目 / 全局：登记在项目还是数据目录的 skills.jsonc
 	Enabled bool   // 是否把它的元数据交给模型
+	// Broken 非空表示登记了却加载不了（值是原因）。只出现在 /skills 面板里，Info.Skills 不含这种。
+	Broken string
 }
 
 // Info 是 header 与 /tools 展示的信息，由 main 装配好传入。
