@@ -227,6 +227,18 @@ func (m *Model) onQueuedSent() {
 		}
 	}
 	m.entries = append(m.entries, e)
+	// 提交时写的“已排队”提示要跟着改：它只在按键或本轮结束时才清掉，留着会让人以为消息一直没发出去。
+	waiting := 0
+	for _, x := range m.entries {
+		if x.queued {
+			waiting++
+		}
+	}
+	if waiting > 0 {
+		m.status, m.statusOK = fmt.Sprintf("已送达 1 条排队消息，还有 %d 条等待", waiting), false
+	} else {
+		m.status, m.statusOK = "排队消息已送达模型", true
+	}
 }
 
 // addUsage 把一次模型调用的用量记进状态栏和本轮的统计。

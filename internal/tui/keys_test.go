@@ -226,9 +226,10 @@ func TestQueuedMessageJoinsMidTurnAfterTools(t *testing.T) {
 	if last.kind != kindUser || last.text != "第二条" || last.queued {
 		t.Fatalf("排队消息应换回普通样式并排在工具卡片之后，末尾是 %+v", last)
 	}
-	if strings.Contains(plain(m), "排队中") {
-		t.Error("送达后不应再显示“排队中”")
+	if s := plain(m); strings.Contains(s, "排队中") || strings.Contains(s, "已排队") {
+		t.Error("送达后不应再显示“排队中”或“已排队”")
 	}
+	mustContain(t, plain(m), "排队消息已送达模型")
 
 	m.Update(eventMsg{turn: turn, ev: event.TurnFinished{Reason: event.ReasonStop}})
 	if m.running || m.turn != turn {
