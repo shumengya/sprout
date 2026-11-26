@@ -84,7 +84,7 @@ func TestTitlerNamesCurrentSession(t *testing.T) {
 		t.Fatalf("会话列表 = %+v / %v", list, err)
 	}
 	if len(srv.models) != 1 || srv.models[0] != "deepseek-flash" {
-		t.Errorf("没配 titleModel 时应用当前模型，得到 %v", srv.models)
+		t.Errorf("没配 fastModel 时应用当前模型，得到 %v", srv.models)
 	}
 
 	// 起过名字的会话不在 /title all 的目标里。
@@ -93,17 +93,17 @@ func TestTitlerNamesCurrentSession(t *testing.T) {
 	}
 }
 
-// 配了 titleModel 就用它，哪怕和当前对话的模型不同。
-func TestTitlerUsesTitleModel(t *testing.T) {
+// 配了 fastModel 就用它，哪怕和当前对话的模型不同。
+func TestTitlerUsesFastModel(t *testing.T) {
 	srv := newTitleServer(t, "整理会话")
 	dir := t.TempDir()
 	writeServerConfig(t, dir, srv.URL)
 	cfg, _ := os.ReadFile(config.ModelsPath(dir))
 	// 在 deepseek 下加一个小模型给起标题用
 	patched := strings.Replace(string(cfg), `"deepseek-flash": {`, `"deepseek-tiny": {}, "deepseek-flash": {`, 1)
-	patched = strings.Replace(patched, `// "titleModel": "deepseek/deepseek-flash",`, `"titleModel": "deepseek/deepseek-tiny",`, 1)
-	if !strings.Contains(patched, `"titleModel": "deepseek/deepseek-tiny"`) || !strings.Contains(patched, `"deepseek-tiny": {}`) {
-		t.Fatal("模板里没有可替换的 titleModel 示例或 deepseek-flash 模型")
+	patched = strings.Replace(patched, `// "fastModel": "deepseek/deepseek-flash",`, `"fastModel": "deepseek/deepseek-tiny",`, 1)
+	if !strings.Contains(patched, `"fastModel": "deepseek/deepseek-tiny"`) || !strings.Contains(patched, `"deepseek-tiny": {}`) {
+		t.Fatal("模板里没有可替换的 fastModel 示例或 deepseek-flash 模型")
 	}
 	if err := os.WriteFile(config.ModelsPath(dir), []byte(patched), 0o600); err != nil {
 		t.Fatal(err)
@@ -124,6 +124,6 @@ func TestTitlerUsesTitleModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(srv.models) != 1 || srv.models[0] != "deepseek-tiny" {
-		t.Errorf("应使用 titleModel，得到 %v", srv.models)
+		t.Errorf("应使用 fastModel，得到 %v", srv.models)
 	}
 }

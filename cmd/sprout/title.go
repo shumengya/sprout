@@ -50,7 +50,7 @@ func (t titler) Title(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sel, key, err := t.model()
+	sel, key, err := t.a.fastModel()
 	if err != nil {
 		return "", err
 	}
@@ -70,24 +70,24 @@ func (t titler) Title(ctx context.Context, path string) (string, error) {
 	return name, nil
 }
 
-// model 返回起标题用的模型：models.jsonc 的 titleModel，没写时用当前对话的模型。
-func (t titler) model() (config.Selection, string, error) {
-	a := t.a
-	if ref := a.cfg.TitleModel; ref != "" {
+// fastModel 返回小任务（起标题、挑垃圾会话）用的模型：models.jsonc 的 fastModel，没写时用当前对话的模型。
+// 调用方都在 TUI 忙碌期间运行，不会和热加载替换 a.cfg 同时发生。
+func (a *app) fastModel() (config.Selection, string, error) {
+	if ref := a.cfg.FastModel; ref != "" {
 		sel, err := a.cfg.Select(ref)
 		if err != nil {
-			return config.Selection{}, "", fmt.Errorf("titleModel 无效：%w", err)
+			return config.Selection{}, "", fmt.Errorf("fastModel 无效：%w", err)
 		}
 		key, err := sel.APIKey(a.env.getenv)
 		if err != nil {
-			return config.Selection{}, "", fmt.Errorf("titleModel %s：%w（%s）", sel.Ref(), err, sel.KeyHint())
+			return config.Selection{}, "", fmt.Errorf("fastModel %s：%w（%s）", sel.Ref(), err, sel.KeyHint())
 		}
 		return sel, key, nil
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.key == "" {
-		return config.Selection{}, "", errors.New("当前模型不可用，可以在 models.jsonc 里用 titleModel 指定起标题的模型")
+		return config.Selection{}, "", errors.New("当前模型不可用，可以在 models.jsonc 里用 fastModel 指定一个模型")
 	}
 	return a.sel, a.key, nil
 }

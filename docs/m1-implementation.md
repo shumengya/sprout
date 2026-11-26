@@ -131,7 +131,7 @@ bin/
 校验：
 
 - `default` 必须是 `provider/model`，两边都存在。
-- `titleModel` 可选，格式与校验同 `default`：`/title` 起会话标题用的模型，没写时用当前对话的模型。
+- `fastModel` 可选，格式与校验同 `default`：`/title` 起会话标题这类小任务用的模型，没写时用当前对话的模型。
 - `protocol` 只允许 `openai-chat`、`openai-responses`、`anthropic-messages`、`google-generate`。
 - `baseUrl` 必须 http/https。
 - `apiKeyEnv` 优先，`apiKey` 兜底；都没有时 TUI 显示配置提示，不发起请求。

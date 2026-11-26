@@ -27,7 +27,7 @@ func (e *ValidationError) Error() string {
 func (f *File) problems() []string {
 	var out []string
 	add := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
-	// checkRef 检查 default、titleModel 这类 provider/model 引用是否指向已定义的模型。
+	// checkRef 检查 default、fastModel 这类 provider/model 引用是否指向已定义的模型。
 	checkRef := func(key, ref string) {
 		if pn, mn, ok := splitRef(ref); !ok {
 			add("%s %q 必须是 provider/model 形式", key, ref)
@@ -86,8 +86,8 @@ func (f *File) problems() []string {
 	} else {
 		checkRef("default", f.Default)
 	}
-	if f.TitleModel != "" {
-		checkRef("titleModel", f.TitleModel)
+	if f.FastModel != "" {
+		checkRef("fastModel", f.FastModel)
 	}
 	return out
 }
