@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 type stubTool struct{ name string }
@@ -73,6 +74,14 @@ func TestResultForModelTruncatesLongCommand(t *testing.T) {
 	out := Result{Command: strings.Repeat("x", 2000)}.ForModel()
 	if len(out) > 1000 {
 		t.Fatalf("长命令回显未被截断，长度 %d", len(out))
+	}
+}
+
+func TestResultForModelTruncatesCommandOnRuneBoundary(t *testing.T) {
+	// 499 字节 ASCII 后接中文：第 500 字节落在“中”的中间。
+	out := Result{Command: strings.Repeat("x", 499) + strings.Repeat("中", 10)}.ForModel()
+	if !utf8.ValidString(out) {
+		t.Fatalf("截断后的命令回显不是合法 UTF-8: %q", out[480:520])
 	}
 }
 

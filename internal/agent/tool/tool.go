@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Result 是一次工具执行的结果。非零退出码、超时都属于正常结果，不是 error。
@@ -38,7 +39,12 @@ func (r Result) ForModel() string {
 	var b strings.Builder
 	cmd := r.Command
 	if len(cmd) > maxEchoCommand {
-		cmd = cmd[:maxEchoCommand] + "…"
+		// 按字节截会把中文切成半个字符，模型看到的是 �。
+		cut := maxEchoCommand
+		for cut > 0 && !utf8.RuneStart(cmd[cut]) {
+			cut--
+		}
+		cmd = cmd[:cut] + "…"
 	}
 	fmt.Fprintf(&b, "command: %s\n", cmd)
 	fmt.Fprintf(&b, "exit_code: %d\n", r.ExitCode)
