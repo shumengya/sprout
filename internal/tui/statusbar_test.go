@@ -220,6 +220,31 @@ func TestToolCountMatchesTheRegisteredTools(t *testing.T) {
 	}
 }
 
+func TestToolCallsCountSuccessAndFailure(t *testing.T) {
+	m := newSized(t, Options{Runner: scriptRunner()}, 200, 24)
+	if line := infoText(m, 2); !strings.Contains(line, "工具调用 0") {
+		t.Fatalf("还没调用过工具: %q", line)
+	}
+	begin(m, "问")
+	req := func(id string) event.Event {
+		return event.ToolRequested{Call: event.ToolCall{ID: id, Name: "bash", Arguments: `{"command":"x"}`}}
+	}
+	apply(m,
+		req("a"), event.ToolFinished{ID: "a", Name: "bash"},
+		req("b"), event.ToolFinished{ID: "b", Name: "bash", ExitCode: 2},
+		req("c"), event.ToolFinished{ID: "c", Name: "bash", Err: "参数无效"},
+		req("d"), event.ToolFinished{ID: "d", Name: "bash", TimedOut: true, ExitCode: -1},
+		req("e"),
+	)
+	if line := infoText(m, 2); !strings.Contains(line, "工具调用 5 · 成功 1 · 失败 3") {
+		t.Errorf("报错、超时、退出码非 0 都算失败，运行中的只计入总数: %q", line)
+	}
+	apply(m, event.ToolFinished{ID: "e", Name: "bash", Cancelled: true})
+	if line := infoText(m, 2); !strings.Contains(line, "工具调用 5 · 成功 1 · 失败 3 · 取消 1") {
+		t.Errorf("取消过才写取消: %q", line)
+	}
+}
+
 func TestTurnsCountUserMessagesOnly(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 200, 24)
 	begin(m, "第一问")

@@ -48,6 +48,7 @@ const StatuslineTemplate = `// Sprout 状态栏配置（JSONC：支持 // 和 /*
     { "name": "插件" },
     { "name": "技能" },
     { "name": "工具" },
+    { "name": "工具调用" },
     { "name": "Git" }
   ]
 }

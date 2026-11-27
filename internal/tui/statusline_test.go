@@ -24,7 +24,7 @@ func TestDefaultLayoutIsTheThreeRowLayout(t *testing.T) {
 	wants := [][]string{
 		{"路径", "对话轮次", "耗时", "内存", "CPU"},
 		{"输入", "输出", "缓存", "花费", "上下文", "模型", "思考强度"},
-		{"状态", "速度", "压缩", "MCP", "插件", "技能", "工具", "Git"},
+		{"状态", "速度", "压缩", "MCP", "插件", "技能", "工具", "工具调用", "Git"},
 	}
 	for i, w := range wants {
 		got := ansi.Strip(lines[i])

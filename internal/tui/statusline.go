@@ -28,9 +28,10 @@ const (
 	statusPlugins   = "插件"
 	statusSkills    = "技能"
 	statusTools     = "工具"
+	statusToolCalls = "工具调用"
 	statusGit       = "Git"
 	maxStatusLine   = 3
-	statusItemOrder = "路径 对话轮次 耗时 内存 CPU 输入 输出 缓存 花费 上下文 模型 思考强度 状态 速度 压缩 MCP 插件 技能 工具 Git"
+	statusItemOrder = "路径 对话轮次 耗时 内存 CPU 输入 输出 缓存 花费 上下文 模型 思考强度 状态 速度 压缩 MCP 插件 技能 工具 工具调用 Git"
 )
 
 // StatusItem 是状态栏的一项。Line 为 0 表示用内置行号，Color 为空表示用内置颜色。
@@ -160,7 +161,8 @@ var statusDefs = map[string]statusDef{
 	statusTools: {3, "215", func(m *Model) (seg, bool) {
 		return seg{label: statusTools, value: fmt.Sprint(len(m.opts.Info.Tools))}, true
 	}},
-	statusGit: {3, "209", func(m *Model) (seg, bool) { return seg{label: statusGit, value: fmtGit(m.git)}, m.git.OK }},
+	statusToolCalls: {3, "149", func(m *Model) (seg, bool) { return seg{label: statusToolCalls, value: m.toolCallsValue()}, true }},
+	statusGit:       {3, "209", func(m *Model) (seg, bool) { return seg{label: statusGit, value: fmtGit(m.git)}, m.git.OK }},
 }
 
 // memSeg 是“内存”一项：整机占用百分比，后面跟上 sprout 自己占的 MB（读不到时只写百分比）。

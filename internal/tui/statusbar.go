@@ -279,6 +279,37 @@ func (m *Model) turns() int {
 	return n
 }
 
+// toolCallsValue 是“工具调用”一项：本会话主代理发起的工具调用总数，后面跟成功、失败次数，取消过才写取消。
+// 和对话轮次一样从对话区的条目数出来，恢复会话后照样有数，/new 后清零；子代理内部的调用不算，它们不进主代理的上下文。
+// 成功与失败的口径和工具卡片一致：报错、超时、退出码非 0 都算失败；运行中的只计入总数。
+func (m *Model) toolCallsValue() string {
+	total, ok, fail, cancelled := 0, 0, 0, 0
+	for _, e := range m.entries {
+		if e.kind != kindTool {
+			continue
+		}
+		total++
+		f := e.fin
+		switch {
+		case e.running || e.bg:
+		case f.Cancelled:
+			cancelled++
+		case f.Err != "" || f.TimedOut || f.ExitCode != 0:
+			fail++
+		default:
+			ok++
+		}
+	}
+	if total == 0 {
+		return "0"
+	}
+	v := fmt.Sprintf("%d · 成功 %d · 失败 %d", total, ok, fail)
+	if cancelled > 0 {
+		v += fmt.Sprintf(" · 取消 %d", cancelled)
+	}
+	return v
+}
+
 // elapsed 是本会话里 agent 实际干活的累计时长：每轮回答和 /compact 从开始到结束的时间相加，
 // 空闲（等用户输入）时不涨。恢复的会话不知道当初花了多久，从 0 开始。
 func (m *Model) elapsed() time.Duration {
