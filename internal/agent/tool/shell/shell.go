@@ -81,10 +81,13 @@ func Run(ctx context.Context, o Options) (Output, error) {
 	// stdout 占 80%，stderr 占 20%，合计不超过 limit。
 	stderrLimit := limit / 5
 	stdout, stderr := newCapBuffer(limit-stderrLimit), newCapBuffer(stderrLimit)
-	cmd.Stdout, cmd.Stderr = stdout, stderr
+	outF, errF := &ansiFilter{w: stdout}, &ansiFilter{w: stderr}
+	cmd.Stdout, cmd.Stderr = outF, errF
 
 	start := time.Now()
 	err := cmd.Run()
+	outF.flush()
+	errF.flush()
 	out := Output{
 		Stdout:    stdout.String(),
 		Stderr:    stderr.String(),

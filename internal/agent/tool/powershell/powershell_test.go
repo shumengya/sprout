@@ -104,6 +104,19 @@ func TestPowerShellNoProgressNoise(t *testing.T) {
 	})
 }
 
+func TestPowerShellNoColorCodes(t *testing.T) {
+	// pwsh 7 在输出被重定向时仍给 Format-Table 表头上色（OutputRendering 默认 Host）。
+	eachEdition(t, func(t *testing.T, tl *Tool, _ string) {
+		res, err := tl.Run(context.Background(), args("[pscustomobject]@{Id=1;Name='x'} | Format-Table", 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(res.Stdout, "\x1b") || !strings.Contains(res.Stdout, "Name") {
+			t.Fatalf("输出里不应有转义序列，得到 %q", res.Stdout)
+		}
+	})
+}
+
 func TestPowerShellEditionSyntax(t *testing.T) {
 	// 工具描述声称 5.1 不支持 &&，7+ 支持；这里用真实进程验证描述没有说谎。
 	eachEdition(t, func(t *testing.T, tl *Tool, ed string) {
