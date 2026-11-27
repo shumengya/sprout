@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // writeTemp 在临时目录里造一个文件，内容原样写入。
@@ -113,6 +114,38 @@ func TestReadTruncatesByBytes(t *testing.T) {
 	}
 	if !strings.Contains(res.Stdout, "被截断") || !strings.Contains(res.Stdout, "offset=") {
 		t.Errorf("应提示截断与续读方法: %q", res.Stdout[:120])
+	}
+	if !res.Truncated {
+		t.Error("截断时 Truncated 应为 true，否则结果头部会写 truncated: false")
+	}
+}
+
+func TestReadLongSingleLine(t *testing.T) {
+	// 第 2 行是 80KB 的单行（压缩过的 JSON 之类），第 3 行正常。
+	long := strings.Repeat("中", 80*1024/3)
+	p := writeTemp(t, "min.json", "head\n"+long+"\ntail\n")
+	r := NewRead(filepath.Dir(p))
+
+	res, err := r.Run(context.Background(), json.RawMessage(`{"path":"min.json"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Stdout, "第 1–1 行") || !strings.Contains(res.Stdout, "offset=2") {
+		t.Fatalf("长行之前的部分应正常返回，并提示从第 2 行续读: %q", res.Stdout[:200])
+	}
+
+	res, err = r.Run(context.Background(), json.RawMessage(`{"path":"min.json","offset":2}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Truncated || !utf8.ValidString(res.Stdout) {
+		t.Fatal("超长行应标记截断，且按字符边界截断")
+	}
+	if len(res.Stdout) > maxReadOutput+500 || !strings.Contains(res.Stdout, "中中中") {
+		t.Fatalf("应返回长行的开头且不超过上限，实际 %d 字节", len(res.Stdout))
+	}
+	if !strings.Contains(res.Stdout, "第 2 行有") || !strings.Contains(res.Stdout, "offset=3") {
+		t.Fatalf("应说明第 2 行只返回了开头，并提示从第 3 行续读: %q", res.Stdout[:300])
 	}
 }
 

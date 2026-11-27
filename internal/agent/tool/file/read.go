@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/shumengya/sprout/internal/agent/tool"
 )
@@ -109,11 +110,21 @@ func (t *Read) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	// 从 offset 开始取，直到行数或字节数任何一个先到上限。
 	var b strings.Builder
 	width := len(strconv.Itoa(len(all)))
-	last, truncated := offset-1, false
+	last, truncated, longLine := offset-1, false, 0
 	for i := offset - 1; i < len(all) && i < offset-1+limit; i++ {
 		line := fmt.Sprintf("%*d\t%s\n", width, i+1, all[i])
 		if b.Len()+len(line) > maxReadOutput {
 			truncated = true
+			if i == offset-1 {
+				// 第一行本身就超过上限（压缩过的 JS / JSON）：只返回它的开头。
+				// 否则什么都没返回，提示却让模型从下一行续读，这一行就永远看不到了。
+				cut := maxReadOutput
+				for cut > 0 && !utf8.RuneStart(line[cut]) {
+					cut--
+				}
+				b.WriteString(line[:cut] + "\n")
+				last, longLine = i, len(all[i])
+			}
 			break
 		}
 		b.WriteString(line)
@@ -125,13 +136,21 @@ func (t *Read) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 
 	var note strings.Builder
 	fmt.Fprintf(&note, "%s：共 %d 行，本次返回第 %d–%d 行", abs, len(all), offset, max(last+1, offset))
-	if truncated {
+	switch {
+	case longLine > 0 && len(all) > last+1:
+		fmt.Fprintf(&note, "（第 %d 行有 %s，超过上限，只返回了开头；这一行的其余部分请用 bash / powershell 工具读取，后面的行用 offset=%d 继续读）",
+			last+1, humanBytes(int64(longLine)), last+2)
+	case longLine > 0:
+		fmt.Fprintf(&note, "（第 %d 行有 %s，超过上限，只返回了开头；其余部分请用 bash / powershell 工具读取）",
+			last+1, humanBytes(int64(longLine)))
+	case truncated:
 		fmt.Fprintf(&note, "（输出达到上限被截断，用 offset=%d 继续读）", last+2)
 	}
 	return tool.Result{
-		Command:  "read " + abs,
-		Stdout:   note.String() + "\n" + b.String(),
-		Duration: time.Since(start),
+		Command:   "read " + abs,
+		Stdout:    note.String() + "\n" + b.String(),
+		Truncated: truncated,
+		Duration:  time.Since(start),
 	}, nil
 }
 
