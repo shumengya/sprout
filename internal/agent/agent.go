@@ -39,9 +39,12 @@ type Config struct {
 	// ContextWindow 是模型的上下文窗口（token）。> 0 时，历史接近窗口会自动压缩；0 表示未知，不主动压缩
 	// （服务端报告超长时仍会压缩一次再重试）。
 	ContextWindow int
-	Recorder      event.Sink   // 可为 nil；与调用方的 sink 收到完全相同的事件，用于会话落盘
-	Retry         *RetryPolicy // nil 表示使用 DefaultRetry；&RetryPolicy{} 表示不重试
-	Logger        *slog.Logger
+	Recorder      event.Sink // 可为 nil；与调用方的 sink 收到完全相同的事件，用于会话落盘
+	// SavePath 给出 callID 这次调用保存完整输出的路径前缀，放进 tool.Call.SavePath；
+	// nil 或返回空表示不保存，被截断的输出只剩头尾。
+	SavePath func(callID string) string
+	Retry    *RetryPolicy // nil 表示使用 DefaultRetry；&RetryPolicy{} 表示不重试
+	Logger   *slog.Logger
 }
 
 // Agent 持有一个会话的对话历史。同一时刻只允许一个 Run 在执行。

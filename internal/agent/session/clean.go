@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// CleanOlder 删除最后修改时间早于 cutoff 的会话（JSONL 连同同名的 .images / .agents 目录），
+// CleanOlder 删除最后修改时间早于 cutoff 的会话（JSONL 连同同名的 .images / .agents / .outputs 目录），
 // 返回删掉的会话，从旧到新排列。修改时间就是最近一次使用的时间：恢复后继续对话会追加写入。
 //
 // active 是当前正在写的会话文件，不删。dryRun 时只列出、不删除。没有提问的空会话也算在内

@@ -65,6 +65,12 @@ func TestChildRecorderWritesFixedPathOutsideIndex(t *testing.T) {
 	if filepath.Dir(p) != strings.TrimSuffix(parent, ".jsonl")+".agents" || filepath.Base(p) != "call_1____x.jsonl" {
 		t.Fatalf("ChildPath = %s", p)
 	}
+	if o := OutputPath(parent, "call:1/../x"); o != filepath.Join(strings.TrimSuffix(parent, ".jsonl")+".outputs", "call_1____x") {
+		t.Fatalf("OutputPath = %s", o)
+	}
+	if o := OutputPath("", "call_1"); o != "" {
+		t.Fatalf("会话还没落盘时 OutputPath 应为空，得到 %s", o)
+	}
 	info := testInfo
 	info.Agent = "explore"
 	c := NewChildRecorder(p, info, nil)

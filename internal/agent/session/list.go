@@ -262,7 +262,7 @@ func Rename(sessionsDir, path, name string) error {
 	return os.Chtimes(p, time.Time{}, st.ModTime()) // 零值的 atime 保持不变
 }
 
-// Delete 删除一个会话：JSONL 与同名的 .images、.agents（子代理记录）目录。
+// Delete 删除一个会话：JSONL 与同名的 .images、.agents（子代理记录）、.outputs（截断前的完整工具输出）目录。
 // active 是当前正在写的会话文件，删它会让之后的记录写进已删除的文件，所以拒绝。
 func Delete(sessionsDir, path, active string) error {
 	p, err := inSessions(sessionsDir, path)
@@ -277,13 +277,16 @@ func Delete(sessionsDir, path, active string) error {
 	if err := os.Remove(p); err != nil {
 		return fmt.Errorf("删除会话文件失败: %w", err)
 	}
-	// 这两个目录是会话自己的附属品，路径由会话文件名唯一确定，不会碰到别的会话。
+	// 这几个目录是会话自己的附属品，路径由会话文件名唯一确定，不会碰到别的会话。
 	base := strings.TrimSuffix(p, ".jsonl")
 	if err := os.RemoveAll(base + ".images"); err != nil {
 		return fmt.Errorf("会话已删除，但图片目录没删掉: %w", err)
 	}
 	if err := os.RemoveAll(base + ".agents"); err != nil {
 		return fmt.Errorf("会话已删除，但子代理记录目录没删掉: %w", err)
+	}
+	if err := os.RemoveAll(base + ".outputs"); err != nil {
+		return fmt.Errorf("会话已删除，但工具输出目录没删掉: %w", err)
 	}
 	return nil
 }

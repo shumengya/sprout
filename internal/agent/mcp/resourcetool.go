@@ -117,7 +117,7 @@ func (r *readResource) Run(ctx context.Context, raw json.RawMessage) (tool.Resul
 		return tool.Result{Command: cmd}, err
 	}
 	text, images := renderResource(contents)
-	text, truncated := clip(text)
+	text, truncated := clip(text, tool.SavePathFrom(ctx))
 	return tool.Result{Command: cmd, Stdout: text, Truncated: truncated, Images: images}, nil
 }
 

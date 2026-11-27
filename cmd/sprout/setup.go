@@ -481,8 +481,11 @@ func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, sys
 		return nil, err
 	}
 	var sink event.Sink
+	var savePath func(string) string
 	if rec != nil { // 不能直接传 nil 的 *Recorder：装进接口后不等于 nil，内核会去调用它
 		sink = rec
+		// 每次调用时再取路径：/new 之后记录器换了文件，完整输出要跟着新会话走。
+		savePath = func(callID string) string { return session.OutputPath(rec.Path(), callID) }
 	}
 	return agent.New(agent.Config{
 		Provider: prov, Model: sel.ModelName, Tools: reg, System: system,
@@ -490,7 +493,7 @@ func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, sys
 		MaxTokensParam: sel.Model.MaxTokensParam,
 		Thinking:       th,
 		Vision:         sel.Model.SupportsVision(),
-		Recorder:       sink, Retry: e.retry, Logger: log,
+		Recorder:       sink, SavePath: savePath, Retry: e.retry, Logger: log,
 	})
 }
 

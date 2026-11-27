@@ -15,7 +15,7 @@ func TestArchiveRoundTrip(t *testing.T) {
 	p := mkSession(t, root, "arch0001", mod, "临时问题")
 	keep := mkSession(t, root, "keep0002", mod, "留着的")
 	base := strings.TrimSuffix(p, ".jsonl")
-	for _, d := range []string{base + ".images", base + ".agents"} {
+	for _, d := range []string{base + ".images", base + ".agents", base + ".outputs"} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -33,12 +33,12 @@ func TestArchiveRoundTrip(t *testing.T) {
 		t.Fatalf("归档到 %s，期望 %s", to, want)
 	}
 	toBase := strings.TrimSuffix(to, ".jsonl")
-	for _, f := range []string{to, filepath.Join(toBase+".images", "x"), filepath.Join(toBase+".agents", "x")} {
+	for _, f := range []string{to, filepath.Join(toBase+".images", "x"), filepath.Join(toBase+".agents", "x"), filepath.Join(toBase+".outputs", "x")} {
 		if _, err := os.Stat(f); err != nil {
 			t.Errorf("归档区缺少 %s: %v", f, err)
 		}
 	}
-	for _, f := range []string{p, base + ".images", base + ".agents"} {
+	for _, f := range []string{p, base + ".images", base + ".agents", base + ".outputs"} {
 		if _, err := os.Stat(f); err == nil {
 			t.Errorf("原位置还留着 %s", f)
 		}

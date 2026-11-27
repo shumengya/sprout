@@ -31,7 +31,7 @@ func (t *Tool) Description() string {
 		b.WriteString(t.sh.Notes)
 	}
 	b.WriteString("每次调用都是全新的进程：工作目录固定为启动目录，cd、export 等状态不会保留到下一次调用，需要时在同一条命令里用 && 串联。")
-	b.WriteString("不接管 stdin，不要运行需要交互输入的命令；输出超过 50KB 会被截断，默认超时 120 秒。")
+	b.WriteString("不接管 stdin，不要运行需要交互输入的命令；输出超过 50KB 时只返回开头和结尾，完整输出存进文件，截断标记里写着路径，需要时用 read 或 grep 查看；默认超时 120 秒。")
 	return b.String()
 }
 
@@ -52,10 +52,11 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 		return tool.Result{}, err
 	}
 	out, err := shell.Run(ctx, shell.Options{
-		Path:    t.sh.Path,
-		Args:    []string{"--noprofile", "--norc", "-c", args.Command},
-		Dir:     t.dir,
-		Timeout: timeout,
+		Path:     t.sh.Path,
+		Args:     []string{"--noprofile", "--norc", "-c", args.Command},
+		Dir:      t.dir,
+		Timeout:  timeout,
+		SavePath: tool.SavePathFrom(ctx),
 	})
 	return tool.Result{
 		Command:   args.Command,

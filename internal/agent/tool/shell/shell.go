@@ -35,6 +35,9 @@ type Options struct {
 	Stdin string
 	// Env 是追加在继承环境之后的 KEY=VALUE，同名时后面的生效。
 	Env []string
+	// SavePath 非空时，被截断的 stdout 完整写到 SavePath+".txt"、stderr 写到 SavePath+".stderr.txt"，
+	// 截断标记里给出路径；没被截断的那一路不建文件。通常取自 tool.Call.SavePath。
+	SavePath string
 }
 
 // Output 是进程执行的原始结果。
@@ -80,7 +83,11 @@ func Run(ctx context.Context, o Options) (Output, error) {
 
 	// stdout 占 80%，stderr 占 20%，合计不超过 limit。
 	stderrLimit := limit / 5
-	stdout, stderr := newCapBuffer(limit-stderrLimit), newCapBuffer(stderrLimit)
+	var outSave, errSave string
+	if o.SavePath != "" {
+		outSave, errSave = o.SavePath+".txt", o.SavePath+".stderr.txt"
+	}
+	stdout, stderr := newCapBuffer(limit-stderrLimit, outSave), newCapBuffer(stderrLimit, errSave)
 	outF, errF := &ansiFilter{w: stdout}, &ansiFilter{w: stderr}
 	cmd.Stdout, cmd.Stderr = outF, errF
 
@@ -88,6 +95,8 @@ func Run(ctx context.Context, o Options) (Output, error) {
 	err := cmd.Run()
 	outF.flush()
 	errF.flush()
+	stdout.close()
+	stderr.close()
 	out := Output{
 		Stdout:    stdout.String(),
 		Stderr:    stderr.String(),

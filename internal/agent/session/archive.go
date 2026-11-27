@@ -11,8 +11,9 @@ import (
 
 // 归档区与会话目录结构相同（<根>/--<工作目录 slug>--/<文件>.jsonl），只是根目录不同：
 // 归档的会话不出现在 /resume 的默认列表里，也不参与 latest、-c 与按天数自动清理，
-// 文件原样保留，随时可以移回来。图片和子代理记录（同名的 .images、.agents）跟着会话一起移动，
-// 里面的引用都是相对会话文件的，移动后不用改写。
+// 文件原样保留，随时可以移回来。图片、子代理记录和截断前的完整工具输出（同名的 .images、.agents、.outputs）
+// 跟着会话一起移动。图片和子代理记录的引用是相对会话文件的，移动后不用改写；历史里写的完整输出路径是绝对路径，
+// 归档期间失效，移回原位后又能读到。
 
 // Archive 把会话从 sessionsDir 移进 archiveDir，返回归档后的路径。active 是当前正在写的会话文件，
 // 移走它会让之后的记录写进一个不在列表里的文件，所以拒绝。
@@ -64,7 +65,7 @@ func move(src, dst, p string) (string, error) {
 			_ = os.Rename(moved[i].to, moved[i].from)
 		}
 	}
-	for _, ext := range []string{".images", ".agents", ".jsonl"} {
+	for _, ext := range []string{".images", ".agents", ".outputs", ".jsonl"} {
 		if ext != ".jsonl" {
 			if _, err := os.Stat(from + ext); errors.Is(err, fs.ErrNotExist) {
 				continue

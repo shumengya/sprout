@@ -497,7 +497,7 @@ TUI 输入 → agent.Run → event channel → tea.Cmd → TUI 更新
 **工具**
 
 - `Result` 把 stdout 与 stderr 分开保存；回给模型时由 `ForModel()` 统一格式化。
-- 总输出上限 50KB，stdout 占 80%、stderr 占 20%，各自保留头尾。
+- 总输出上限 50KB，stdout 占 80%、stderr 占 20%，各自保留头尾。被截断时完整输出写进会话旁边的 `.outputs/<call id>.txt`（stderr 为 `.stderr.txt`，单个文件最多 64MB），截断标记里写着路径，模型可以用 `read` / `grep` 查看；没超限不建文件。MCP 工具结果超过 50KB 时同样处理。
 - shell 进程（bash、powershell、外部命令）的输出在进入缓冲前去掉 ANSI 控制序列（`shell.ansiFilter`）：pwsh 7 在输出被重定向时仍给 `Format-Table` 表头上色，这些序列对模型只是噪声，还占输出上限。
 - 工具参数增加可选的 `timeout_seconds`。
 - PowerShell 在命令前注入 UTF-8 输出编码前导并关闭进度条（避免 stderr 里出现 CLIXML 噪声）；PowerShell 的退出码在 `-Command` 模式下失败时通常是 1，不一定等于原生程序自己的退出码，已写进工具描述。

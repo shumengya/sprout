@@ -3,11 +3,37 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 
 	"github.com/shumengya/sprout/internal/agent/event"
 	"github.com/shumengya/sprout/internal/agent/tool"
 )
+
+// 内核把 Config.SavePath 按调用 id 算出的路径放进 tool.Call。
+func TestSavePathIsPassedToTools(t *testing.T) {
+	var mu sync.Mutex
+	got := map[string]string{}
+	probe := fakeTool{name: "probe", run: func(ctx context.Context, _ json.RawMessage) (tool.Result, error) {
+		c, _ := tool.CallFrom(ctx)
+		mu.Lock()
+		got[c.ID] = tool.SavePathFrom(ctx)
+		mu.Unlock()
+		return tool.Result{Command: c.ID}, nil
+	}}
+	p := &scripted{steps: []scriptStep{
+		callTools(call("a", "probe", "{}"), call("b", "probe", "{}")),
+		say("好了"),
+	}}
+	ag := newAgentCfg(t, Config{Provider: p, Tools: registry(t, probe), Retry: &RetryPolicy{},
+		SavePath: func(id string) string { return "/s.outputs/" + id }})
+	if err := ag.Run(context.Background(), Input{Text: "q"}, &collector{}); err != nil {
+		t.Fatal(err)
+	}
+	if got["a"] != "/s.outputs/a" || got["b"] != "/s.outputs/b" {
+		t.Fatalf("工具拿到的 SavePath = %v", got)
+	}
+}
 
 // 工具经 tool.Call.Emit 转发的事件要落在自己那次调用的 tool.requested 与 tool.finished 之间，
 // 并且和其他事件一样由主 goroutine 发出（collector 不加锁，-race 下也能发现问题）。

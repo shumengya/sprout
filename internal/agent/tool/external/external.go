@@ -77,6 +77,7 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	opts.Dir = t.dir
 	opts.Timeout = timeout
 	opts.Env = t.spec.Env
+	opts.SavePath = tool.SavePathFrom(ctx)
 
 	out, err := shell.Run(ctx, opts)
 	return tool.Result{

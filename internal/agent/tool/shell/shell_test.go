@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -166,6 +167,44 @@ func TestRunTruncatesFlood(t *testing.T) {
 	}
 	if !strings.Contains(out.Stdout, "中间已截断") {
 		t.Error("应包含截断标记")
+	}
+	if strings.Contains(out.Stdout, "已保存到") {
+		t.Error("没给 SavePath 时标记里不应提到文件")
+	}
+}
+
+func TestRunSavesFullOutputWhenTruncated(t *testing.T) {
+	prefix := filepath.Join(t.TempDir(), "s.outputs", "call_1")
+	o := helperOpts(t, "flood", 30*time.Second)
+	o.SavePath = prefix
+	out, err := Run(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(prefix + ".txt")
+	if err != nil {
+		t.Fatalf("截断时应保存完整 stdout: %v", err)
+	}
+	if len(data) != 4096*1024 || strings.Trim(string(data), "x") != "" {
+		t.Errorf("保存的文件 %d 字节，应是完整的 4MB 输出", len(data))
+	}
+	if !strings.Contains(out.Stdout, "完整输出已保存到 "+prefix+".txt") {
+		t.Errorf("截断标记里应给出文件路径: %q", out.Stdout[len(out.Stdout)/2-200:len(out.Stdout)/2+200])
+	}
+	if _, err := os.Stat(prefix + ".stderr.txt"); !os.IsNotExist(err) {
+		t.Error("stderr 没被截断，不应建文件")
+	}
+}
+
+func TestRunNoSaveFileWhenNotTruncated(t *testing.T) {
+	dir := t.TempDir()
+	o := helperOpts(t, "out", 10*time.Second)
+	o.SavePath = filepath.Join(dir, "x.outputs", "call_1")
+	if _, err := Run(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "x.outputs")); !os.IsNotExist(err) {
+		t.Error("没被截断时不应建目录或文件")
 	}
 }
 

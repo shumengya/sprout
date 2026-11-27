@@ -78,8 +78,22 @@ func NewChildRecorder(path string, info Info, log *slog.Logger) *Recorder {
 
 // ChildPath 是会话 parent 里、由 tool call callID 派出的子代理的记录路径：
 // <会话名>.agents/<callID>.jsonl。和 .images 一样跟着会话文件走，删除会话时一起删。
-// call id 由服务端生成，文件名里只保留字母、数字、- 和 _，其余换成 _。
 func ChildPath(parent, callID string) string {
+	return filepath.Join(strings.TrimSuffix(parent, ".jsonl")+".agents", callFileName(callID)+".jsonl")
+}
+
+// OutputPath 是会话 parent 里 callID 这次调用保存完整输出的路径前缀：<会话名>.outputs/<callID>，
+// 工具自己加扩展名。只有输出超过上限被截断时才会真的写文件；跟着会话文件走，删除、归档时一起处理。
+// parent 为空（会话还没落盘）时返回空，表示不保存。
+func OutputPath(parent, callID string) string {
+	if parent == "" {
+		return ""
+	}
+	return filepath.Join(strings.TrimSuffix(parent, ".jsonl")+".outputs", callFileName(callID))
+}
+
+// callFileName 把 call id 转成文件名。call id 由服务端生成，只保留字母、数字、- 和 _，其余换成 _。
+func callFileName(callID string) string {
 	name := strings.Map(func(r rune) rune {
 		if r < 0x80 && (r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
 			return r
@@ -89,7 +103,7 @@ func ChildPath(parent, callID string) string {
 	if name == "" {
 		name = newID()
 	}
-	return filepath.Join(strings.TrimSuffix(parent, ".jsonl")+".agents", name+".jsonl")
+	return name
 }
 
 // Path 返回会话文件路径；尚未创建时为空。

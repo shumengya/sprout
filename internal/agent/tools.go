@@ -69,6 +69,14 @@ func (t *turn) execTool(ctx context.Context, call ToolCall) (fin event.ToolFinis
 	return fin, content
 }
 
+// savePath 是这次调用保存完整输出的路径前缀；没配置 Config.SavePath 时为空。
+func (a *Agent) savePath(callID string) string {
+	if a.cfg.SavePath == nil {
+		return ""
+	}
+	return a.cfg.SavePath(callID)
+}
+
 func fillFinished(fin *event.ToolFinished, res tool.Result, wall time.Duration) {
 	fin.Command, fin.Stdout, fin.Stderr = res.Command, res.Stdout, res.Stderr
 	fin.ExitCode, fin.Truncated, fin.TimedOut = res.ExitCode, res.Truncated, res.TimedOut

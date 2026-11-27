@@ -9,6 +9,8 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -110,12 +112,12 @@ func TestStructuredContentOnlyWithoutText(t *testing.T) {
 }
 
 func TestClipKeepsHeadTailAndValidUTF8(t *testing.T) {
-	if s, cut := clip("短"); cut || s != "短" {
+	if s, cut := clip("短", ""); cut || s != "短" {
 		t.Errorf("未超上限应原样返回: %q %v", s, cut)
 	}
 	// 三字节的汉字铺满，切点几乎必然落在字符中间。
 	s := "开头" + strings.Repeat("汉", maxOutput) + "结尾"
-	got, cut := clip(s)
+	got, cut := clip(s, "")
 	if !cut {
 		t.Fatal("超过上限应标记截断")
 	}
@@ -127,6 +129,18 @@ func TestClipKeepsHeadTailAndValidUTF8(t *testing.T) {
 	}
 	if len(got) > maxOutput+100 {
 		t.Errorf("截断后 %d 字节，超过上限 %d 太多", len(got), maxOutput)
+	}
+}
+
+func TestClipSavesFullText(t *testing.T) {
+	prefix := filepath.Join(t.TempDir(), "s.outputs", "call_1")
+	s := strings.Repeat("汉", maxOutput)
+	got, _ := clip(s, prefix)
+	if data, err := os.ReadFile(prefix + ".txt"); err != nil || string(data) != s {
+		t.Fatalf("应把完整文本存到 %s.txt: %v", prefix, err)
+	}
+	if !strings.Contains(got, "完整输出已保存到 "+prefix+".txt]") {
+		t.Errorf("截断标记里应给出路径")
 	}
 }
 

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -66,7 +68,7 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 		out.Write(res.StructuredContent)
 		out.WriteByte('\n')
 	}
-	stdout, truncated := clip(out.String())
+	stdout, truncated := clip(out.String(), tool.SavePathFrom(ctx))
 
 	exit := 0
 	stderr := ""
@@ -100,7 +102,8 @@ const maxOutput = 50 * 1024
 
 // clip 超过 maxOutput 时保留头尾各一半、中间换成截断标记，标记格式与 shell 工具相同。
 // 切点落在多字节字符中间时向内收，保证结果仍是合法 UTF-8。
-func clip(s string) (string, bool) {
+// savePath 非空时把完整文本写到 savePath+".txt"，标记里给出路径；写不成就只截断。
+func clip(s, savePath string) (string, bool) {
 	if len(s) <= maxOutput {
 		return s, false
 	}
@@ -112,7 +115,18 @@ func clip(s string) (string, bool) {
 	for start < len(s) && !utf8.RuneStart(s[start]) {
 		start++
 	}
-	return fmt.Sprintf("%s\n…[中间已截断 %d 字节]…\n%s", s[:cut], start-cut, s[start:]), true
+	where := ""
+	if savePath != "" {
+		p := savePath + ".txt"
+		err := os.MkdirAll(filepath.Dir(p), 0o755)
+		if err == nil {
+			err = os.WriteFile(p, []byte(s), 0o600)
+		}
+		if err == nil {
+			where = "，完整输出已保存到 " + p
+		}
+	}
+	return fmt.Sprintf("%s\n…[中间已截断 %d 字节%s]…\n%s", s[:cut], start-cut, where, s[start:]), true
 }
 
 // renderContent 把结果内容转成给模型的文本和图片；不合格的图片只在文本里说明原因。

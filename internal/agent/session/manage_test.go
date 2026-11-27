@@ -103,6 +103,9 @@ func TestDeleteRemovesFileAndAttachments(t *testing.T) {
 	agents := strings.TrimSuffix(p, ".jsonl") + ".agents"
 	os.MkdirAll(agents, 0o755)
 	os.WriteFile(filepath.Join(agents, "call_1.jsonl"), []byte("{}\n"), 0o600)
+	outputs := strings.TrimSuffix(p, ".jsonl") + ".outputs"
+	os.MkdirAll(outputs, 0o755)
+	os.WriteFile(filepath.Join(outputs, "call_1.txt"), []byte("x"), 0o600)
 	Rename(root, p, "有名字")
 
 	if err := Delete(root, p, keep); err != nil {
@@ -116,6 +119,9 @@ func TestDeleteRemovesFileAndAttachments(t *testing.T) {
 	}
 	if _, err := os.Stat(agents); !os.IsNotExist(err) {
 		t.Error("子代理记录目录还在")
+	}
+	if _, err := os.Stat(outputs); !os.IsNotExist(err) {
+		t.Error("工具输出目录还在")
 	}
 	list, _ := List(root, listCwd)
 	if len(list) != 1 || list[0].ID != "keep0002" {

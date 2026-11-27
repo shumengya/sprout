@@ -97,8 +97,9 @@ func (t *turn) runTools(calls []ToolCall) error {
 					}
 				}()
 				fin, content := t.execTool(tool.WithCall(t.ctx, tool.Call{
-					ID:   p.exec.ID,
-					Emit: func(e event.Event) { msgs <- toolMsg{idx: i, progress: e} },
+					ID:       p.exec.ID,
+					Emit:     func(e event.Event) { msgs <- toolMsg{idx: i, progress: e} },
+					SavePath: t.a.savePath(p.exec.ID),
 				}), p.exec)
 				msgs <- toolMsg{idx: i, fin: fin, content: content}
 			}()
