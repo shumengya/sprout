@@ -71,6 +71,7 @@ export interface Transcript {
   think: number; // 正在流式追加的思维链
   callThink: number; // 本次模型调用的思维链条目
   usageThink: number; // 等 usage 补上思维链 token 的条目
+  retry: number; // 最近一条重试提示，连续重试改写它
   thinkShown: boolean;
   genStart?: number;
   genEnd?: number;
@@ -103,6 +104,7 @@ export function emptyTranscript(): Transcript {
     think: -1,
     callThink: -1,
     usageThink: -1,
+    retry: -1,
     thinkShown: false,
     interrupted: false,
     stats: emptyStats(),
@@ -291,12 +293,13 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
       add(d, { kind: "notice", text: describeCompacted(e) });
       if (!e.error) d.ctxTokens = e.tokensAfter;
       break;
-    case "retrying":
-      add(d, {
-        kind: "warn",
-        text: `请求失败，${Math.max(Math.ceil(e.delayMs / 1000), 1)} 秒后重试（${e.attempt}/${e.max}）：${e.reason}`,
-      });
+    case "retrying": {
+      // 连续重试只改写同一条，中间插进了别的条目才另起一条（与 TUI 一致）。
+      const text = `请求失败，${Math.max(Math.ceil(e.delayMs / 1000), 1)} 秒后重试（${e.attempt}/${e.max}）：${e.reason}`;
+      if (d.retry >= 0 && d.retry === d.entries.length - 1) d.entries[d.retry] = { ...d.entries[d.retry], text } as Entry;
+      else d.retry = add(d, { kind: "warn", text });
       break;
+    }
     case "interrupted": {
       endThink(d, now);
       endAnswer(d);

@@ -168,8 +168,14 @@ func (m *Model) onEvent(e event.Event) {
 		}
 	case event.Retrying:
 		// 重试中的提示用黄色：它是“还在努力”，和最终失败的红色报错区分开。
-		m.add(&entry{kind: kindWarn, text: fmt.Sprintf("请求失败，%s后重试（%d/%d）：%s",
-			fmtWait(e.Delay), e.Attempt, e.Max, e.Reason)})
+		// 连续重试只改写同一条，否则退避 7 次会刷满一屏；中间插进了别的条目才另起一条。
+		text := fmt.Sprintf("请求失败，%s后重试（%d/%d）：%s", fmtWait(e.Delay), e.Attempt, e.Max, e.Reason)
+		if n := len(m.entries); m.retry != nil && n > 0 && m.entries[n-1] == m.retry {
+			m.retry.text = text
+			m.retry.touch()
+		} else {
+			m.retry = m.add(&entry{kind: kindWarn, text: text})
+		}
 	case event.Interrupted:
 		m.endThink()
 		// 正文已经流式显示过（Partial），这里只补一行说明，别把同一段话再打一遍。

@@ -182,6 +182,24 @@ func TestRetryingShowsNoticeWithCountdown(t *testing.T) {
 	}
 }
 
+func TestConsecutiveRetriesShareOneNotice(t *testing.T) {
+	m := newSized(t, Options{Runner: scriptRunner()}, 100, 30)
+	begin(m, "q")
+	apply(m,
+		event.Retrying{Attempt: 1, Max: 7, Delay: time.Second, Reason: "超时"},
+		event.Retrying{Attempt: 2, Max: 7, Delay: 2 * time.Second, Reason: "TLS handshake timeout"},
+	)
+	out := plain(m)
+	mustContain(t, out, "请求失败，2 秒后重试（2/7）：TLS handshake timeout")
+	if strings.Contains(out, "（1/7）") {
+		t.Errorf("连续重试应改写同一条提示：\n%s", out)
+	}
+	// 中间有了别的输出，之后的重试属于另一次调用，另起一条。
+	apply(m, event.MessageDelta{Text: "好的"}, event.MessageCompleted{Content: "好的"},
+		event.Retrying{Attempt: 1, Max: 7, Delay: time.Second, Reason: "过载"})
+	mustContain(t, plain(m), "（2/7）", "请求失败，1 秒后重试（1/7）：过载")
+}
+
 func TestCompactedNoticesExplainWhatHappened(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 120, 40)
 	begin(m, "q")

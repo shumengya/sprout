@@ -165,6 +165,19 @@ describe("transcript reducer", () => {
     ]);
   });
 
+  it("连续重试改写同一条提示，中间有别的输出才另起一条", () => {
+    const retry = (attempt: number, reason: string): WireEvent => ({ kind: "retrying", attempt, max: 7, delayMs: attempt * 1000, reason });
+    const t = replay([
+      { kind: "turn.started", prompt: "q", images: [] },
+      retry(1, "超时"),
+      retry(2, "TLS handshake timeout"),
+      completed("好的"),
+      retry(1, "过载"),
+    ]);
+    const warns = t.entries.filter((e) => e.kind === "warn").map((e) => (e as { text: string }).text);
+    expect(warns).toEqual(["请求失败，2 秒后重试（2/7）：TLS handshake timeout", "请求失败，1 秒后重试（1/7）：过载"]);
+  });
+
   it("不改动传入的状态", () => {
     const a = replay([{ kind: "turn.started", prompt: "q", images: [] }]);
     const before = JSON.stringify(a);
