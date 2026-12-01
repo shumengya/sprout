@@ -226,10 +226,14 @@ type Model struct {
 	res       Resources
 	git       GitInfo
 	// speed 是最近一次模型调用的输出速度（token/s），0 表示还没有可算的数据；
-	// genStart、genEnd 是这次调用收到首个增量和消息完成的时刻；callStart 是这次请求发出的时刻，
+	// genStart 是这次调用收到首个增量的时刻；callStart 是这次请求发出的时刻，
 	// 取首个增量之前最后一个事件（本轮开始、上一批工具结束、排队消息送达）的时刻。
-	speed                       float64
-	genStart, genEnd, callStart time.Time
+	speed               float64
+	genStart, callStart time.Time
+	// pendGen、pendWhole 是已经完成、但输出 token 还没算进速度的那些调用的时间：前者从首个增量到完成，
+	// 后者从请求发出到完成。streamed 表示刚完成的这次调用收到过增量。算法见 updateSpeed。
+	pendGen, pendWhole time.Duration
+	streamed           bool
 	// stats 是进行中这一轮的用量与计时，一轮结束时作为统计行显示在回答下方。
 	stats turnStats
 	// compactions 是本会话成功压缩上下文的次数。

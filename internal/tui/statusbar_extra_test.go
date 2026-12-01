@@ -89,6 +89,62 @@ func TestOutputSpeedOfBurstStreamUsesTheWholeCall(t *testing.T) {
 	}
 }
 
+// 把一个 agent 包成模型接口的网关：工具调用那几次报告输出 0 token，最后一次才报整轮的累计值。
+// 累计的输出要除以这几次调用的时间之和，不能只除以最后一次的。
+func TestOutputSpeedWaitsForTheCallThatReportsOutput(t *testing.T) {
+	m := newSized(t, Options{Runner: scriptRunner()}, 200, 40)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return now }
+	m.started, m.stats = now, turnStats{start: now}
+
+	apply(m, event.TurnStarted{Prompt: "问"})
+	// 第一次调用 4 秒：有一句话，报告输出 0。
+	now = now.Add(3900 * time.Millisecond)
+	apply(m, event.MessageDelta{Text: "我来查"})
+	now = now.Add(100 * time.Millisecond)
+	apply(m, event.MessageCompleted{Content: "我来查", ToolCalls: []event.ToolCall{{ID: "t1", Name: "bash"}}}, event.Usage{InputTokens: 1000})
+	if line := infoText(m, 2); !strings.Contains(line, "速度 — token/s") {
+		t.Errorf("没报告输出时算不出速度: %q", line)
+	}
+	apply(m, event.ToolRequested{Call: event.ToolCall{ID: "t1", Name: "bash"}})
+	now = now.Add(5 * time.Second)
+	apply(m, event.ToolFinished{ID: "t1", Name: "bash"})
+	// 第二次调用 2 秒：只有工具调用，没有增量，报告输出 0。
+	now = now.Add(2 * time.Second)
+	apply(m, event.MessageCompleted{ToolCalls: []event.ToolCall{{ID: "t2", Name: "bash"}}}, event.Usage{InputTokens: 1200})
+	apply(m, event.ToolRequested{Call: event.ToolCall{ID: "t2", Name: "bash"}})
+	now = now.Add(5 * time.Second)
+	apply(m, event.ToolFinished{ID: "t2", Name: "bash"})
+	// 第三次调用 4 秒：报告整轮累计的 2000 token。
+	now = now.Add(3900 * time.Millisecond)
+	apply(m, event.MessageDelta{Text: "好了"})
+	now = now.Add(100 * time.Millisecond)
+	apply(m, event.MessageCompleted{Content: "好了"}, event.Usage{InputTokens: 1400, OutputTokens: 2000})
+	if line := infoText(m, 2); !strings.Contains(line, "速度 200.0 token/s") {
+		t.Errorf("2000 token / 三次调用共 10 秒应是 200.0 token/s: %q", line)
+	}
+	apply(m, event.TurnFinished{Reason: event.ReasonStop})
+	if lines := statsLines(m); len(lines) != 1 || !strings.Contains(lines[0], " · 200.0 token/s · ") {
+		t.Errorf("统计行应是 2000 token / 10 秒: %q", lines)
+	}
+
+	// 没算完的时间不带进下一轮：上一轮被取消时留下的 4 秒不能算到这一轮头上。
+	m.stats = turnStats{start: now}
+	apply(m, event.TurnStarted{Prompt: "问"})
+	now = now.Add(4 * time.Second)
+	apply(m, event.MessageCompleted{ToolCalls: []event.ToolCall{{ID: "t3", Name: "bash"}}}, event.Usage{InputTokens: 1000})
+	apply(m, event.TurnFinished{Reason: event.ReasonCancelled})
+	m.stats = turnStats{start: now}
+	apply(m, event.TurnStarted{Prompt: "问"})
+	now = now.Add(1900 * time.Millisecond)
+	apply(m, event.MessageDelta{Text: "好"})
+	now = now.Add(100 * time.Millisecond)
+	apply(m, event.MessageCompleted{Content: "好"}, event.Usage{InputTokens: 1000, OutputTokens: 2000})
+	if line := infoText(m, 2); !strings.Contains(line, "速度 1000.0 token/s") {
+		t.Errorf("2000 token / 这一轮的 2 秒应是 1000.0 token/s: %q", line)
+	}
+}
+
 func TestGitSegmentShowsBranchAndCounts(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 200, 24)
 	if line := infoText(m, 2); strings.Contains(line, "Git") {

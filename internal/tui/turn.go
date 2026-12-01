@@ -97,9 +97,10 @@ func (m *Model) onEvent(e event.Event) {
 	}
 
 	// 还没开始输出时，最后收到的那个事件（本轮开始、上一批工具结束、排队消息送达）之后紧跟着就是模型请求。
+	// MessageCompleted 是这次请求的结果：只有工具调用的回应没有增量，它一来就到这里。
 	if m.genStart.IsZero() {
 		switch e.(type) {
-		case event.ReasoningDelta, event.MessageDelta:
+		case event.ReasoningDelta, event.MessageDelta, event.MessageCompleted:
 		default:
 			m.callStart = m.now()
 		}
@@ -124,7 +125,7 @@ func (m *Model) onEvent(e event.Event) {
 		m.cur.text += e.Text
 		m.cur.touch()
 	case event.MessageCompleted:
-		m.genEnd = m.now()
+		m.endCall()
 		m.awaitingBg = len(e.ToolCalls) == 0
 		m.endThink()
 		// 没收到增量（非流式服务）时，用完整内容补上思维链和正文。
@@ -294,21 +295,37 @@ func (m *Model) markGen() {
 // 首个增量到完成只有几十毫秒，按它算出来是上万 token/s；现实里最快的推理服务约 3000 token/s。
 const burstSpeed = 5000
 
-// updateSpeed 用刚结束的这次调用的输出 token 数，除以从首个增量到消息完成的时间，得到输出速度。
-// 增量是一次性吐出来的（见 burstSpeed）时，生成其实发生在等待里，改除以从请求发出到消息完成的时间。
-// 没收到过增量（非流式服务）或服务端没报告输出 token 时保持上一次的值，不编造数字。
+// endCall 在一次模型调用完成时记下它花的时间，留给 updateSpeed 算速度。
+func (m *Model) endCall() {
+	end := m.now()
+	if m.streamed = !m.genStart.IsZero(); m.streamed {
+		m.pendGen += end.Sub(m.genStart)
+	}
+	if !m.callStart.IsZero() {
+		m.pendWhole += end.Sub(m.callStart)
+	}
+	m.genStart = time.Time{}
+}
+
+// updateSpeed 用服务端报告的输出 token 数除以生成时间（从首个增量到消息完成），得到输出速度。
+//
+// 有两种网关不能照这样算：
+//   - 增量是一次性吐出来的（见 burstSpeed）：生成其实发生在等待里，改除以从请求发出到消息完成的时间。
+//   - 工具调用那几次报告输出 0 token，等最后一次才报整轮的累计值（把一个 agent 包成模型接口的网关）：
+//     没报告输出的调用先把时间记着，和后面报告了输出的那次合在一起算，否则整轮的输出只除以最后一次的时间。
+//
+// 报告了输出的这次调用没收到过增量（非流式服务）时保持上一次的值，不编造数字。
 func (m *Model) updateSpeed(output int) {
-	start, end := m.genStart, m.genEnd
-	m.genStart, m.genEnd = time.Time{}, time.Time{}
-	if output <= 0 || start.IsZero() || end.IsZero() {
+	if output <= 0 {
 		return
 	}
-	d := end.Sub(start)
+	d, whole := m.pendGen, m.pendWhole
+	m.pendGen, m.pendWhole = 0, 0
+	if !m.streamed {
+		return
+	}
 	if float64(output) > burstSpeed*d.Seconds() {
-		if m.callStart.IsZero() {
-			return
-		}
-		d = end.Sub(m.callStart)
+		d = whole
 	}
 	if d > 0 {
 		m.speed = float64(output) / d.Seconds()
@@ -320,7 +337,7 @@ func (m *Model) updateSpeed(output int) {
 // resetSpeed 在新会话、恢复会话时清掉输出速度；重放历史事件时时钟几乎不走，算出来的速度没有意义。
 func (m *Model) resetSpeed() {
 	m.speed, m.compactions = 0, 0
-	m.genStart, m.genEnd = time.Time{}, time.Time{}
+	m.genStart, m.pendGen, m.pendWhole = time.Time{}, 0, 0
 }
 
 // endThink 结束当前的思维链条目：从“流式预览”变成一行摘要，并记下思考耗时。
@@ -343,7 +360,7 @@ func (m *Model) finishTurn(reason string) {
 	m.endThink()
 	m.thinkShown = false
 	m.callThink, m.usageThink = nil, nil
-	m.genStart, m.genEnd = time.Time{}, time.Time{} // 中断或出错的调用没有 Usage，不能把起点留给下一次调用
+	m.genStart, m.pendGen, m.pendWhole = time.Time{}, 0, 0 // 中断或出错的调用没有 Usage，不能把起点和没算完的时间留给下一轮
 	m.running, m.cur, m.status = false, nil, ""
 	// 轮次异常结束时（通道提前关闭等）可能还有工具卡片停在“运行中…”，不能让它一直转下去。
 	for _, e := range m.entries {

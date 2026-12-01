@@ -100,6 +100,36 @@ describe("transcript reducer", () => {
     expect((t.entries[t.entries.length - 1] as { text: string }).text).toContain(" · 266.7 token/s · ");
   });
 
+  it("最后一次调用才报整轮累计输出的网关：速度除以这几次调用的时间之和", () => {
+    let t = emptyTranscript();
+    t = applyEvents(t, [{ kind: "turn.started", prompt: "问", images: [] }], 0);
+    // 第一次调用 4 秒：有一句话，报告输出 0。
+    t = applyEvents(t, [{ kind: "message.delta", text: "我来查" }], 3900);
+    t = applyEvents(t, [completed("我来查", [{ id: "c1", name: "bash", arguments: "{}" }]), usage(1000, 0)], 4000);
+    expect(t.speed).toBe(0);
+    t = applyEvents(t, [{ kind: "tool.requested", id: "c1", name: "bash", arguments: "{}" }], 4000);
+    t = applyEvents(t, [{ kind: "tool.finished", background: false, ...result("c1") }], 9000);
+    // 第二次调用 2 秒：只有工具调用，没有增量，报告输出 0。
+    t = applyEvents(t, [completed("", [{ id: "c2", name: "bash", arguments: "{}" }]), usage(1200, 0)], 11000);
+    t = applyEvents(t, [{ kind: "tool.requested", id: "c2", name: "bash", arguments: "{}" }], 11000);
+    t = applyEvents(t, [{ kind: "tool.finished", background: false, ...result("c2") }], 16000);
+    // 第三次调用 4 秒：报告整轮累计的 2000 token。
+    t = applyEvents(t, [{ kind: "message.delta", text: "好了" }], 19900);
+    t = applyEvents(t, [completed("好了"), usage(1400, 2000)], 20000);
+    expect(t.speed).toBeCloseTo(200);
+    t = applyEvents(t, [{ kind: "turn.finished", reason: "stop" }], 20000);
+    expect((t.entries[t.entries.length - 1] as { text: string }).text).toContain(" · 200.0 token/s · ");
+
+    // 没算完的时间不带进下一轮。
+    t = applyEvents(t, [{ kind: "turn.started", prompt: "问", images: [] }], 20000);
+    t = applyEvents(t, [completed("", [{ id: "c3", name: "bash", arguments: "{}" }]), usage(1000, 0)], 24000);
+    t = applyEvents(t, [{ kind: "turn.finished", reason: "cancelled" }], 24000);
+    t = applyEvents(t, [{ kind: "turn.started", prompt: "问", images: [] }], 24000);
+    t = applyEvents(t, [{ kind: "message.delta", text: "好" }], 25900);
+    t = applyEvents(t, [completed("好"), usage(1000, 2000)], 26000);
+    expect(t.speed).toBeCloseTo(1000);
+  });
+
   it("重放历史：没有时间，统计行只写 token；完整消息补上思维链", () => {
     const t = replay([
       { kind: "turn.started", prompt: "问", images: [] },

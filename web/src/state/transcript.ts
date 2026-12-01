@@ -74,8 +74,12 @@ export interface Transcript {
   retry: number; // 最近一条重试提示，连续重试改写它
   thinkShown: boolean;
   genStart?: number;
-  genEnd?: number;
   callStart?: number; // 这次模型请求发出的时刻：首个增量之前最后一个事件的时刻
+  // 已经完成、但输出 token 还没算进速度的那些调用的时间：pendGenMs 从首个增量到完成，pendWholeMs 从请求发出到完成。
+  // streamed 表示刚完成的这次调用收到过增量。算法与 TUI 的 updateSpeed 一致。
+  pendGenMs: number;
+  pendWholeMs: number;
+  streamed: boolean;
   interrupted: boolean;
   stats: TurnStats;
   nextKey: number;
@@ -107,6 +111,9 @@ export function emptyTranscript(): Transcript {
     usageThink: -1,
     retry: -1,
     thinkShown: false,
+    pendGenMs: 0,
+    pendWholeMs: 0,
+    streamed: false,
     interrupted: false,
     stats: emptyStats(),
     nextKey: 1,
@@ -196,7 +203,10 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
       d.awaitingBg = false;
   }
   // 还没开始输出时，最后收到的那个事件（本轮开始、上一批工具结束、排队消息送达）之后紧跟着就是模型请求。
-  if (d.genStart === undefined && e.kind !== "reasoning.delta" && e.kind !== "message.delta") d.callStart = now;
+  // message.completed 是这次请求的结果：只有工具调用的回应没有增量，它一来就到这里。
+  if (d.genStart === undefined && e.kind !== "reasoning.delta" && e.kind !== "message.delta" && e.kind !== "message.completed") {
+    d.callStart = now;
+  }
 
   switch (e.kind) {
     case "turn.started":
@@ -227,7 +237,12 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
       break;
     }
     case "message.completed": {
-      d.genEnd = now;
+      d.streamed = d.genStart !== undefined;
+      if (now !== undefined) {
+        if (d.genStart !== undefined) d.pendGenMs += now - d.genStart;
+        if (d.callStart !== undefined) d.pendWholeMs += now - d.callStart;
+      }
+      d.genStart = undefined;
       d.awaitingBg = (e.toolCalls ?? []).length === 0;
       endThink(d, now);
       // 没收到增量（非流式服务或历史重放）时，用完整内容补上思维链和正文。
@@ -286,16 +301,17 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
       // 与 TUI 一致：优先内核认定的值，旧会话没有它时退回服务端报告的输入。
       const ctx = e.contextTokens || e.inputTokens;
       if (ctx > 0) d.ctxTokens = ctx;
-      if (e.outputTokens > 0 && d.genStart !== undefined && d.genEnd !== undefined) {
-        let ms = d.genEnd - d.genStart;
-        if (e.outputTokens > burstSpeed * (ms / 1000)) ms = d.callStart === undefined ? 0 : d.genEnd - d.callStart;
-        if (ms > 0) {
+      // 没报告输出的调用（把 agent 包成模型接口的网关，最后一次才报整轮累计）先把时间记着，和后面报告了输出的那次一起算。
+      if (e.outputTokens > 0) {
+        let ms = d.pendGenMs;
+        if (e.outputTokens > burstSpeed * (ms / 1000)) ms = d.pendWholeMs;
+        d.pendGenMs = d.pendWholeMs = 0;
+        if (d.streamed && ms > 0) {
           d.speed = e.outputTokens / (ms / 1000);
           s.genTokens += e.outputTokens;
           s.genMs += ms;
         }
       }
-      d.genStart = d.genEnd = undefined;
       if (pending >= 0 && e.reasoningTokens > 0) patch<"thinking">(d, pending, { tokens: e.reasoningTokens });
       break;
     }
@@ -375,7 +391,8 @@ function finishTurn(d: Transcript, reason: string, now?: number) {
   d.awaitingBg = false;
   d.thinkShown = false;
   d.callThink = d.usageThink = -1;
-  d.genStart = d.genEnd = undefined;
+  d.genStart = undefined;
+  d.pendGenMs = d.pendWholeMs = 0;
   // 轮次异常结束时可能还有卡片停在“运行中”，不能让它一直转下去。
   d.entries.forEach((e, i) => {
     if (e.kind === "tool" && e.status !== "done") {
