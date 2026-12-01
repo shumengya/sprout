@@ -75,6 +75,7 @@ export interface Transcript {
   thinkShown: boolean;
   genStart?: number;
   genEnd?: number;
+  callStart?: number; // 这次模型请求发出的时刻：首个增量之前最后一个事件的时刻
   interrupted: boolean;
   stats: TurnStats;
   nextKey: number;
@@ -147,6 +148,10 @@ function patch<K extends Entry["kind"]>(d: Transcript, i: number, p: Partial<Ext
   d.entries[i] = { ...d.entries[i], ...p } as Entry;
 }
 
+// 与 TUI 的 burstSpeed 一致：有的网关攒完整段回答才把增量一次性吐出来，首个增量到完成只有几十毫秒，
+// 按它算出来是上万 token/s（现实里最快的推理服务约 3000），这时改按整次调用的时间算。
+const burstSpeed = 5000;
+
 function markGen(d: Transcript, now?: number) {
   if (now === undefined || d.genStart !== undefined) return;
   d.genStart = now;
@@ -190,6 +195,8 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
     case "background.finished":
       d.awaitingBg = false;
   }
+  // 还没开始输出时，最后收到的那个事件（本轮开始、上一批工具结束、排队消息送达）之后紧跟着就是模型请求。
+  if (d.genStart === undefined && e.kind !== "reasoning.delta" && e.kind !== "message.delta") d.callStart = now;
 
   switch (e.kind) {
     case "turn.started":
@@ -279,11 +286,14 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
       // 与 TUI 一致：优先内核认定的值，旧会话没有它时退回服务端报告的输入。
       const ctx = e.contextTokens || e.inputTokens;
       if (ctx > 0) d.ctxTokens = ctx;
-      if (e.outputTokens > 0 && d.genStart !== undefined && d.genEnd !== undefined && d.genEnd > d.genStart) {
-        const ms = d.genEnd - d.genStart;
-        d.speed = e.outputTokens / (ms / 1000);
-        s.genTokens += e.outputTokens;
-        s.genMs += ms;
+      if (e.outputTokens > 0 && d.genStart !== undefined && d.genEnd !== undefined) {
+        let ms = d.genEnd - d.genStart;
+        if (e.outputTokens > burstSpeed * (ms / 1000)) ms = d.callStart === undefined ? 0 : d.genEnd - d.callStart;
+        if (ms > 0) {
+          d.speed = e.outputTokens / (ms / 1000);
+          s.genTokens += e.outputTokens;
+          s.genMs += ms;
+        }
       }
       d.genStart = d.genEnd = undefined;
       if (pending >= 0 && e.reasoningTokens > 0) patch<"thinking">(d, pending, { tokens: e.reasoningTokens });
@@ -298,6 +308,7 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
       const text = `请求失败，${Math.max(Math.ceil(e.delayMs / 1000), 1)} 秒后重试（${e.attempt}/${e.max}）：${e.reason}`;
       if (d.retry >= 0 && d.retry === d.entries.length - 1) d.entries[d.retry] = { ...d.entries[d.retry], text } as Entry;
       else d.retry = add(d, { kind: "warn", text });
+      if (now !== undefined) d.callStart = now + e.delayMs; // 退避结束才重新发请求
       break;
     }
     case "interrupted": {

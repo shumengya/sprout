@@ -20,6 +20,7 @@ type turnStats struct {
 	// input 是没命中缓存的输入，和状态栏的“输入”口径一致；cacheRead + cacheWrite + input 才是全部输入。
 	input, output, cacheRead, cacheWrite int
 	// genTokens、genDur 是能算速度的那些调用（流式、报告了输出 token）的输出与生成时间，速度按它们的合计算。
+	// 生成时间的算法见 Model.updateSpeed。
 	genTokens int
 	genDur    time.Duration
 }

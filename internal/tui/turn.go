@@ -96,6 +96,15 @@ func (m *Model) onEvent(e event.Event) {
 		m.awaitingBg = false
 	}
 
+	// 还没开始输出时，最后收到的那个事件（本轮开始、上一批工具结束、排队消息送达）之后紧跟着就是模型请求。
+	if m.genStart.IsZero() {
+		switch e.(type) {
+		case event.ReasoningDelta, event.MessageDelta:
+		default:
+			m.callStart = m.now()
+		}
+	}
+
 	switch e := e.(type) {
 	case event.ReasoningDelta:
 		m.markGen()
@@ -176,6 +185,7 @@ func (m *Model) onEvent(e event.Event) {
 		} else {
 			m.retry = m.add(&entry{kind: kindWarn, text: text})
 		}
+		m.callStart = m.now().Add(e.Delay) // 退避结束才重新发请求
 	case event.Interrupted:
 		m.endThink()
 		// 正文已经流式显示过（Partial），这里只补一行说明，别把同一段话再打一遍。
@@ -280,15 +290,27 @@ func (m *Model) markGen() {
 	}
 }
 
+// burstSpeed 是认定“假流式”的门槛（token/s）。有的网关攒完整段回答才把增量一次性吐出来，
+// 首个增量到完成只有几十毫秒，按它算出来是上万 token/s；现实里最快的推理服务约 3000 token/s。
+const burstSpeed = 5000
+
 // updateSpeed 用刚结束的这次调用的输出 token 数，除以从首个增量到消息完成的时间，得到输出速度。
-// 没收到过增量（非流式服务）、时间为零或服务端没报告输出 token 时保持上一次的值，不编造数字。
+// 增量是一次性吐出来的（见 burstSpeed）时，生成其实发生在等待里，改除以从请求发出到消息完成的时间。
+// 没收到过增量（非流式服务）或服务端没报告输出 token 时保持上一次的值，不编造数字。
 func (m *Model) updateSpeed(output int) {
 	start, end := m.genStart, m.genEnd
 	m.genStart, m.genEnd = time.Time{}, time.Time{}
 	if output <= 0 || start.IsZero() || end.IsZero() {
 		return
 	}
-	if d := end.Sub(start); d > 0 {
+	d := end.Sub(start)
+	if float64(output) > burstSpeed*d.Seconds() {
+		if m.callStart.IsZero() {
+			return
+		}
+		d = end.Sub(m.callStart)
+	}
+	if d > 0 {
 		m.speed = float64(output) / d.Seconds()
 		m.stats.genTokens += output
 		m.stats.genDur += d

@@ -81,6 +81,25 @@ describe("transcript reducer", () => {
     expect(busyLabel(t, false)).toBe("");
   });
 
+  it("增量一次性吐出来的网关：速度按整次调用的时间算", () => {
+    let t = emptyTranscript();
+    t = applyEvents(t, [{ kind: "turn.started", prompt: "问", images: [] }], 0);
+    // 请求发出 10 秒后，思维链、正文、完成在 200 毫秒里到齐。
+    t = applyEvents(t, [{ kind: "reasoning.delta", text: "想" }], 9800);
+    t = applyEvents(t, [{ kind: "message.delta", text: "答" }], 9900);
+    t = applyEvents(t, [completed("答", [{ id: "c1", name: "bash", arguments: "{}" }]), usage(100, 2000)], 10000);
+    expect(t.speed).toBeCloseTo(200);
+    // 工具执行的 5 秒不算；重试的退避也不算，请求是退避结束才重新发的。
+    t = applyEvents(t, [{ kind: "tool.requested", id: "c1", name: "bash", arguments: "{}" }], 10000);
+    t = applyEvents(t, [{ kind: "tool.finished", background: false, ...result("c1") }], 15000);
+    t = applyEvents(t, [{ kind: "retrying", attempt: 1, max: 7, delayMs: 3000, reason: "503" }], 16000);
+    t = applyEvents(t, [{ kind: "message.delta", text: "好" }], 23900);
+    t = applyEvents(t, [completed("好"), usage(100, 2000)], 24000);
+    expect(t.speed).toBeCloseTo(400);
+    t = applyEvents(t, [{ kind: "turn.finished", reason: "stop" }], 24000);
+    expect((t.entries[t.entries.length - 1] as { text: string }).text).toContain(" · 266.7 token/s · ");
+  });
+
   it("重放历史：没有时间，统计行只写 token；完整消息补上思维链", () => {
     const t = replay([
       { kind: "turn.started", prompt: "问", images: [] },

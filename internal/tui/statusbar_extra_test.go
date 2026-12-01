@@ -52,6 +52,43 @@ func TestOutputSpeedUsesTheLastCall(t *testing.T) {
 	}
 }
 
+// 有的网关攒完整段回答才把增量一次性吐出来：首个增量到完成只有几十毫秒，
+// 不能按它算出上万 token/s，要按整次调用的时间算。
+func TestOutputSpeedOfBurstStreamUsesTheWholeCall(t *testing.T) {
+	m := newSized(t, Options{Runner: scriptRunner()}, 200, 40)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return now }
+	m.started, m.stats = now, turnStats{start: now}
+	burst := func(wait time.Duration, output int) {
+		now = now.Add(wait)
+		apply(m, event.ReasoningDelta{Text: "想"})
+		now = now.Add(100 * time.Millisecond)
+		apply(m, event.MessageDelta{Text: "答"})
+		now = now.Add(100 * time.Millisecond)
+		apply(m, event.MessageCompleted{Content: "答"}, event.Usage{OutputTokens: output})
+	}
+
+	apply(m, event.TurnStarted{Prompt: "问"})
+	burst(9800*time.Millisecond, 2000) // 请求发出 10 秒后完成
+	if line := infoText(m, 2); !strings.Contains(line, "速度 200.0 token/s") {
+		t.Errorf("2000 token / 整次调用 10 秒应是 200.0 token/s: %q", line)
+	}
+	// 工具执行的 5 秒不算；重试的退避也不算，请求是退避结束才重新发的。
+	apply(m, event.ToolRequested{Call: event.ToolCall{ID: "t1", Name: "bash"}})
+	now = now.Add(5 * time.Second)
+	apply(m, event.ToolFinished{ID: "t1", Name: "bash"})
+	now = now.Add(time.Second)
+	apply(m, event.Retrying{Attempt: 1, Max: 7, Delay: 3 * time.Second, Reason: "503"})
+	burst(3*time.Second+4800*time.Millisecond, 2000) // 重发 5 秒后完成
+	if line := infoText(m, 2); !strings.Contains(line, "速度 400.0 token/s") {
+		t.Errorf("2000 token / 重发后 5 秒应是 400.0 token/s: %q", line)
+	}
+	apply(m, event.TurnFinished{Reason: event.ReasonStop})
+	if lines := statsLines(m); len(lines) != 1 || !strings.Contains(lines[0], " · 266.7 token/s · ") {
+		t.Errorf("统计行应是 4000 token / 15 秒: %q", lines)
+	}
+}
+
 func TestGitSegmentShowsBranchAndCounts(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 200, 24)
 	if line := infoText(m, 2); strings.Contains(line, "Git") {
