@@ -19,6 +19,13 @@
   gap: 16px;
 }
 
+/* 提示行默认是淡色；写在下面几个语气色之前，重试（黄）和报错（红）才盖得过它。 */
+.notice {
+  color: var(--text-faint);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
 .faint {
   color: var(--text-faint);
 }
@@ -302,11 +309,6 @@ pre:hover > .copy,
   white-space: nowrap;
 }
 
-.notice {
-  color: var(--text-faint);
-  font-size: 13px;
-  white-space: pre-wrap;
-}
 .stats {
   color: var(--text-faint);
   font-size: 11.5px;
