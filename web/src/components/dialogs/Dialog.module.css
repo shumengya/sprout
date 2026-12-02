@@ -95,7 +95,7 @@ pre.message {
 .buttons button {
   border: 1px solid var(--border);
   background: none;
-  border-radius: 999px;
+  border-radius: var(--radius);
   padding: 4px 18px;
   font-size: 14px;
 }

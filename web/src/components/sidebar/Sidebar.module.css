@@ -34,7 +34,7 @@
   gap: 4px;
   border: 1px solid var(--border);
   background: var(--bg-elev);
-  border-radius: 999px;
+  border-radius: var(--radius);
   padding: 2px 12px 2px 8px;
   font-size: 13px;
 }
@@ -53,7 +53,7 @@
   width: 30px;
   height: 30px;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius);
   background: none;
   color: var(--text-muted);
 }
@@ -196,7 +196,7 @@
   height: 26px;
   margin-right: 3px;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text-muted);
 }
@@ -290,7 +290,7 @@
   width: 24px;
   height: 24px;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text-faint);
 }
@@ -368,7 +368,7 @@
 .nodeActions button {
   border: 1px solid var(--border);
   background: var(--bg-elev);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   padding: 0 10px;
 }

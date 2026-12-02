@@ -33,7 +33,7 @@
   width: 32px;
   height: 32px;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius);
   background: none;
   color: var(--text-muted);
 }
@@ -134,7 +134,7 @@
 .gate code {
   font-size: 0.92em;
   background: var(--bg-hover);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   padding: 0.1em 0.4em;
 }
 
@@ -146,7 +146,7 @@
   max-width: min(640px, calc(100vw - 24px));
   background: var(--bg-elev);
   border: 1px solid var(--border-soft);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 9px 16px;
   font-size: 13px;
   box-shadow: var(--shadow);

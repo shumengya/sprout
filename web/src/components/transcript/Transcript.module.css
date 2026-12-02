@@ -44,7 +44,7 @@
   align-self: flex-end;
   max-width: 85%;
   background: var(--bubble);
-  border-radius: 18px 18px 5px 18px;
+  border-radius: var(--radius-lg) var(--radius-lg) 3px var(--radius-lg);
   padding: 8px 15px;
 }
 .userText {
@@ -148,14 +148,14 @@
 .markdown code {
   font-size: 0.88em;
   background: var(--bg-hover);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   padding: 0.12em 0.4em;
 }
 .markdown pre {
   position: relative;
   background: var(--code-bg);
   border: 1px solid var(--border-soft);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 12px 16px;
   overflow-x: auto;
   margin: 0.8em 0;
@@ -199,7 +199,7 @@
   font-size: 12px;
   line-height: 1.5;
   padding: 1px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg-elev);
   color: var(--text-muted);
@@ -324,7 +324,7 @@ pre:hover > .copy,
   border: 1px solid var(--border-soft);
   background: var(--bg-elev);
   color: var(--text);
-  border-radius: 999px;
+  border-radius: var(--radius);
   padding: 4px 16px;
   font-size: 13px;
   box-shadow: var(--shadow);
