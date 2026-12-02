@@ -171,10 +171,12 @@ func (r *Recorder) Branch(turn int) error {
 }
 
 // NoteModelChange 在会话中途切换模型时写一条 resume 记录，标明切换后的模型；仅供审计，恢复重放时忽略。
-// 调用方必须保证此时没有 Run 在进行。
+// 记录器自己的 info 也跟着换：还没落盘时切换，之后创建文件的 session 头要写实际对话用的模型；
+// 之后 Attach 写的 resume 记录同理。调用方必须保证此时没有 Run 在进行。
 func (r *Recorder) NoteModelChange(provider, model string, tools []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.info.Provider, r.info.Model, r.info.Tools = provider, model, tools
 	if r.failed || r.closed {
 		return
 	}

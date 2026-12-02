@@ -72,6 +72,30 @@ func TestFileIsCreatedLazily(t *testing.T) {
 	}
 }
 
+// 发第一条消息之前切换模型：文件还没创建，不写 resume 记录，但之后的 session 头要写切换后的模型。
+// 文件已存在时切换：头不变，追加一条 resume 记录。
+func TestModelChangeBeforeFirstRecordGoesIntoHeader(t *testing.T) {
+	r, dir := newRec(t)
+	r.NoteModelChange("alimodel", "deepseek-v4", []string{"read"})
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 || r.Path() != "" {
+		t.Fatalf("切换模型本身不应创建会话文件: %v", entries)
+	}
+	r.Emit(event.TurnStarted{Prompt: "hi"})
+	recs := readRecords(t, r.Path())
+	if len(recs) != 2 || recs[0]["type"] != "session" || recs[0]["provider"] != "alimodel" || recs[0]["model"] != "deepseek-v4" {
+		t.Fatalf("session 头应是切换后的模型，且没有 resume 记录: %v", recs)
+	}
+	if tools, _ := recs[0]["tools"].([]any); len(tools) != 1 || tools[0] != "read" {
+		t.Errorf("session 头的 tools = %v", recs[0]["tools"])
+	}
+
+	r.NoteModelChange("p2", "m2", nil)
+	recs = readRecords(t, r.Path())
+	if last := recs[len(recs)-1]; recs[0]["model"] != "deepseek-v4" || last["type"] != "resume" || last["model"] != "m2" {
+		t.Fatalf("已落盘后切换应追加 resume 记录、头不变: %v", recs)
+	}
+}
+
 func TestRecordsFullTurn(t *testing.T) {
 	r, dir := newRec(t)
 	for _, e := range []event.Event{

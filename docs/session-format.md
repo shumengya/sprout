@@ -28,7 +28,7 @@
 - `Attach(path)`：恢复会话时改为向原文件追加，并写一条 `resume` 记录。
 - `Reset(info)`：`/new` 时结束当前文件，下一条记录写进新会话；`info` 换成当前模型。
 - `Fork(dir, src, turns)`：分支会话，见第 6 节。
-- `NoteModelChange`：会话中途切换模型时写一条 `resume` 记录；还没有文件时不写。
+- `NoteModelChange`：会话中途切换模型时写一条 `resume` 记录；还没有文件时不写，但记下新模型，之后创建文件时 `session` 头写的是它。
 - **清理**（`session.CleanOlder`）：删除修改时间早于给定时刻的会话文件和它的 `.images/`、`.agents/`、`.outputs/`，当前正在写的会话不删，删空的分组目录一并移除。
 - **归档**（`session.Archive` / `session.Unarchive`）：把会话文件连同 `.images/`、`.agents/`、`.outputs/` 原样移到 `<数据目录>/sessions-archive/` 下的同一相对位置（结构与 `sessions/` 相同），修改时间不变，内容不改写（图片和子代理记录的引用都相对会话文件；历史里写的完整输出路径是绝对路径，归档期间失效，移回后恢复）。归档的会话不出现在会话列表、`latest`、`-c` 里，也不参与清理；当前正在写的会话不能归档；目标位置已有同名文件时拒绝；先移附属目录、最后移会话文件，任何一步失败都撤回已移动的部分。
   `sprout sessions clean --older-than 30d` 手动执行；`settings.jsonc` 的 `cleanupPeriodDays` 大于 0 时每次启动自动执行，默认 0 不自动删。
