@@ -5,7 +5,7 @@
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--border-soft);
   min-height: 0;
 }
 
@@ -13,51 +13,81 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 12px 8px;
+  padding: 14px 14px 10px;
 }
 .brand {
-  font-weight: 700;
-  color: var(--accent);
-  letter-spacing: 0.02em;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   flex: 1;
+  font-weight: 650;
+  font-size: 16px;
+  letter-spacing: 0.01em;
+}
+.brandMark {
+  display: inline-flex;
+  color: var(--accent);
 }
 .newBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border: 1px solid var(--border);
   background: var(--bg-elev);
-  border-radius: 6px;
-  padding: 2px 10px;
+  border-radius: 999px;
+  padding: 2px 12px 2px 8px;
   font-size: 13px;
+}
+.newBtn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  color: var(--accent);
 }
 .newBtn:disabled {
   opacity: 0.5;
+  cursor: default;
 }
 .close {
   display: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
   border: none;
+  border-radius: 50%;
   background: none;
-  font-size: 20px;
   color: var(--text-muted);
 }
+.close:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
 
+/* 分段开关：一条浅底，选中的那一段浮起来。 */
 .tabs {
   display: flex;
-  gap: 4px;
-  padding: 0 12px 8px;
+  gap: 2px;
+  margin: 0 12px 10px;
+  padding: 3px;
+  background: var(--bg-inset);
+  border-radius: var(--radius);
 }
 .tab,
 .tabOn {
   flex: 1;
-  border: 1px solid transparent;
+  border: none;
   background: none;
-  border-radius: 6px;
-  padding: 3px 0;
+  border-radius: var(--radius-sm);
+  padding: 2px 0;
   font-size: 13px;
   color: var(--text-muted);
 }
+.tab:hover {
+  color: var(--text);
+}
 .tabOn {
-  border-color: var(--border);
   background: var(--bg-elev);
   color: var(--text);
+  box-shadow: var(--shadow-sm);
 }
 
 .body {
@@ -68,17 +98,26 @@
   padding: 0 8px 8px;
 }
 .search {
-  margin: 0 4px 6px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
+  margin: 0 4px 8px;
+  padding: 6px 11px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-soft);
   background: var(--bg);
   outline: none;
+  font-size: 13px;
+}
+.search::placeholder {
+  color: var(--text-faint);
+}
+.search:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .hint {
   font-size: 12px;
+  line-height: 1.55;
   color: var(--text-faint);
-  padding: 0 6px 8px;
+  padding: 0 8px 8px;
 }
 .list {
   overflow-y: auto;
@@ -92,12 +131,13 @@
 }
 
 .group + .group {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 .groupHead {
   display: flex;
   align-items: center;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--ease);
 }
 .groupHead:hover {
   background: var(--bg-hover);
@@ -110,15 +150,14 @@
   gap: 6px;
   background: none;
   border: none;
-  padding: 6px 8px;
+  padding: 5px 8px;
   text-align: left;
 }
 .chevron {
-  width: 12px;
+  display: inline-flex;
   flex: none;
   color: var(--text-faint);
-  text-align: center;
-  transition: transform 0.12s;
+  transition: transform var(--ease);
 }
 .chevronOpen {
   transform: rotate(90deg);
@@ -140,27 +179,34 @@
   white-space: nowrap;
   min-width: 0;
 }
-.groupCurrent {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+/* 当前工作目录只把名字标成强调色；底色留给当前会话那一行。 */
+.groupCurrent .groupName {
+  color: var(--accent);
 }
 .groupCount {
   font-size: 11px;
   color: var(--text-faint);
-  padding: 0 10px;
+  padding: 0 11px;
 }
 .groupAdd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 3px;
   border: none;
+  border-radius: 50%;
   background: none;
   color: var(--text-muted);
-  font-size: 16px;
-  line-height: 1;
-  padding: 2px 10px;
 }
-.groupAdd:hover {
+.groupAdd:hover:not(:disabled) {
   color: var(--accent);
+  background: var(--accent-soft);
 }
 .groupAdd:disabled {
   opacity: 0.4;
+  cursor: default;
 }
 .groupEmpty {
   font-size: 12px;
@@ -172,23 +218,16 @@
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 6px;
+  margin: 1px 0;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--ease);
 }
 .item:hover {
   background: var(--bg-hover);
 }
-.current {
-  background: var(--bg-elev);
-}
-.current::before {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--accent);
+.current,
+.current:hover {
+  background: var(--accent-soft);
 }
 .itemMain {
   flex: 1;
@@ -199,7 +238,7 @@
   text-align: left;
   background: none;
   border: none;
-  padding: 5px 10px 5px 28px;
+  padding: 5px 10px 5px 26px;
 }
 .itemMain:disabled {
   cursor: default;
@@ -211,6 +250,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
+  color: var(--text-muted);
+}
+.item:hover .itemTitle,
+.current .itemTitle {
+  color: var(--text);
 }
 .current .itemTitle {
   font-weight: 600;
@@ -223,28 +267,36 @@
 .actions {
   display: none;
   align-items: center;
+  gap: 2px;
   position: absolute;
-  right: 4px;
+  right: 6px;
   top: 50%;
   transform: translateY(-50%);
-  background: var(--bg-hover);
-  border-radius: 4px;
 }
+/* 悬停时右边换成操作按钮：时间让位，标题少占一点，按钮下面不压着字。 */
 .item:hover .actions {
   display: flex;
 }
 .item:hover .itemAge {
-  visibility: hidden;
+  display: none;
+}
+.item:hover .itemMain {
+  padding-right: 60px;
 }
 .actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
   border: none;
+  border-radius: 50%;
   background: none;
   color: var(--text-faint);
-  padding: 2px 4px;
-  font-size: 13px;
 }
 .actions button:hover {
   color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
 }
 .rename {
   display: flex;
@@ -255,22 +307,33 @@
 .rename input {
   flex: 1;
   min-width: 0;
-  padding: 2px 6px;
+  padding: 2px 8px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
+  outline: none;
+  font-size: 13px;
+}
+.rename input:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 .rename button {
   border: 1px solid var(--border);
   background: var(--bg-elev);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
+  padding: 0 8px;
+}
+.rename button:hover {
+  background: var(--bg-hover);
 }
 
 .node {
-  padding: 6px 8px;
-  border-radius: 6px;
+  margin: 1px 0;
+  padding: 7px 10px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   border-left: 2px solid transparent;
+  transition: background-color var(--ease);
 }
 .node:hover {
   background: var(--bg-hover);
@@ -297,7 +360,7 @@
 .nodeActions {
   display: none;
   gap: 6px;
-  margin-top: 4px;
+  margin-top: 5px;
 }
 .node:hover .nodeActions {
   display: flex;
@@ -305,17 +368,22 @@
 .nodeActions button {
   border: 1px solid var(--border);
   background: var(--bg-elev);
-  border-radius: 4px;
+  border-radius: 999px;
   font-size: 12px;
-  padding: 0 6px;
+  padding: 0 10px;
+}
+.nodeActions button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  color: var(--accent);
 }
 .nodeActions button:disabled {
   opacity: 0.45;
+  cursor: default;
 }
 
 @media (max-width: 860px) {
   .close {
-    display: block;
+    display: inline-flex;
   }
   .nodeActions {
     display: flex;

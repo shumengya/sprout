@@ -11,12 +11,12 @@
 }
 
 .column {
-  max-width: 880px;
+  max-width: var(--content-w);
   margin: 0 auto;
-  padding: 20px 20px 32px;
+  padding: 20px 28px 40px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .faint {
@@ -32,13 +32,15 @@
   color: var(--ok);
 }
 
-/* 用户消息：不加前缀，靠颜色和左边线与回答区分。 */
+/* 用户消息：靠右的浅色气泡，和左边通栏的回答区分开。 */
 .user {
-  border-left: 2px solid var(--user);
-  padding: 2px 0 2px 12px;
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--bubble);
+  border-radius: 18px 18px 5px 18px;
+  padding: 8px 15px;
 }
 .userText {
-  color: var(--user);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -46,13 +48,13 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 6px;
+  margin: 4px 0 6px;
 }
 .thumb img {
   max-height: 120px;
   max-width: 220px;
   border-radius: var(--radius);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-soft);
   display: block;
 }
 .imageChip {
@@ -66,16 +68,17 @@
 }
 .cursor {
   display: inline-block;
-  width: 7px;
+  width: 6px;
   height: 1em;
-  margin-left: 2px;
+  margin-left: 3px;
   vertical-align: text-bottom;
+  border-radius: 2px;
   background: var(--accent);
-  animation: blink 1s steps(2, start) infinite;
+  animation: pulse 1.1s ease-in-out infinite;
 }
-@keyframes blink {
-  to {
-    visibility: hidden;
+@keyframes pulse {
+  50% {
+    opacity: 0.15;
   }
 }
 
@@ -90,14 +93,15 @@
 .markdown ol,
 .markdown blockquote,
 .markdown table {
-  margin: 0.55em 0;
+  margin: 0.7em 0;
 }
 .markdown h1,
 .markdown h2,
 .markdown h3,
 .markdown h4 {
-  margin: 1em 0 0.4em;
-  line-height: 1.35;
+  margin: 1.3em 0 0.5em;
+  line-height: 1.4;
+  font-weight: 650;
 }
 .markdown h1 {
   font-size: 1.35em;
@@ -108,48 +112,68 @@
 .markdown h3 {
   font-size: 1.08em;
 }
+.markdown h4 {
+  font-size: 1em;
+}
 .markdown ul,
 .markdown ol {
-  padding-left: 1.4em;
+  padding-left: 1.5em;
+}
+.markdown li {
+  margin: 0.2em 0;
+}
+.markdown li::marker {
+  color: var(--text-faint);
 }
 .markdown blockquote {
-  border-left: 3px solid var(--border);
-  padding-left: 12px;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: color-mix(in srgb, var(--bg-elev) 55%, transparent);
+  padding: 6px 14px;
   color: var(--text-muted);
 }
+.markdown blockquote > :first-child {
+  margin-top: 0;
+}
+.markdown blockquote > :last-child {
+  margin-bottom: 0;
+}
 .markdown code {
-  font-size: 0.92em;
-  background: var(--bg-elev);
-  border-radius: 4px;
-  padding: 0.1em 0.35em;
+  font-size: 0.88em;
+  background: var(--bg-hover);
+  border-radius: 5px;
+  padding: 0.12em 0.4em;
 }
 .markdown pre {
   position: relative;
   background: var(--code-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  padding: 12px 16px;
   overflow-x: auto;
-  margin: 0.6em 0;
+  margin: 0.8em 0;
+  tab-size: 4;
 }
 .markdown pre code {
   background: none;
   padding: 0;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 .markdown table {
   border-collapse: collapse;
   display: block;
   overflow-x: auto;
+  font-size: 0.95em;
 }
 .markdown th,
 .markdown td {
   border: 1px solid var(--border);
-  padding: 4px 10px;
+  padding: 6px 12px;
 }
 .markdown th {
-  background: var(--bg-elev);
+  background: color-mix(in srgb, var(--bg-elev) 70%, var(--bg-hover));
+  font-weight: 600;
 }
 .markdown img {
   max-width: 100%;
@@ -158,20 +182,24 @@
 .markdown hr {
   border: none;
   border-top: 1px solid var(--border);
+  margin: 1.4em 0;
 }
 
 .copy {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 8px;
+  right: 8px;
   font-size: 12px;
-  padding: 1px 8px;
-  border-radius: 4px;
+  line-height: 1.5;
+  padding: 1px 10px;
+  border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-elev);
   color: var(--text-muted);
   opacity: 0;
-  transition: opacity 0.15s;
+}
+.copy:hover {
+  color: var(--text);
 }
 pre:hover > .copy,
 .copy:focus-visible {
@@ -188,22 +216,33 @@ pre:hover > .copy,
   padding: 0;
   color: var(--text-faint);
 }
+.thinkHead:hover:not(:disabled) {
+  color: var(--text-muted);
+}
 .thinkHead:disabled {
   cursor: default;
 }
 .thinkBody {
   white-space: pre-wrap;
   word-break: break-word;
-  margin: 4px 0 0 14px;
-  padding-left: 10px;
-  border-left: 1px solid var(--border);
-  font-style: italic;
+  margin: 6px 0 0 4px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+  line-height: 1.65;
 }
 
+/* 工具卡片：一块很淡的底，连着的几张贴近一些，不和回答抢视线。 */
 .tool {
   font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 12.5px;
+  line-height: 1.6;
+  background: color-mix(in srgb, var(--bg-elev) 65%, transparent);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  padding: 7px 12px;
+}
+.tool + .tool {
+  margin-top: -8px;
 }
 .toolHead {
   display: flex;
@@ -228,24 +267,30 @@ pre:hover > .copy,
 }
 .toolStatus {
   padding-left: 2px;
-  color: var(--text-muted);
+  color: var(--text-faint);
 }
 .output {
-  margin: 2px 0 0 16px;
-  color: var(--text-faint);
+  margin: 6px 0 2px;
+  padding: 8px 12px;
+  background: var(--code-bg);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
   white-space: pre-wrap;
   word-break: break-all;
   max-height: 480px;
   overflow: auto;
 }
 .more {
-  margin-left: 16px;
+  margin-left: 2px;
   background: none;
   border: none;
   padding: 0;
   color: var(--text-faint);
   font-family: var(--font-mono);
   font-size: 12px;
+}
+.more:hover {
+  color: var(--text-muted);
 }
 .sub {
   margin: 2px 0 0 16px;
@@ -264,21 +309,33 @@ pre:hover > .copy,
 }
 .stats {
   color: var(--text-faint);
-  font-size: 12px;
+  font-size: 11.5px;
   font-family: var(--font-mono);
-  margin-top: -6px;
+  margin-top: -8px;
 }
 
 .jump {
   position: absolute;
   left: 50%;
-  bottom: 12px;
+  bottom: 14px;
   transform: translateX(-50%);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-soft);
   background: var(--bg-elev);
   color: var(--text);
   border-radius: 999px;
-  padding: 4px 14px;
+  padding: 4px 16px;
   font-size: 13px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+  box-shadow: var(--shadow);
+}
+.jump:hover {
+  color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .column {
+    padding: 14px 14px 28px;
+  }
+  .user {
+    max-width: 92%;
+  }
 }

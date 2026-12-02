@@ -20,21 +20,49 @@
 .header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
-  min-height: 40px;
+  gap: 8px;
+  padding: 8px 14px 4px;
+  min-height: 46px;
+}
+.menu,
+.theme {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
 }
 .menu {
   display: none;
-  border: none;
-  background: none;
-  font-size: 18px;
-  color: var(--text-muted);
+}
+.menu:hover,
+.theme:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+/* 深色下显示太阳（点了变浅色），浅色下显示月亮。主题记在 <html> 的 data-theme 上，这里不用再存一份状态。 */
+.sun,
+.moon {
+  display: flex;
+}
+.moon {
+  display: none;
+}
+:global(:root[data-theme="light"]) .sun {
+  display: none;
+}
+:global(:root[data-theme="light"]) .moon {
+  display: flex;
 }
 .cwd {
   flex: 1;
   min-width: 0;
+  padding: 0 6px;
   color: var(--text-faint);
   font-family: var(--font-mono);
   font-size: 12px;
@@ -44,31 +72,39 @@
   direction: rtl;
   text-align: left;
 }
-.theme {
-  border: none;
-  background: none;
-  color: var(--text-muted);
-  font-size: 16px;
-}
 
 .banner {
-  background: color-mix(in srgb, var(--warn) 14%, var(--bg));
+  margin: 4px 16px 0;
+  background: color-mix(in srgb, var(--warn) 12%, var(--bg));
   color: var(--warn);
-  border-bottom: 1px solid var(--border);
-  padding: 6px 16px;
+  border: 1px solid color-mix(in srgb, var(--warn) 22%, transparent);
+  border-radius: var(--radius);
+  padding: 8px 14px;
   font-size: 13px;
 }
 
 .empty {
-  margin: 18vh auto 0;
+  margin: 16vh auto 0;
   text-align: center;
   color: var(--text-faint);
   font-size: 13px;
 }
-.emptyTitle {
-  font-size: 28px;
-  font-weight: 700;
+.emptyLogo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: var(--accent-soft);
   color: var(--accent);
+  margin-bottom: 14px;
+}
+.emptyTitle {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--text);
   margin-bottom: 6px;
 }
 .emptyHint {
@@ -77,30 +113,52 @@
 }
 
 .gate {
-  max-width: 520px;
+  width: calc(100% - 32px);
+  max-width: 480px;
   margin: 18vh auto 0;
-  padding: 0 20px;
+  padding: 26px 30px;
   color: var(--text-muted);
+  background: var(--bg-elev);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
 }
 .gate h1 {
+  margin: 0 0 12px;
   color: var(--text);
-  font-size: 22px;
+  font-size: 20px;
+}
+.gate p {
+  margin: 8px 0 0;
+}
+.gate code {
+  font-size: 0.92em;
+  background: var(--bg-hover);
+  border-radius: 5px;
+  padding: 0.1em 0.4em;
 }
 
 .toast {
   position: fixed;
   left: 50%;
-  top: 14px;
+  top: 16px;
   transform: translateX(-50%);
   max-width: min(640px, calc(100vw - 24px));
   background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  padding: 9px 16px;
   font-size: 13px;
-  box-shadow: 0 10px 30px rgb(0 0 0 / 30%);
+  box-shadow: var(--shadow);
   z-index: 60;
   white-space: pre-wrap;
+  animation: drop 0.22s ease;
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
 }
 .toastError {
   color: var(--error);
@@ -117,19 +175,21 @@
     inset: 0 auto 0 0;
     z-index: 40;
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    transition: transform 0.22s ease;
   }
   .drawerOpen {
     transform: none;
+    box-shadow: var(--shadow-lg);
   }
   .scrim {
     display: block;
     position: fixed;
     inset: 0;
-    background: rgb(0 0 0 / 40%);
+    background: var(--scrim);
+    backdrop-filter: blur(2px);
     z-index: 30;
   }
   .menu {
-    display: block;
+    display: inline-flex;
   }
 }

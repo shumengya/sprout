@@ -1,5 +1,6 @@
 /* 全局变量与重置。组件样式都在各自的 *.module.css 里。
-   观感参照 opencode：深色优先、信息密度高、等宽字体只用在命令与代码上。不嵌字体，用系统字体栈。 */
+   观感以柔和、耐看为准：底色用带一点暖调的中性色（深浅两套都不用纯黑纯白），强调色是低饱和的嫩芽绿，
+   圆角偏大、阴影偏淡，状态变化带短过渡。等宽字体只用在命令与代码上。不嵌字体，用系统字体栈。 */
 
 :root {
   --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
@@ -7,44 +8,65 @@
   --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo, Consolas, "Sarasa Mono SC",
     "Noto Sans Mono CJK SC", monospace;
 
-  --bg: #0b0c0e;
-  --bg-panel: #121417;
-  --bg-elev: #191c20;
-  --bg-hover: #1f2329;
-  --border: #262a30;
-  --text: #e3e5e8;
-  --text-muted: #8b919a;
-  --text-faint: #5f656e;
-  --accent: #8fd16a;
-  --accent-text: #0b0c0e;
-  --user: #7cc7e8;
-  --tool: #c49cf0;
-  --warn: #e5c07b;
-  --error: #f07178;
-  --ok: #8fd16a;
-  --code-bg: #0f1113;
-  --radius: 6px;
-  --sidebar-w: 272px;
+  --bg: #1f201e;
+  --bg-panel: #1a1b19;
+  --bg-inset: #141513;
+  --bg-elev: #282a27;
+  --bg-hover: #30322f;
+  --border: #373935;
+  --text: #e5e3db;
+  --text-muted: #a8a69b;
+  --text-faint: #7f7e74;
+  --accent: #9dc48b;
+  --accent-text: #172012;
+  --user: #93bbd1;
+  --tool: #bca8dc;
+  --warn: #dbbb7c;
+  --error: #e39088;
+  --ok: #9dc48b;
+  --code-bg: #191a18;
+  --bubble: #2d342b;
+  --scrim: rgb(10 10 8 / 50%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 16%);
+  --shadow: 0 8px 28px rgb(0 0 0 / 24%);
+  --shadow-lg: 0 20px 56px rgb(0 0 0 / 34%);
+
+  /* 由上面的颜色派生，两套主题共用。 */
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --border-soft: color-mix(in srgb, var(--border) 60%, transparent);
+
+  --radius-sm: 7px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --sidebar-w: 280px;
+  --content-w: 840px;
+  --ease: 0.16s ease;
   color-scheme: dark;
 }
 
 :root[data-theme="light"] {
-  --bg: #fbfbfa;
-  --bg-panel: #f3f3f1;
+  --bg: #faf8f3;
+  --bg-panel: #f3f0e8;
+  --bg-inset: #e8e4da;
   --bg-elev: #ffffff;
-  --bg-hover: #eaeae6;
-  --border: #dcdcd7;
-  --text: #1d1f22;
-  --text-muted: #5f646b;
-  --text-faint: #9a9ea5;
-  --accent: #3f8f2a;
+  --bg-hover: #ece8de;
+  --border: #e3ded2;
+  --text: #2d2c28;
+  --text-muted: #67655d;
+  --text-faint: #858278;
+  --accent: #4f7d40;
   --accent-text: #ffffff;
-  --user: #1f6f99;
-  --tool: #7b45b8;
-  --warn: #9a6a00;
-  --error: #c0353e;
-  --ok: #3f8f2a;
-  --code-bg: #f3f3f1;
+  --user: #3b7090;
+  --tool: #7658a3;
+  --warn: #8f6610;
+  --error: #b5463f;
+  --ok: #4f7d40;
+  --code-bg: #f4f1e9;
+  --bubble: #e8eee1;
+  --scrim: rgb(60 55 40 / 28%);
+  --shadow-sm: 0 1px 2px rgb(70 60 40 / 7%);
+  --shadow: 0 8px 28px rgb(70 60 40 / 11%);
+  --shadow-lg: 0 20px 56px rgb(70 60 40 / 18%);
   color-scheme: light;
 }
 
@@ -52,6 +74,11 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-faint) 40%, transparent) transparent;
 }
 
 html,
@@ -65,8 +92,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.7;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -80,10 +107,32 @@ select {
 
 button {
   cursor: pointer;
+  transition:
+    background-color var(--ease),
+    border-color var(--ease),
+    color var(--ease),
+    opacity var(--ease),
+    box-shadow var(--ease);
+}
+
+input,
+select {
+  transition:
+    border-color var(--ease),
+    box-shadow var(--ease);
+}
+
+/* 只给键盘焦点画圈；输入框在各自的样式里用边框颜色表示焦点。 */
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: 2px;
 }
 
 a {
   color: var(--user);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 code,
@@ -93,7 +142,7 @@ kbd {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 /* highlight.js 的配色：只用几种颜色，跟随主题变量。 */

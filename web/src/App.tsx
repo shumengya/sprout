@@ -4,6 +4,7 @@ import { RpcError, rpc } from "./api/rpc";
 import { Composer, type Attachment } from "./components/composer/Composer";
 import { parseSlash } from "./components/composer/commands";
 import { RequestDialog } from "./components/dialogs/RequestDialog";
+import { IconMenu, IconMoon, IconSprout, IconSun } from "./components/icons";
 import { Sidebar, type SideView } from "./components/sidebar/Sidebar";
 import { StatusBar, type Panel } from "./components/status/StatusBar";
 import { Transcript } from "./components/transcript/Transcript";
@@ -135,6 +136,9 @@ export function App() {
   const disabled = s.info && !s.info.available ? s.info.disabled || "当前不能对话" : "";
   const empty = (
     <div className={styles.empty}>
+      <div className={styles.emptyLogo}>
+        <IconSprout size={34} />
+      </div>
       <div className={styles.emptyTitle}>Sprout</div>
       <div>{s.info ? `${s.info.cwd} · ${s.info.model}` : "连接中…"}</div>
       {s.info && <div className={styles.emptyHint}>可用工具：{s.info.tools.join("、") || "（无）"}</div>}
@@ -167,13 +171,18 @@ export function App() {
       <main className={styles.main}>
         <header className={styles.header}>
           <button type="button" className={styles.menu} onClick={() => setDrawer(true)} aria-label="打开侧栏">
-            ☰
+            <IconMenu size={18} />
           </button>
           <span className={styles.cwd} title={s.info?.cwd}>
             {s.info?.cwd ?? ""}
           </span>
-          <button type="button" className={styles.theme} onClick={toggleTheme} title="切换浅色 / 深色（/theme）">
-            ◐
+          <button type="button" className={styles.theme} onClick={toggleTheme} title="切换浅色 / 深色（/theme）" aria-label="切换浅色 / 深色">
+            <span className={styles.sun}>
+              <IconSun size={17} />
+            </span>
+            <span className={styles.moon}>
+              <IconMoon size={17} />
+            </span>
           </button>
         </header>
         {disabled && <div className={styles.banner}>{disabled}</div>}

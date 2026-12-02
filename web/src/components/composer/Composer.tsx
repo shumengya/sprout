@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type 
 import type { InputImage } from "../../api/rpc";
 import { fmtBytes } from "../../lib/format";
 import type { QueueItem } from "../../protocol/types";
+import { IconClose, IconImage } from "../icons";
 import { slashMatches } from "./commands";
 import styles from "./Composer.module.css";
 
@@ -186,7 +187,7 @@ export function Composer({ value, onChange, running, disabled, queue, onSubmit, 
                 {a.name} · {fmtBytes(a.bytes)}
               </span>
               <button type="button" onClick={() => remove(i)} aria-label="移除">
-                ×
+                <IconClose size={13} />
               </button>
             </div>
           ))}
@@ -194,8 +195,8 @@ export function Composer({ value, onChange, running, disabled, queue, onSubmit, 
       )}
       {note && <div className={styles.note}>{note}</div>}
       <div className={styles.box}>
-        <button type="button" className={styles.icon} title="添加图片" onClick={() => file.current?.click()} disabled={!!disabled}>
-          +
+        <button type="button" className={styles.icon} title="添加图片" aria-label="添加图片" onClick={() => file.current?.click()} disabled={!!disabled}>
+          <IconImage size={18} />
         </button>
         <input
           ref={file}

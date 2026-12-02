@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { rpc } from "../../api/rpc";
 import type { SessionInfo, Tree } from "../../protocol/types";
+import { IconChevron, IconClose, IconPencil, IconPlus, IconSprout, IconTrash } from "../icons";
 import { groupSessions, shortAge, type SessionGroup } from "./groups";
 import styles from "./Sidebar.module.css";
 
@@ -24,12 +25,18 @@ export function Sidebar(p: Props) {
   return (
     <aside className={styles.side}>
       <div className={styles.top}>
-        <span className={styles.brand}>Sprout</span>
+        <span className={styles.brand}>
+          <span className={styles.brandMark}>
+            <IconSprout size={20} />
+          </span>
+          Sprout
+        </span>
         <button type="button" className={styles.newBtn} onClick={p.onNewSession} disabled={p.busy} title="开始新会话（/new）">
-          + 新会话
+          <IconPlus size={14} />
+          新会话
         </button>
         <button type="button" className={styles.close} onClick={p.onClose} aria-label="收起侧栏">
-          ×
+          <IconClose size={18} />
         </button>
       </div>
       <div className={styles.tabs}>
@@ -123,13 +130,15 @@ function Sessions({ cwd, reload, busy, onError, onInfo, onNewSession }: Props) {
           <div key={g.key} className={styles.group}>
             <div className={`${styles.groupHead} ${g.current ? styles.groupCurrent : ""}`} title={g.cwd}>
               <button type="button" className={styles.groupToggle} onClick={() => toggle(g)}>
-                <span className={`${styles.chevron} ${isOpen(g) ? styles.chevronOpen : ""}`}>›</span>
+                <span className={`${styles.chevron} ${isOpen(g) ? styles.chevronOpen : ""}`}>
+                  <IconChevron size={13} />
+                </span>
                 <span className={styles.groupName}>{g.name}</span>
                 {g.hint && <span className={styles.groupHint}>{g.hint}</span>}
               </button>
               {g.current ? (
-                <button type="button" className={styles.groupAdd} onClick={onNewSession} disabled={busy} title="在这个工作目录开始新会话">
-                  +
+                <button type="button" className={styles.groupAdd} onClick={onNewSession} disabled={busy} title="在这个工作目录开始新会话" aria-label="在这个工作目录开始新会话">
+                  <IconPlus size={15} />
                 </button>
               ) : (
                 <span className={styles.groupCount}>{g.sessions.length}</span>
@@ -169,16 +178,17 @@ function Sessions({ cwd, reload, busy, onError, onInfo, onNewSession }: Props) {
                         <button
                           type="button"
                           title="重命名"
+                          aria-label="重命名"
                           onClick={() => {
                             setEditing(x.path);
                             setName(x.name);
                           }}
                         >
-                          ✎
+                          <IconPencil size={14} />
                         </button>
                         {!x.current && (
-                          <button type="button" title="删除" onClick={() => remove(x)}>
-                            🗑
+                          <button type="button" title="删除" aria-label="删除" onClick={() => remove(x)}>
+                            <IconTrash size={14} />
                           </button>
                         )}
                       </div>

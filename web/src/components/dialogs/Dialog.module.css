@@ -1,7 +1,8 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 45%);
+  background: var(--scrim);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -14,16 +15,24 @@
   max-height: 85vh;
   overflow-y: auto;
   background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 18px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 16px 50px rgb(0 0 0 / 40%);
+  gap: 14px;
+  box-shadow: var(--shadow-lg);
+  animation: rise 0.2s ease;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 .title {
   font-weight: 600;
+  font-size: 16px;
 }
 .message {
   white-space: pre-wrap;
@@ -35,16 +44,16 @@
 pre.message {
   font-family: var(--font-mono);
   background: var(--code-bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  padding: 10px 12px;
   max-height: 40vh;
   overflow: auto;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 .label {
   font-size: 13px;
@@ -58,13 +67,20 @@ pre.message {
 }
 .field input:not([type="checkbox"]),
 .field select {
-  padding: 6px 8px;
+  padding: 7px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
+  outline: none;
+}
+.field input:not([type="checkbox"]):focus,
+.field select:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .field input[type="checkbox"] {
   align-self: flex-start;
+  accent-color: var(--accent);
 }
 .error {
   color: var(--error);
@@ -74,16 +90,24 @@ pre.message {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+  margin-top: 2px;
 }
 .buttons button {
   border: 1px solid var(--border);
-  background: var(--bg-panel);
-  border-radius: 6px;
-  padding: 4px 14px;
+  background: none;
+  border-radius: 999px;
+  padding: 4px 18px;
+  font-size: 14px;
+}
+.buttons button:hover {
+  background: var(--bg-hover);
 }
 .buttons .primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
   font-weight: 600;
+}
+.buttons .primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
 }
