@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/shumengya/sprout/internal/agent/event"
@@ -74,6 +75,19 @@ func (t *turn) loop() error {
 			var pe *ProviderError
 			if !reactive && errors.As(err, &pe) && pe.ContextTooLong() && t.compact(true) {
 				reactive = true
+				step--
+				continue
+			}
+			// 带着原始思考块的请求被判为格式错误：多半是服务端不认回传的签名。聚合网关会把同一个模型名
+			// 分给几个上游，换了上游，上一步签发的签名就可能校验不过；有的网关还把原因吞掉，只剩一句 400。
+			// 不带思考块的历史总是合法的，去掉再发一次，这次不占步数。去掉之后历史里没有原始内容，
+			// 再失败不会回到这里。
+			if errors.As(err, &pe) && pe.Status == 400 && !pe.ContextTooLong() &&
+				slices.ContainsFunc(a.history, func(m Message) bool { return m.Native != nil }) {
+				DropNative(a.history)
+				reason, _, _ := strings.Cut(err.Error(), "\n")
+				a.log.Warn("native content rejected, retrying without it", "error", reason)
+				t.out.Emit(event.Retrying{Attempt: 1, Max: 1, Reason: "去掉回传的思考块后重试；" + clip(reason, 120)})
 				step--
 				continue
 			}

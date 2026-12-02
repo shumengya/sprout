@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/shumengya/sprout/internal/agent/event"
@@ -105,5 +106,52 @@ func TestPruneDropsNative(t *testing.T) {
 	h[1].Native = native
 	if PruneToolOutputs(h, 0, 0, PruneVersion) != 0 || h[1].Native == nil {
 		t.Error("没有裁剪时不应动 Native")
+	}
+}
+
+// 服务端拒收回传的原始思考块（HTTP 400，网关换了上游后签名校验不过）：去掉原始内容重发一次，这一轮照常继续。
+func TestRejectedNativeIsDroppedAndRetriedOnce(t *testing.T) {
+	native := &Native{Protocol: "anthropic-messages", Model: "test-model", Data: json.RawMessage(`[{"type":"thinking"}]`)}
+	withNative := scriptStep{resp: Response{
+		Message: Message{Reasoning: "想", ToolCalls: []ToolCall{call("c1", "t", "{}")}, Native: native}, StopReason: StopToolCalls,
+	}}
+	rejected := scriptStep{err: &ProviderError{Status: 400, Message: "Invalid `signature` in `thinking` block"}}
+	hasNative := func(r Request) bool {
+		for _, m := range r.Messages {
+			if m.Native != nil {
+				return true
+			}
+		}
+		return false
+	}
+
+	p := &scripted{steps: []scriptStep{withNative, rejected, say("好")}}
+	a := newAgent(t, p, registry(t, okTool("t", tool.Result{Command: "t"})), nil)
+	var c collector
+	if err := a.Run(context.Background(), Input{Text: "q"}, &c); err != nil {
+		t.Fatalf("去掉思考块后应能继续: %v", err)
+	}
+	if len(p.reqs) != 3 || !hasNative(p.reqs[1]) || hasNative(p.reqs[2]) {
+		t.Fatalf("应带着原始内容失败一次、去掉后重发一次: %d 次调用", len(p.reqs))
+	}
+	if len(p.reqs[2].Messages) != len(p.reqs[1].Messages) || p.reqs[2].Messages[1].Reasoning != "想" {
+		t.Errorf("重发的历史只该少掉原始内容: %+v", p.reqs[2].Messages)
+	}
+	if !slices.Contains(c.kinds(), event.KindRetrying) {
+		t.Errorf("应有 retrying 事件: %v", c.kinds())
+	}
+
+	// 去掉之后仍然 400：不再重试，按普通错误结束。
+	p = &scripted{steps: []scriptStep{withNative, rejected, rejected, say("不该走到")}}
+	a = newAgent(t, p, registry(t, okTool("t", tool.Result{Command: "t"})), nil)
+	if err := a.Run(context.Background(), Input{Text: "q"}, &collector{}); err == nil || len(p.reqs) != 3 {
+		t.Fatalf("第二次 400 应直接失败: err=%v，%d 次调用", err, len(p.reqs))
+	}
+
+	// 历史里没有原始内容的 400 与思考块无关，不重试。
+	p = &scripted{steps: []scriptStep{rejected, say("不该走到")}}
+	a = newAgent(t, p, nil, nil)
+	if err := a.Run(context.Background(), Input{Text: "q"}, &collector{}); err == nil || len(p.reqs) != 1 {
+		t.Fatalf("没有原始内容时不应重试: err=%v，%d 次调用", err, len(p.reqs))
 	}
 }
