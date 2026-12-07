@@ -161,7 +161,11 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
   - [ ] 新增斜杠命令 `/goal`、`/loop`、`/plan`（具体交互、持久化与中止条件实现前确认）：
     - [ ] `/goal`：目标模式，设定任务目标并持续推进校验直至达成；
     - [ ] `/loop`：循环模式，按周期或条件重复执行指定任务，支持查看与停止；
-    - [ ] `/plan`：计划模式，先只读调研并给出执行方案，确认后再进入修改执行。
+    - [ ] `/plan`：计划模式，先只读调研并给出执行方案，确认后再进入修改执行；
+  - [ ] 插件机制（轻量与重量并存，适配不同玩家；内核统一 Hook 总线，支持观察 / 拦截取消 / 链式改写，通过结构化协议兼容 TUI / WebUI / CLI / RPC 四种外壳）：
+    - [ ] **默认底座（声明式插件包）**：`plugin.jsonc` 统一打包 skills / agents / mcp / 外部命令工具 / Prompt 斜杠命令 / hooks，支持 `<数据目录>/plugins` 与 `<工作目录>/.sprout/plugins`、`plugins.jsonc` 注册表、`/plugins` 管理面板与状态栏 `插件` 计数（可兼容 Claude Code / Codex 目录与路径变量）；
+    - [ ] **轻量扩展（Hooks）**：支持短命 `command` 子进程 Hook（stdin/stdout JSON）、常驻 stdio JSON-RPC 插件（跨语言、有状态），以及纯 Go 嵌入式轻量脚本（如 `goja` / `gopher-lua`，免编译热加载与微秒级同步拦截）；
+    - [ ] **重量扩展（Wasm 插件）**：基于纯 Go `wazero`（可结合 `Extism`，零 CGO、支持全平台与 Termux）加载 `.wasm` 插件（如 Rust / TinyGo 编译的单文件 `.wasm`），面向需要强类型、高性能或沙箱隔离的重度插件场景。
 
 ### M1 范围内有意没做
 - [x] 会话树：所有分支存在同一个会话文件里（`branch` 记录），TUI `/tree` 树形面板切换或改问某一轮，RPC `session/tree` / `session/navigate`（见 `docs/session-format.md`「分支与会话树」）。
@@ -169,7 +173,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 - [x] 按工具声明“是否可并行”：工具实现 `tool.Parallelizable` 声明，不可并行的调用独占执行（等前面的结束、执行时不启动别的）；`write`、`edit`、`delete` 声明为不可并行，其余默认可并行；`tools.jsonc` 的 `parallel` 可覆盖（见 `docs/tools.md`「并行」）。
 - [x] 模型选择器、运行中切换模型：`/model`。
 - [x] `花费`：单价来自 models.dev（`sprout models update` 下载到 `<数据目录>/models.dev.json`，启动时只读缓存、不联网）。每次用量到达时按当时模型的单价累加，切换模型不重算历史；`/new` 与恢复会话清零，恢复时按当前模型的价格重算重放出来的用量。没有价格时显示 `—`，一部分用量没价格时显示 `≥` 加金额。**已知限制**：只用基础价，忽略 models.dev 的分档价（`tiers`、`context_over_200k`）；价格没有和真实账单核对过。
-- [ ] 状态栏里还是占位的：`插件`（没有插件机制）。
+- [ ] 状态栏里还是占位的：`插件`（待接入 M5 插件机制后的已启用数量）。
 - [x] MCP 的其他能力（细节与剩余限制见 `docs/mcp.md`）：
   - [x] 工具结果里的图片转成图片块发给模型；
   - [x] Resources：`resources/list`、`resources/templates/list`、`resources/read`；
