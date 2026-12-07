@@ -94,7 +94,7 @@ go vet ./...
 - 提交前必须通过 build / test / vet；不要靠注释掉测试或缩小检查范围绕过。
 - 不删除、不跳过失败测试；确需跳过时说明原因。
 - 涉及协议、事件、会话格式的改动，同步更新 `docs/` 下的设计文档（事件见 `docs/events.md`，会话格式见 `docs/session-format.md`）。
-- 每次完成任务（验证通过并提交）后，自动执行一次 `build.cmd`（非 Windows 用 `CGO_ENABLED=0 go build -o bin/sprout ./cmd/sprout`）更新 `bin/sprout.exe`，不用让用户自己构建；若本机将日常运行的 `sprout` 安装在独立目录（按全局 `AGENTS.md` 或 `where sprout` / `which sprout` 确认），同时把新构建的二进制同步过去；构建或覆盖失败时报告原因。Windows 上 `sprout.exe` 正在运行时文件被占用会失败，提示用户先退出再重试。
+- 每次完成任务（验证通过并提交）后，自动执行一次 `build.cmd`（非 Windows 用 `CGO_ENABLED=0 go build -o bin/sprout ./cmd/sprout`）更新 `bin/sprout.exe`，不用让用户自己构建；若本机将日常运行的 `sprout` 安装在独立目录（如 `where sprout` / `which sprout` 查到的安装位置及其启动脚本指向的程序），同时把新构建的二进制同步过去；构建或覆盖失败时报告原因。Windows 上 `sprout.exe` 正在运行时文件被占用会失败，提示用户先退出再重试。
 
 ## 不要做
 
