@@ -495,16 +495,22 @@ func (m *Model) refresh() {
 		return
 	}
 	before := m.vp.TotalLineCount()
-	parts := make([]string, len(m.entries))
+	var b strings.Builder
 	m.spans = m.spans[:0]
 	row := 0
 	for i, e := range m.entries {
-		parts[i] = e.render(m.w)
-		n := strings.Count(parts[i], "\n") + 1
+		if i > 0 {
+			gap := entryGap(m.entries[i-1].kind, e.kind)
+			b.WriteString(gap)
+			row += len(gap) - 1 // 换行符比空行多一个：结束上一条本身就要一个
+		}
+		part := e.render(m.w)
+		n := strings.Count(part, "\n") + 1
 		m.spans = append(m.spans, rowSpan{row, row + n})
-		row += n + 1 // 条目之间空一行
+		row += n
+		b.WriteString(part)
 	}
-	content := strings.Join(parts, "\n\n")
+	content := b.String()
 	m.syncSel(content) // 内容对不上了就取消选区，必须在更新 m.content 之前
 	m.content = content
 	m.vp.SetContent(content)

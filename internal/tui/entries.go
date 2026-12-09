@@ -36,6 +36,9 @@ var (
 	// 报错用亮红加粗加 ✗ 前缀：和助手的正文、灰色提示一眼区分开。
 	styErr  = lipgloss.NewStyle().Foreground(lipgloss.Color("9")).Bold(true)
 	styWarn = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	// 本地提示（/命令的结果、启动说明）：蓝色 › 开头、淡色正文，和助手正文、统计行分开。
+	styNoticeMark = lipgloss.NewStyle().Foreground(lipgloss.Color("4")).Bold(true)
+	styNotice     = lipgloss.NewStyle().Faint(true)
 	// 排队中的用户消息：保留用户色但变暗，表示还没发出去。
 	styQueued = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Faint(true)
 )
@@ -135,8 +138,29 @@ func (e *entry) draw(w int) string {
 		return styErr.Render(hang("✗ ", 2, wrap("错误："+sanitize(e.text), w-2)))
 	case kindWarn:
 		return styWarn.Render(hang("⟳ ", 2, wrap(sanitize(e.text), w-2)))
+	case kindNotice:
+		// 和报错的 ✗、警告的 ⟳ 一样用首行标记加缩进：几条提示紧挨着也分得清每条从哪开始。
+		lines := strings.Split(wrap(sanitize(e.text), max(w-2, 1)), "\n")
+		for i, l := range lines {
+			lead := "  "
+			if i == 0 {
+				lead = styNoticeMark.Render("›") + " "
+			}
+			lines[i] = lead + styNotice.Render(l)
+		}
+		return strings.Join(lines, "\n")
 	}
 	return styFaint.Render(wrap(sanitize(e.text), w))
+}
+
+// entryGap 是相邻两个条目之间的分隔：一般空一行；统计行紧贴它所属的回答，
+// 连续的提示、警告、报错之间也不空行，免得几条系统提示占掉半屏。
+func entryGap(prev, cur kind) string {
+	system := func(k kind) bool { return k == kindNotice || k == kindWarn || k == kindError }
+	if cur == kindStats || (system(prev) && system(cur)) {
+		return "\n"
+	}
+	return "\n\n"
 }
 
 // hang 给多行文本加首行前缀和后续行缩进。
