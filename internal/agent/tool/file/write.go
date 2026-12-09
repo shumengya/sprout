@@ -74,9 +74,17 @@ func (t *Write) Run(ctx context.Context, raw json.RawMessage) (tool.Result, erro
 		return tool.Result{}, fmt.Errorf("无法访问 %s: %w", abs, statErr)
 	}
 
-	existed := false
-	if _, statErr := os.Stat(abs); statErr == nil {
+	// 覆盖前读出原文，用来给界面算 diff。读不了、太大或是二进制时只是没有 diff，不影响写入。
+	existed, before, diffable := false, "", true
+	if info, statErr := os.Stat(abs); statErr == nil {
 		existed = true
+		if info.Size() > MaxReadBytes {
+			diffable = false
+		} else if data, err := os.ReadFile(abs); err != nil || isBinary(data) {
+			diffable = false
+		} else {
+			before = string(data)
+		}
 	}
 
 	if err := writeAtomic(abs, a.Content, fileMode(abs)); err != nil {
@@ -88,9 +96,14 @@ func (t *Write) Run(ctx context.Context, raw json.RawMessage) (tool.Result, erro
 		action = "覆盖"
 	}
 	lines := len(splitLines(a.Content))
-	return tool.Result{
+	res := tool.Result{
 		Command:  "write " + abs,
 		Stdout:   fmt.Sprintf("已%s %s：%d 行，%d 字节", action, abs, lines, len(a.Content)),
 		Duration: time.Since(start),
-	}, nil
+	}
+	if diffable {
+		res.Change = fileChange(abs, before, a.Content, !existed)
+		res.Stdout = fmt.Sprintf("已%s %s，%s：现在 %d 行，%d 字节", action, abs, changeSummary(res.Change), lines, len(a.Content))
+	}
+	return res, nil
 }

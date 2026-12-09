@@ -287,6 +287,12 @@ pre:hover > .copy,
   max-height: 480px;
   overflow: auto;
 }
+.diffAdd {
+  color: var(--ok);
+}
+.diffDel {
+  color: var(--error);
+}
 .more {
   margin-left: 2px;
   background: none;

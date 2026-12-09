@@ -152,6 +152,28 @@ type ToolFinished struct {
 	// TokensEst 是内核对 Content 的 token 估算（agent.EstimateTokens），即这次结果交给模型、占进上下文的大致长度；
 	// 不含图片。和 MessageCompleted.ReasoningTokensEst 一样不落盘，恢复会话时重新计算。
 	TokensEst int
+	// Change 是文件工具（edit、write）这次对文件做的改动，只给界面展示，不发给模型；其他工具与失败的调用为 nil。
+	Change *FileChange
+}
+
+// FileChange 描述一次对单个文件的改动：增删行数与改动片段（带少量上下文的行级 diff）。
+// JSON 标签是会话文件里 tool 记录 change 字段的格式（docs/session-format.md）。
+type FileChange struct {
+	Path    string     `json:"path"`              // 绝对路径
+	Created bool       `json:"created,omitempty"` // 文件原来不存在，这次新建
+	Added   int        `json:"added"`             // 新增的行数
+	Removed int        `json:"removed"`           // 删掉的行数
+	Hunks   []DiffHunk `json:"hunks,omitempty"`
+	// Truncated 表示改动太多，Hunks 只保留了前一部分（Added、Removed 仍是全部的数目）。
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// DiffHunk 是一段连续的改动及其上下文。Lines 每行第一个字符是 '+'（新增）、'-'（删除）或 ' '（上下文），
+// 后面是该行内容（不含换行符）；OldStart、NewStart 是这段第一行在原文、新文里的行号（1 起始）。
+type DiffHunk struct {
+	OldStart int      `json:"old_start"`
+	NewStart int      `json:"new_start"`
+	Lines    []string `json:"lines"`
 }
 
 // BackgroundFinished 在一个转入后台的工具调用结束、结果送进历史时发出，与 ToolFinished(Background) 用 ID 配对。

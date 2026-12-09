@@ -62,6 +62,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 ### TUI（`internal/tui`）
 - [x] 全屏 Bubble Tea v2；`Update` 不做 IO，agent 在 `tea.Cmd` 的独立 goroutine 里运行。
 - [x] 流式输出、工具卡片（`工具名(参数)` 函数调用形式、退出码、耗时、折叠时最多 8 行预览，点击展开完整参数与输出）、输出里的 ANSI/控制字符清理。
+- [x] `edit`、`write` 的改动卡片：状态行写 `已修改 / 已新建 / 已覆盖 +N -M`，下面是带行号的行级 diff（Myers，前后 2 行上下文，收起时 16 行，点击展开）；diff 随 `tool` 记录落盘、经 `tool.finished` 的 `change` 推给 WebUI，不发给模型（`internal/agent/tool/file/diff.go`、`internal/tui/diffcard.go`）。
 - [x] 历史滚动：鼠标滚轮（每格 3 行，分帧平滑滑动，连续快滚时目标累加）、PgUp/PgDn、Ctrl+↑↓、Ctrl+Home/End；输入框为空时 ↑↓ Home End 同样滚动；状态行显示位置与“有新内容”。
 - [x] Markdown（CommonMark + GFM）：标题、嵌套列表与任务列表、多级引用、分隔线、围栏代码块（chroma 语法高亮）、粗体/斜体/删除线/行内代码、链接与图片、表格（按显示宽度对齐、列对齐标记、过宽时缩列折行、极窄时逐行展开）。流式输出中途未闭合的语法原样显示。
 - [x] 思维链淡色显示：流式预览最后 3 行；结束后折叠成一行“已思考 N秒 N token：内容…”，点击单条展开或收起，`/think` 一次切换全部。思维链 token 取服务端报告值（未报告时显示内核估算并标“约”）。token 数缩写为 2.9k、12k 这样。

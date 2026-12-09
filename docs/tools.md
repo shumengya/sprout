@@ -136,8 +136,8 @@
 | `bash` | `command`、`timeout_seconds` | 执行 bash 命令；Windows 上需要真实的 Git Bash / MSYS2 / Cygwin |
 | `powershell` | `command`、`timeout_seconds` | 执行 PowerShell 命令；优先 `pwsh` 7+，回退 5.1 |
 | `read` | `path`、`offset`、`limit` | 按行读文本文件：默认从第 1 行读 2000 行，行号随内容返回 |
-| `write` | `path`、`content` | 创建或覆盖文本文件，自动建父目录，先写临时文件再原子替换 |
-| `edit` | `path`、`old_string`、`new_string`、`replace_all`、`edits` | 把文件里的一段原文换成新内容：默认要求唯一匹配，匹配到多处或找不到都报错且不改文件；`replace_all` 替换全部。同一文件的多处改动放进 `edits`（每项含 `old_string`、`new_string`、`replace_all`）一次提交：每条都对照修改前的原文定位，彼此不能重叠，任何一条失败整批不写入，报错指出第几条；`edits` 与顶层 `old_string` / `new_string` 只能用一种。保留原换行符风格与权限 |
+| `write` | `path`、`content` | 创建或覆盖文本文件，自动建父目录，先写临时文件再原子替换。结果写明新增、删除了多少行；界面的工具卡片显示带行号的 diff（覆盖前原文是二进制或超过 10MB 时没有 diff） |
+| `edit` | `path`、`old_string`、`new_string`、`replace_all`、`edits` | 把文件里的一段原文换成新内容：默认要求唯一匹配，匹配到多处或找不到都报错且不改文件；`replace_all` 替换全部。同一文件的多处改动放进 `edits`（每项含 `old_string`、`new_string`、`replace_all`）一次提交：每条都对照修改前的原文定位，彼此不能重叠，任何一条失败整批不写入，报错指出第几条；`edits` 与顶层 `old_string` / `new_string` 只能用一种。保留原换行符风格与权限。结果写明新增、删除了多少行；界面的工具卡片显示带行号的 diff |
 | `delete` | `path`、`recursive`、`dry_run` | 删除文件或目录，不进回收站。空目录可直接删，非空目录必须 `recursive: true`（否则报错并给出文件数、目录数与总大小）；`dry_run: true` 只统计不删。符号链接只删链接本身；Windows 只读文件先去掉只读位。磁盘根目录、工作目录及其上级、用户主目录及其上级一律拒绝 |
 
 ## 示例

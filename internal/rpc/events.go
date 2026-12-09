@@ -24,6 +24,33 @@ func wireImages(in []event.ImageInfo) []wireImage {
 	return out
 }
 
+type wireHunk struct {
+	OldStart int      `json:"oldStart"`
+	NewStart int      `json:"newStart"`
+	Lines    []string `json:"lines"`
+}
+
+type wireChange struct {
+	Path      string     `json:"path"`
+	Created   bool       `json:"created"`
+	Added     int        `json:"added"`
+	Removed   int        `json:"removed"`
+	Hunks     []wireHunk `json:"hunks"`
+	Truncated bool       `json:"truncated"`
+}
+
+// wireFileChange 转换 edit、write 的改动；没有改动时返回 nil，线上字段省略。
+func wireFileChange(c *event.FileChange) *wireChange {
+	if c == nil {
+		return nil
+	}
+	out := &wireChange{Path: c.Path, Created: c.Created, Added: c.Added, Removed: c.Removed, Hunks: []wireHunk{}, Truncated: c.Truncated}
+	for _, h := range c.Hunks {
+		out.Hunks = append(out.Hunks, wireHunk{OldStart: h.OldStart, NewStart: h.NewStart, Lines: h.Lines})
+	}
+	return out
+}
+
 type wireToolCall struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
@@ -104,4 +131,7 @@ func toolFields(m map[string]any, e event.ToolFinished) {
 	// 工具结果里的图片同样只给元数据；要看原图从会话目录的 <会话名>.images/ 读。
 	m["images"] = wireImages(e.Images)
 	m["tokensEst"] = e.TokensEst
+	if c := wireFileChange(e.Change); c != nil {
+		m["change"] = c
+	}
 }

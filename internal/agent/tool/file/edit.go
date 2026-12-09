@@ -232,11 +232,14 @@ func (t *Edit) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	if batch {
 		what = fmt.Sprintf("应用 %d 条修改，共替换 %d 处", len(ops), len(spans))
 	}
+	// text 与 b.String() 都是统一成 LF 的版本，diff 不受换行风格影响。
+	change := fileChange(abs, text, b.String(), false)
 	return tool.Result{
 		Command: "edit " + abs,
-		Stdout: fmt.Sprintf("已在 %s %s（原文第 %s 行）：现在 %d 行，%d 字节",
-			abs, what, lineNumbers(text, starts), len(splitLines(out)), len(out)),
+		Stdout: fmt.Sprintf("已在 %s %s（原文第 %s 行），%s：现在 %d 行，%d 字节",
+			abs, what, lineNumbers(text, starts), changeSummary(change), len(splitLines(out)), len(out)),
 		Duration: time.Since(start),
+		Change:   change,
 	}, nil
 }
 

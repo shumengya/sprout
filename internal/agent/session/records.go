@@ -86,6 +86,8 @@ type toolRec struct {
 	Images []imageRec `json:"images,omitempty"`
 	// Background 表示这次调用转入了后台：Content 是占位说明，真正的结果在之后同一 tool_call_id 的 background 记录里。
 	Background bool `json:"background,omitempty"`
+	// Change 是 edit、write 对文件做的改动（行级 diff），只给界面展示；恢复会话时还原到 ToolFinished.Change。
+	Change *event.FileChange `json:"change,omitempty"`
 }
 
 // backgroundRec 是一个转入后台的调用结束后送进历史的结果。字段与 tool 记录相同（不带图片），
@@ -206,7 +208,7 @@ func toRecord(e event.Event, now time.Time) (any, bool) {
 			Stdout: e.Stdout, Stderr: e.Stderr, ExitCode: e.ExitCode,
 			Truncated: e.Truncated, TimedOut: e.TimedOut, Cancelled: e.Cancelled,
 			DurationMS: e.Duration.Milliseconds(), Error: e.Err, Content: e.Content, Images: imageRecs(e.Images),
-			Background: e.Background,
+			Background: e.Background, Change: e.Change,
 		}, true
 	case event.BackgroundFinished:
 		r := e.Result

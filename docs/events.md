@@ -23,7 +23,7 @@
 | `reasoning.delta` | `ReasoningDelta` | `Text` | 不落盘 |
 | `message.completed` | `MessageCompleted` | `Content`、`Reasoning`、`ToolCalls`、`StopReason`、`ReasoningTokensEst`、`Native` | `assistant` |
 | `tool.requested` | `ToolRequested` | `Call{ID, Name, Arguments}` | 不落盘（信息已在 `assistant.tool_calls` 里） |
-| `tool.finished` | `ToolFinished` | `ID`、`Name`、`Command`、`Stdout`、`Stderr`、`ExitCode`、`Truncated`、`TimedOut`、`Cancelled`、`Duration`、`Content`、`Err`、`Images`、`Background`、`TokensEst` | `tool` |
+| `tool.finished` | `ToolFinished` | `ID`、`Name`、`Command`、`Stdout`、`Stderr`、`ExitCode`、`Truncated`、`TimedOut`、`Cancelled`、`Duration`、`Content`、`Err`、`Images`、`Background`、`TokensEst`、`Change` | `tool` |
 | `background.finished` | `BackgroundFinished` | `Result`（字段同 `ToolFinished`）、`Message` | `background` |
 | `usage` | `Usage` | `InputTokens`、`OutputTokens`、`TotalTokens`、`ReasoningTokens`、`CacheReadTokens`、`CacheWriteTokens`、`ContextTokens` | `usage` |
 | `retrying` | `Retrying` | `Attempt`、`Max`、`Delay`、`Reason` | `retry`（仅审计） |
@@ -57,6 +57,7 @@ surface 可以依赖下面这些规则，内核和测试保证它们成立。
 - **`MessageCompleted.ReasoningTokensEst`**：内核对思维链的 token 估算（`agent.EstimateTokens`），供界面在服务端没报告 `Usage.ReasoningTokens` 时显示。它不落盘，恢复会话时重新计算。
 - **`MessageCompleted.Native`**：协议原始内容，比如带签名的 Anthropic 思考块、Responses 的 reasoning 条目、Gemini 的 `thoughtSignature`。只有同一协议、同一模型才能回传（`Native.Usable`），界面不需要它。
 - **`ToolFinished`**：`Stdout` / `Stderr` 是未经预览截断的完整输出，但已受工具自身 50KB 上限约束。`Content` 是回给模型的完整文本，会话恢复时原样还原。`Err` 非空表示工具没能产出正常结果（参数无效、进程起不来等）。工具的任何失败都只转成 tool 消息回给模型，不终止这一轮。`Images` 是工具正常结束时结果里附带的图片（如 MCP 工具返回的截图），失败或取消时为空；运行时带 `Data`（base64），记录器落盘后回填 `Path`，重放出的事件带 `Path`、没有 `Data`。
+- **`ToolFinished.Change`**：`edit`、`write` 成功时对文件的改动（`event.FileChange`）：绝对路径、是否新建、新增与删除的行数、行级 diff 片段（每段前后带 2 行上下文，`Lines` 每行以 `+` / `-` / 空格开头）。最多保留 200 行 diff（单行超过 400 字节截断），超出时 `Truncated` 为 true，行数仍是全部的。只给界面展示，不进 `Content`、不发给模型；其他工具、失败或取消的调用为 nil。随 `tool` 记录落盘，恢复会话时原样还原。
 - **`ToolFinished.TokensEst`**：内核对 `Content` 的 token 估算（`agent.EstimateTokens`），即这次结果交给模型、占进上下文的大致长度，不含图片。界面在工具卡片的状态行显示它。和 `ReasoningTokensEst` 一样不落盘，恢复会话时按记录里的 `content` 重新计算；`background.finished` 的 `Result.TokensEst` 是送进历史的那条消息的估算。
 - **`ToolFinished.Background`**：为 true 表示这次调用转入了后台（工具声明了 `tool.Backgroundable`，模型在参数里写了 `run_in_background: true`）。`Content` 是当场回给模型的占位说明，其余结果字段为空，界面应把这次调用显示成“后台运行中”。
 - **`BackgroundFinished`**：后台调用结束、结果送进历史时发出。`Result` 是真正的结果，字段含义同 `ToolFinished`（`Background` 为 false，不带图片）；`Message` 是作为一条用户消息写进历史的完整文本（`[后台任务已结束：<工具>，任务编号 <ID>]` 加 `Result.Content`），会话恢复时原样还原。之后内核会再请求一次模型，让它处理这个结果。

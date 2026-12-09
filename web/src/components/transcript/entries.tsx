@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import type { WireImage } from "../../protocol/types";
-import { fmtBytes, fmtSeconds, fmtTokens, outputLines, toolStatus, type Tone } from "../../lib/format";
+import { diffRows, fmtBytes, fmtSeconds, fmtTokens, outputLines, toolStatus, type DiffRow, type Tone } from "../../lib/format";
 import { previewsFor } from "../../lib/previews";
 import type { Entry, SubRun } from "../../state/transcript";
 import { Markdown } from "./Markdown";
@@ -17,6 +17,8 @@ const toneClass: Record<Tone, string> = {
 // 工具卡片折叠时最多显示的输出行数；子代理运行中最多列出的最近几次调用。与 TUI 相同。
 const previewMax = 8;
 const subPreview = 4;
+// 改动卡片收起时最多显示的 diff 行数，与 TUI 的 diffPreviewMax 相同。
+const diffPreviewMax = 16;
 
 export const EntryView = memo(function EntryView({ entry }: { entry: Entry }) {
   switch (entry.kind) {
@@ -95,8 +97,12 @@ function ToolCard({ entry }: { entry: Extract<Entry, { kind: "tool" }> }) {
   if (entry.status === "running") status = { label: "运行中…", detail: "", tone: "faint" };
   else if (entry.status === "background") status = { label: "后台运行中…", detail: "", tone: "faint" };
   else status = r ? toolStatus(r) : { label: "", detail: "", tone: "faint" };
-  const lines = r && entry.status === "done" ? outputLines(r) : [];
+  const lines = r && entry.status === "done" && !r.change ? outputLines(r) : [];
   const shown = open ? lines : lines.slice(0, previewMax);
+  // edit、write 改了文件：输出只是一句“已修改”，换成显示改动本身。
+  const change = r && entry.status === "done" ? r.change : undefined;
+  const rows = change ? diffRows(change) : [];
+  const shownRows = open ? rows : rows.slice(0, diffPreviewMax);
   const foldable = entry.status !== "running";
   const command = entry.command.split(/\s+/).join(" ");
   return (
@@ -107,6 +113,13 @@ function ToolCard({ entry }: { entry: Extract<Entry, { kind: "tool" }> }) {
       </button>
       <div className={styles.toolStatus}>
         └ <span className={toneClass[status.tone]}>{status.label}</span>
+        {change && (
+          <>
+            {" "}
+            <span className={styles.diffAdd}>+{change.added}</span>
+            {(!change.created || change.removed > 0) && <span className={styles.diffDel}> -{change.removed}</span>}
+          </>
+        )}
         {status.detail && <span className={styles.faint}> · {status.detail}</span>}
       </div>
       {entry.sub && <Subagent sub={entry.sub} open={open} />}
@@ -116,7 +129,34 @@ function ToolCard({ entry }: { entry: Extract<Entry, { kind: "tool" }> }) {
           … 还有 {lines.length - shown.length} 行，点击展开
         </button>
       )}
+      {shownRows.length > 0 && <DiffView rows={shownRows} />}
+      {rows.length > shownRows.length && (
+        <button type="button" className={styles.more} onClick={() => setOpen(true)}>
+          … 还有 {rows.length - shownRows.length} 行，点击展开
+        </button>
+      )}
+      {change?.truncated && rows.length === shownRows.length && <div className={styles.faint}>… 改动较多，后面的没有记录</div>}
     </div>
+  );
+}
+
+// DiffView 是改动片段：行号、符号、内容，新增绿色、删除红色、上下文淡色，片段之间用 ⋯ 隔开。
+function DiffView({ rows }: { rows: DiffRow[] }) {
+  const width = String(Math.max(...rows.map((r) => r.no))).length;
+  return (
+    <pre className={styles.output}>
+      {rows.map((r, i) => {
+        if (r.op === "gap") {
+          return <div key={i} className={styles.faint}>{" ".repeat(width)} ⋯</div>;
+        }
+        const cls = r.op === "+" ? styles.diffAdd : r.op === "-" ? styles.diffDel : styles.faint;
+        return (
+          <div key={i}>
+            <span className={styles.faint}>{String(r.no).padStart(width)}</span> <span className={cls}>{r.op} {r.text}</span>
+          </div>
+        );
+      })}
+    </pre>
   );
 }
 

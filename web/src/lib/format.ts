@@ -1,6 +1,6 @@
 // 与 TUI 相同的说法和数字格式（internal/tui 的 fmtTokens、fmtSeconds、commandOf 等），两种界面之间切换不用重新认字。
 
-import type { ToolResult, WireEvent } from "../protocol/types";
+import type { FileChange, ToolResult, WireEvent } from "../protocol/types";
 
 // fmtTokens 把 token 数缩写成 950、2.9k、12k、1.5M。
 export function fmtTokens(n: number): string {
@@ -83,6 +83,40 @@ export function outputLines(r: ToolResult): string[] {
 
 export type Tone = "faint" | "warn" | "error" | "ok" | "normal";
 
+// changeCounts 是 +N -M；新建文件没有删除，只写 +N。与 TUI 一致。
+export function changeCounts(c: FileChange): string {
+  return !c.created || c.removed > 0 ? `+${c.added} -${c.removed}` : `+${c.added}`;
+}
+
+export interface DiffRow {
+  no: number; // 删除行是原文行号，其余是新文件的
+  op: "+" | "-" | " " | "gap"; // gap 是两段改动之间的分隔
+  text: string;
+}
+
+// diffRows 把改动片段展开成带行号的行，片段之间插一个 gap。与 TUI 的 diffRows 一致。
+export function diffRows(c: FileChange): DiffRow[] {
+  const rows: DiffRow[] = [];
+  c.hunks.forEach((h, i) => {
+    if (i > 0) rows.push({ no: 0, op: "gap", text: "" });
+    let oldNo = h.oldStart;
+    let newNo = h.newStart;
+    for (const l of h.lines) {
+      if (l === "") continue;
+      const op = l[0];
+      const text = sanitize(l.slice(1));
+      if (op === "+") rows.push({ no: newNo++, op: "+", text });
+      else if (op === "-") rows.push({ no: oldNo++, op: "-", text });
+      else {
+        rows.push({ no: newNo, op: " ", text });
+        oldNo++;
+        newNo++;
+      }
+    }
+  });
+  return rows;
+}
+
 export interface ToolStatusText {
   label: string; // 成功 / 失败（退出码 N）/ 已取消 …，按 tone 着色
   detail: string; // 行数、耗时、这次结果占的上下文，淡色
@@ -103,6 +137,13 @@ export function toolStatus(r: ToolResult): ToolStatusText {
   if (r.cancelled) return make("已取消", "", "warn");
   if (r.error) return make("失败：" + r.error.split("\n")[0], "", "error");
   if (r.timedOut) return make("超时被终止", "耗时 " + fmtDur(r.durationMs) + tokens, "warn");
+  if (r.change) {
+    // 增删行数由卡片单独着色，所以不放进 detail；text 里仍带上，后台任务的提示用得到。
+    const c = r.change;
+    const label = c.created ? "已新建" : r.name === "write" ? "已覆盖" : "已修改";
+    const detail = fmtDur(r.durationMs) + tokens;
+    return { label, detail, tone: "ok", text: `${label} ${changeCounts(c)} · ${detail}` };
+  }
   const n = outputLines(r).length;
   let detail = (n > 0 ? `${n} 行` : "无输出") + " · " + fmtDur(r.durationMs) + tokens;
   if (r.truncated) detail += " · 输出已截断";

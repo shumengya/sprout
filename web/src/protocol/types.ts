@@ -14,6 +14,16 @@ export interface WireToolCall {
   arguments: string;
 }
 
+// edit、write 对一个文件的改动。lines 每行首字符是 "+"（新增）、"-"（删除）或 " "（上下文）。
+export interface FileChange {
+  path: string;
+  created: boolean;
+  added: number;
+  removed: number;
+  hunks: { oldStart: number; newStart: number; lines: string[] }[];
+  truncated: boolean; // 改动太多，hunks 只保留了前一部分
+}
+
 export interface ToolResult {
   id: string;
   name: string;
@@ -29,6 +39,7 @@ export interface ToolResult {
   error: string;
   images: WireImage[];
   tokensEst: number; // 内核对 content 的 token 估算：这次结果占进上下文的大致长度
+  change?: FileChange; // 只有 edit、write 成功时才有
 }
 
 export interface UsageFields {

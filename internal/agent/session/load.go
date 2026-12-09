@@ -57,6 +57,8 @@ type rawRec struct {
 	DurationMS int64  `json:"duration_ms"`
 	Error      string `json:"error"`
 	Background bool   `json:"background"`
+	// Change 只在 tool 记录里出现（edit、write 的改动）。
+	Change *event.FileChange `json:"change"`
 
 	InputTokens      int `json:"input_tokens"`
 	OutputTokens     int `json:"output_tokens"`

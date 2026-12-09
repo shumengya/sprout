@@ -184,7 +184,7 @@ func (r *replayer) tool(rec rawRec) {
 		ID: call.ID, Name: rec.Name, Command: rec.Command, Stdout: rec.Stdout, Stderr: rec.Stderr,
 		ExitCode: rec.ExitCode, Truncated: rec.Truncated, TimedOut: rec.TimedOut, Cancelled: rec.Cancelled,
 		Duration: time.Duration(rec.DurationMS) * time.Millisecond, Err: rec.Error, Content: content, Images: images,
-		Background: rec.Background, TokensEst: agent.EstimateTokens(content),
+		Background: rec.Background, TokensEst: agent.EstimateTokens(content), Change: rec.Change,
 	})
 }
 

@@ -61,6 +61,7 @@ func (t *turn) execTool(ctx context.Context, call ToolCall) (fin event.ToolFinis
 		default:
 			content = res.ForModel()
 			fin.Images = resultImages(res.Images)
+			fin.Change = res.Change
 		}
 		t.a.log.Info("tool", "name", call.Name, "command", clip(res.Command, maxLoggedCommand),
 			"exit_code", res.ExitCode, "timed_out", res.TimedOut, "duration", fin.Duration, "error", fin.Err)

@@ -73,3 +73,17 @@ func TestBackgroundWireEvents(t *testing.T) {
 		}
 	}
 }
+
+func TestToolFinishedWireCarriesChange(t *testing.T) {
+	b, _ := json.Marshal(wireEvent(1, event.ToolFinished{ID: "c1", Name: "edit", Change: &event.FileChange{
+		Path: "/p/a.go", Added: 2, Removed: 1, Hunks: []event.DiffHunk{{OldStart: 3, NewStart: 3, Lines: []string{"-a", "+b", "+c"}}},
+	}}))
+	want := `"change":{"path":"/p/a.go","created":false,"added":2,"removed":1,"hunks":[{"oldStart":3,"newStart":3,"lines":["-a","+b","+c"]}],"truncated":false}`
+	if !strings.Contains(string(b), want) {
+		t.Errorf("tool.finished 应带 change: %s", b)
+	}
+	b, _ = json.Marshal(wireEvent(1, event.ToolFinished{ID: "c2"}))
+	if strings.Contains(string(b), `"change"`) {
+		t.Errorf("没有改动时不应带 change: %s", b)
+	}
+}

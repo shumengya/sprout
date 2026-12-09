@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/shumengya/sprout/internal/agent/event"
 )
 
 // Result 是一次工具执行的结果。非零退出码、超时都属于正常结果，不是 error。
@@ -22,6 +24,8 @@ type Result struct {
 	Duration  time.Duration
 	// Images 是随结果一起交给模型的图片（如 MCP 工具返回的截图），接在 ForModel 的文本之后。
 	Images []Image
+	// Change 是这次对文件做的改动，只给界面展示，不进 ForModel。
+	Change *event.FileChange
 }
 
 // Image 是工具结果里的一张图片。Data 是 base64，不含 data: 前缀。

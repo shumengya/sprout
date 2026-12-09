@@ -54,6 +54,11 @@ func (e *entry) drawTool(w int) string {
 	if e.running || e.bg {
 		return b.String()
 	}
+	if c := e.change(); c != nil {
+		// 改了文件：输出只是一句“已修改”，换成显示改动本身。
+		e.drawChange(&b, c, w)
+		return b.String()
+	}
 	lines := outputLines(e.fin)
 	limit := len(lines)
 	if !e.open {
@@ -115,6 +120,16 @@ func (e *entry) statusLine() string {
 		return styErr.Render("失败：" + msg)
 	case f.TimedOut:
 		return styWarn.Render("超时被终止") + styFaint.Render(" · 耗时 "+fmtDur(f.Duration)+tokensPart(f))
+	}
+	if c := e.change(); c != nil {
+		label := "已修改"
+		switch {
+		case c.Created:
+			label = "已新建"
+		case e.name == "write":
+			label = "已覆盖"
+		}
+		return styOK.Render(label) + " " + changeCounts(c) + styFaint.Render(" · "+fmtDur(f.Duration)+tokensPart(f))
 	}
 	// 结果先说成功还是失败，再给行数、耗时和这次结果占的上下文；退出码只在失败时才有意义。
 	detail := "无输出"
