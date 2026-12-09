@@ -153,14 +153,15 @@ func (e *entry) draw(w int) string {
 	return styFaint.Render(wrap(sanitize(e.text), w))
 }
 
-// entryGap 是相邻两个条目之间的分隔：一般空一行；统计行紧贴它所属的回答，
-// 连续的提示、警告、报错之间也不空行，免得几条系统提示占掉半屏。
+// entryGap 是相邻两个条目之间的分隔。只在两处空一行：用户消息之前（分开每一轮），
+// 以及一段提示开始之前（/命令的结果和上面的对话分开）。同一轮里的思考、工具卡片、回答、统计行
+// 以及连续的提示、警告、报错都紧挨着，靠各自的标记和颜色区分，免得空行占掉半屏。
 func entryGap(prev, cur kind) string {
 	system := func(k kind) bool { return k == kindNotice || k == kindWarn || k == kindError }
-	if cur == kindStats || (system(prev) && system(cur)) {
-		return "\n"
+	if cur == kindUser || (cur == kindNotice && !system(prev)) {
+		return "\n\n"
 	}
-	return "\n\n"
+	return "\n"
 }
 
 // hang 给多行文本加首行前缀和后续行缩进。
