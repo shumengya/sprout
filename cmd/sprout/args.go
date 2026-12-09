@@ -100,7 +100,7 @@ const usage = `用法:
 模型参数:
   contextWindow 与 maxOutput 在 models.jsonc 里手写的值优先；没写的从 models.dev 的本地缓存补，
   缓存里也没有时用默认值（上下文 400000、输出 16000）。缓存由 sprout models update 更新，启动时不联网。
-  TUI 里 /context 按模型手动指定的上下文窗口（记在 settings.jsonc）优先于以上几种。
+  TUI 里 /context 可设全局上下文上限（记在 settings.jsonc），窗口比它大的模型按它算。
 `
 
 var errUsage = errors.New("用法错误")

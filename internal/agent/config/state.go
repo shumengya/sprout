@@ -16,8 +16,8 @@ import (
 // 每次 /model、/effort 都去改它，会把“配置的意图”和“上次的选择”混在一起，
 // 多开实例时还会互相覆盖。这里单独放一个小文件，坏了也不影响启动。
 //
-// 程序只在用户主动切换时改 model 与 effort 两个键（见 SaveSettings），/context 只改 contextWindow 里当前模型那一项
-// （见 SaveContextWindow），
+// 程序只在用户主动切换时改 model 与 effort 两个键（见 SaveSettings），/context 只改 contextLimit
+// （见 SaveContextLimit），
 // 其余内容（注释、以后加进来的其他设置）原样保留，所以可以放心手改这个文件。
 type Settings struct {
 	// Model 是上次用的 "provider/model"；空表示没记录过。
@@ -26,9 +26,8 @@ type Settings struct {
 	Effort string `json:"effort,omitempty"`
 	// CleanupPeriodDays > 0 时，启动时删除超过这么多天没用过的会话；0（默认）不自动删除。
 	CleanupPeriodDays int `json:"cleanupPeriodDays,omitempty"`
-	// ContextWindow 是按模型手动指定的上下文窗口（token），键是 "provider/model"，由 /context 写入；
-	// 优先于 models.jsonc 手写值与 models.dev 补全的值。
-	ContextWindow map[string]int `json:"contextWindow,omitempty"`
+	// ContextLimit 是全局上下文上限（token），由 /context 写入；> 0 时窗口比它大的模型按它算，0 表示不限。
+	ContextLimit int `json:"contextLimit,omitempty"`
 }
 
 // SettingsPath 是设置文件的路径。
@@ -50,11 +49,10 @@ const SettingsTemplate = `// Sprout 设置（JSONC：支持 // 和 /* */ 注释�
   // 启动时删除超过这么多天没用过的会话（连同它的图片和子代理记录）；0 表示不自动删除。
   // 也可以手动清理：sprout sessions clean --older-than 30d（先加 --dry-run 看会删哪些）。
   "cleanupPeriodDays": 0,
-  // 按模型手动指定的上下文窗口（token），键是 "provider名/模型名"，如 {"ds/flash": 1000000}。
-  // TUI 里 /context 256k、/context 1m 会写到这里，/context reset 删掉当前模型那一项；
-  // 优先于 models.jsonc 手写的 contextWindow 与 models.dev 补全的值。
+  // 全局上下文上限（token），对所有模型生效：模型窗口比它大的按它算，比它小的不变；0 表示不限。
+  // TUI 里 /context 256k、/context 1m 会写到这里，/context off 改回 0。
   // 它只决定 sprout 何时自动压缩、状态栏怎么算占用，不改变服务端实际能接受的长度。
-  "contextWindow": {},
+  "contextLimit": 0,
 }
 `
 
@@ -108,11 +106,8 @@ func SaveSettings(path string, s Settings) error {
 	})
 }
 
-// SaveContextWindow 把模型 ref 手动指定的上下文窗口写进 settings.jsonc 的 contextWindow；n 为 0 时删掉这一项。
-//
-// 只改这一项：其他模型的设置和注释原样保留，多开的实例各改各的模型也不会互相覆盖。
-// 旧版生成的文件没有 contextWindow 键，就补一个只含这一项的对象。
-func SaveContextWindow(path, ref string, n int) error {
+// SaveContextLimit 把全局上下文上限写进 settings.jsonc 的 contextLimit，只改这一个键，注释和其他设置原样保留。
+func SaveContextLimit(path string, n int) error {
 	if _, err := EnsureSettings(path); err != nil {
 		return err
 	}
@@ -120,17 +115,7 @@ func SaveContextWindow(path, ref string, n int) error {
 		if !isJSONObject(v) {
 			return nil, fmt.Errorf("settings.jsonc 的顶层不是对象")
 		}
-		m := findMember(v, "contextWindow")
-		switch {
-		case m != nil && isJSONObject(&m.Value) && n == 0:
-			return removeMember(text, &m.Value, ref), nil
-		case m != nil && isJSONObject(&m.Value):
-			return setMember(text, &m.Value, ref, strconv.Itoa(n)), nil
-		case n == 0:
-			return text, nil
-		default:
-			return setMember(text, v, "contextWindow", "{"+strconv.Quote(ref)+": "+strconv.Itoa(n)+"}"), nil
-		}
+		return setMember(text, v, "contextLimit", strconv.Itoa(n)), nil
 	}, func(path string) error {
 		_, err := LoadSettings(path)
 		return err

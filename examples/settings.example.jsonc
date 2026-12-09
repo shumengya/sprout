@@ -12,9 +12,8 @@
   // 启动时删除超过这么多天没用过的会话（连同它的图片和子代理记录）；0 表示不自动删除。
   // 也可以手动清理：sprout sessions clean --older-than 30d（先加 --dry-run 看会删哪些）。
   "cleanupPeriodDays": 0,
-  // 按模型手动指定的上下文窗口（token），键是 "provider名/模型名"，如 {"ds/flash": 1000000}。
-  // TUI 里 /context 256k、/context 1m 会写到这里，/context reset 删掉当前模型那一项；
-  // 优先于 models.jsonc 手写的 contextWindow 与 models.dev 补全的值。
+  // 全局上下文上限（token），对所有模型生效：模型窗口比它大的按它算，比它小的不变；0 表示不限。
+  // TUI 里 /context 256k、/context 1m 会写到这里，/context off 改回 0。
   // 它只决定 sprout 何时自动压缩、状态栏怎么算占用，不改变服务端实际能接受的长度。
-  "contextWindow": {},
+  "contextLimit": 0,
 }

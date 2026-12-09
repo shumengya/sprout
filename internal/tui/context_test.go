@@ -13,7 +13,7 @@ type fakeContexts struct {
 }
 
 func (f *fakeContexts) Current() int     { return f.cur }
-func (f *fakeContexts) Describe() string { return "上下文窗口：400k（配置值）" }
+func (f *fakeContexts) Describe() string { return "全局上下文上限：未设置" }
 func (f *fakeContexts) Choices() []ContextChoice {
 	return []ContextChoice{{Value: "256k", Detail: "256000 tokens"}, {Value: "1m", Detail: "1000000 tokens", Current: f.cur == 1000000}}
 }
@@ -23,7 +23,7 @@ func (f *fakeContexts) Set(arg string) (string, error) {
 		return "", f.setErr
 	}
 	f.cur = 1000000
-	return "上下文窗口：400k → 1M", nil
+	return "全局上下文上限：1M", nil
 }
 
 func contextModel(t *testing.T, c ContextWindows) *Model {
@@ -37,7 +37,7 @@ func TestContextCmdDescribeAndSet(t *testing.T) {
 	m := contextModel(t, c)
 
 	submit(m, "/context")
-	mustContain(t, plain(m), "上下文窗口：400k（配置值）")
+	mustContain(t, plain(m), "全局上下文上限：未设置")
 	if len(c.sets) != 0 {
 		t.Fatal("不带参数不应设置")
 	}
@@ -46,11 +46,11 @@ func TestContextCmdDescribeAndSet(t *testing.T) {
 	if len(c.sets) != 1 || c.sets[0] != "1m" || m.opts.Info.ContextWindow != 1000000 {
 		t.Fatalf("sets=%v info=%d", c.sets, m.opts.Info.ContextWindow)
 	}
-	mustContain(t, plain(m), "上下文窗口：400k → 1M", "/1M")
+	mustContain(t, plain(m), "全局上下文上限：1M", "/1M")
 
 	c.setErr = errors.New("看不懂")
 	submit(m, "/context abc")
-	mustContain(t, plain(m), "设置上下文窗口失败：看不懂")
+	mustContain(t, plain(m), "设置上下文上限失败：看不懂")
 	if m.opts.Info.ContextWindow != 1000000 {
 		t.Fatal("失败时信息栏不应变")
 	}
@@ -69,7 +69,7 @@ func TestContextCmdRefusedWhileSwitching(t *testing.T) {
 func TestContextCmdUnavailable(t *testing.T) {
 	m := contextModel(t, nil)
 	submit(m, "/context 1m")
-	mustContain(t, plain(m), "当前不能设置上下文窗口")
+	mustContain(t, plain(m), "当前不能设置上下文上限")
 }
 
 func TestContextSuggestions(t *testing.T) {

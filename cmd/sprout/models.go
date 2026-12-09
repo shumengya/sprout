@@ -25,7 +25,7 @@ func (s modelStore) List() []tui.ModelChoice {
 	out := make([]tui.ModelChoice, 0, len(sels))
 	for _, sel := range sels {
 		m := sel.Model
-		m.ContextWindow = s.a.contextWindow(sel) // /context 手动指定过的，列表里也显示那个值
+		m.ContextWindow = s.a.contextWindow(sel) // 列表里显示受全局上限约束后的实际值
 		out = append(out, tui.ModelChoice{
 			Ref: sel.Ref(), Provider: sel.ProviderName, Model: sel.ModelName,
 			Protocol: sel.Provider.Protocol, Detail: describeModel(m),

@@ -41,7 +41,7 @@ go vet ./...
 | 主题 | 决策 |
 | --- | --- |
 | LLM 协议 | OpenAI Chat Completions → OpenAI Responses → Anthropic Messages → Google Gemini，四种均已实现；其他供应商通过 `models.jsonc` 配置，不写死在代码里 |
-| 模型参数 | `contextWindow`、`maxOutput` 优先级：`models.jsonc` 手写 > models.dev 本地缓存 > 默认值（400000 / 16000）；`contextWindow` 之上还有 `/context` 按模型手动指定的值（存在 `settings.jsonc`，读写走 `app.contextWindow`，不改 `config.File`，否则热加载的 `sameModel` 比较会失真）；价格只来自 models.dev，没有默认值。缓存由 `sprout models update` 更新，启动不联网 |
+| 模型参数 | `contextWindow`、`maxOutput` 优先级：`models.jsonc` 手写 > models.dev 本地缓存 > 默认值（400000 / 16000）；得出的 `contextWindow` 再受 `/context` 设的全局上限约束（`settings.jsonc` 的 `contextLimit`，取两者较小值，只调小不调大），取值一律走 `app.contextWindow`，不改 `config.File`，否则热加载的 `sameModel` 比较会失真；价格只来自 models.dev，没有默认值。缓存由 `sprout models update` 更新，启动不联网 |
 | 会话 | JSONL 追加写，按 agent 工作目录分组：`<数据目录>/sessions/--<工作目录 slug>--/<yyyymmdd-hhmmss>_<id>.jsonl`（slug 规则见 `session.Slug`）；元数据都在会话文件里（`session` 头、`name` 记录），没有分组索引，旧版的 `meta.json` 只读；被截断的工具输出完整存在 `<会话名>.outputs/<call id>.txt`（`session.OutputPath`），截断标记里给出路径；归档是把会话连同 `.images` / `.agents` / `.outputs` 原样移到 `<数据目录>/sessions-archive/` 的同一相对位置，不参与列表与清理 |
 | 数据目录 | 默认 `<exeDir>/data/.sprout`（安装级/系统级，跟随二进制）；`sprout datadir home` 改用 `~/.sprout`（选择记在 `<exeDir>/data/datadir`）；`--data-dir` / `SPROUT_DATA_DIR` 覆盖 |
 | 工具 | 内置 `bash`、`powershell`、`read`、`write`、`edit`、`delete`，另可在 `tools.jsonc` 里用 `exec` 把外部命令包装成工具；条目必须 `"enable": true` 才注册给模型（见 `docs/tools.md`） |

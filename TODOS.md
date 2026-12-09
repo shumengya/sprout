@@ -73,7 +73,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 - [x] `/compact [说明]` 手动压缩：把前面的全部对话总结成摘要（分层摘要，说明可以让摘要特别保留某些内容；`/compact -k` 保留最近一轮原文），压缩期间禁止发送与切换，Esc 取消；会话落盘后恢复得到同样的结果。设计见 `docs/m1-implementation.md` §15。
 - [x] 斜杠命令补全：输入 `/` 列出候选，Tab 填入、↑↓/Ctrl+P/N 选择、Esc 关闭；`/effort`、`/model`、`/context` 的参数也参与补全。命令与快捷键说明见 `docs/slash-commands.md`、`docs/keybindings.md`。
 - [x] `/model` 模型选择器：顶部搜索框（直接输入过滤，显示匹配数）、按提供商分组（组头写提供商与协议）、打开时光标停在当前模型；↑↓ 移动，Enter 切换；保留对话历史、清空旧模型思维链；生成中或恢复/切换中拒绝。
-- [x] `/context` 手动设置上下文窗口：`/context 256k`、`/context 1m`（k、m 按 1000 计，也可直接写 token 数），`/context reset` 恢复原值；按模型记进 `settings.jsonc` 的 `contextWindow`，优先于 `models.jsonc` 与 models.dev；只改 agent 的压缩预算与状态栏，不重建 agent，生成中也能改（`cmd/sprout/context.go`、`internal/tui/context.go`）。
+- [x] `/context` 全局上下文上限：`/context 256k`、`/context 1m`（k、m 按 1000 计，也可直接写 token 数），`/context off` 取消；对所有模型生效，窗口比上限大的按上限算、比它小的不变；记进 `settings.jsonc` 的 `contextLimit`；只改 agent 的压缩预算与状态栏，不重建 agent，生成中也能改（`cmd/sprout/context.go`、`internal/tui/context.go`）。
 - [x] 记住上次的模型与思考档位：`/model`、`/effort` 切换成功后写进数据目录的 `settings.jsonc`，下次启动沿用；优先级 `--effort` > 上次档位 > `models.jsonc` 默认值；记下的模型已不在配置里或记录损坏时退回默认并提示（`internal/agent/config/state.go`，见 `docs/effort.md`）。
 - [x] 生成中排队发送：生成中按 Enter 把消息排进队列；当前这批工具执行完后由内核取走、接在工具结果后面交给模型（`Input.Queued`、`user.queued` 事件、`user_queued` 记录），仍算同一轮；模型已在给最终答案时，本轮结束（正常、出错、取消）后按顺序作为新的一轮发出；排队的消息在对话区标暗色，不计入对话轮次；`/new` 清空队列。报错为亮红 ✗，重试提示为黄色 ⟳。
 - [x] `/title [all]`：让模型总结会话并起标题，写成会话名；`all` 给当前目录下还没起名的会话逐个起标题；模型用 `models.jsonc` 的 `fastModel`，没写时用当前模型（`internal/agent/title.go`、`cmd/sprout/title.go`、`internal/tui/title.go`）。

@@ -35,7 +35,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `session/rename` | `{path, name}` | `{}`：`name` 为空表示清除名字 |
 | `session/delete` | `{path}` | `{}`：不能删除当前会话 |
 | `session/compact` | `{focus?, keepLast?}` | `{tokensBefore, tokensAfter, dropped, summary}`：把历史总结成摘要；`keepLast` 为 true 时保留最近一轮原文 |
-| `model/list` | 无 | `{models: [{ref, provider, model, protocol, contextWindow, maxOutput, tools, vision, current}]}`，按 `ref` 排序；`contextWindow` 是实际使用的值（含 TUI 里 `/context` 手动指定的） |
+| `model/list` | 无 | `{models: [{ref, provider, model, protocol, contextWindow, maxOutput, tools, vision, current}]}`，按 `ref` 排序；`contextWindow` 是实际使用的值（已受 TUI 里 `/context` 设的全局上限约束） |
 | `model/switch` | `{ref}` | `{model, effort, notice}`：切换模型，对话历史带过去 |
 | `effort/list` | 无 | `{current, levels: [{name, detail}], unsupported?}` |
 | `effort/set` | `{name}` | `{effort, notice}`：下一次请求生效 |

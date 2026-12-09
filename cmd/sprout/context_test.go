@@ -8,22 +8,22 @@ import (
 	"github.com/shumengya/sprout/internal/agent/config"
 )
 
-func TestParseContextWindow(t *testing.T) {
+func TestParseContextLimit(t *testing.T) {
 	ok := map[string]int{
 		"256k": 256000, "500K": 500000, "512k": 512000, "1m": 1000000, "1M": 1000000,
 		"1.5m": 1500000, "1048576": 1048576, " 200k ": 200000, "4000": 4000,
 	}
 	for in, want := range ok {
-		if got, err := parseContextWindow(in); err != nil || got != want {
-			t.Errorf("parseContextWindow(%q) = %d, %v；want %d", in, got, err, want)
+		if got, err := parseContextLimit(in); err != nil || got != want {
+			t.Errorf("parseContextLimit(%q) = %d, %v；want %d", in, got, err, want)
 		}
 	}
 	for _, in := range []string{"", "k", "abc", "-1m", "0", "256", "1e6", "inf", "0x10000", "1.2.3k", "2g", "5000m"} {
-		if got, err := parseContextWindow(in); err == nil {
-			t.Errorf("parseContextWindow(%q) 应报错，得到 %d", in, got)
+		if got, err := parseContextLimit(in); err == nil {
+			t.Errorf("parseContextLimit(%q) 应报错，得到 %d", in, got)
 		}
 	}
-	if _, err := parseContextWindow("256"); err == nil || !strings.Contains(err.Error(), "/context 256k") {
+	if _, err := parseContextLimit("256"); err == nil || !strings.Contains(err.Error(), "/context 256k") {
 		t.Errorf("太小的值应提示单位：%v", err)
 	}
 }
@@ -36,90 +36,99 @@ func TestFmtWindow(t *testing.T) {
 	}
 }
 
-// /context 设置后立即改到 agent 与信息栏，记进 settings.jsonc；重启后按模型沿用，reset 恢复原值。
-func TestContextWindowSetPersistAndReset(t *testing.T) {
+// limitConfig 有一大一小两个模型，用来看上限只调小、不调大。
+const limitConfig = `{
+  "default": "p/big",
+  "providers": {
+    "p": {"protocol": "openai-chat", "baseUrl": "https://x.test", "apiKey": "k", "models": {
+      "big": {"contextWindow": 1000000},
+      "small": {"contextWindow": 128000}
+    }}
+  }
+}`
+
+// /context 设的是全局上限：立即改到 agent 与信息栏，记进 settings.jsonc；
+// 对所有模型生效，但窗口比上限小的模型不变；重启后沿用，off 取消。
+func TestContextLimitGlobalCap(t *testing.T) {
 	dir := t.TempDir()
-	writeConfig(t, dir, effortConfig)
+	writeConfig(t, dir, limitConfig)
 	a, err := buildApp(dir, testEnv(nil, shellSet(true, true)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := contextStore{a}
-	base := a.sel.Model.ContextWindow
-	if s.Current() != base || a.ag.ContextWindow() != base || a.info.ContextWindow != base {
-		t.Fatalf("初始窗口应是配置值 %d：current=%d agent=%d info=%d", base, s.Current(), a.ag.ContextWindow(), a.info.ContextWindow)
+	if a.ag.ContextWindow() != 1000000 || a.info.ContextWindow != 1000000 {
+		t.Fatalf("未设上限时按模型自己的窗口：agent=%d info=%d", a.ag.ContextWindow(), a.info.ContextWindow)
 	}
 
-	notice, err := s.Set("1m")
+	notice, err := s.Set("256k")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(notice, "→ 1M") || a.ag.ContextWindow() != 1000000 || a.info.ContextWindow != 1000000 {
+	if !strings.Contains(notice, "全局上下文上限：256k") || !strings.Contains(notice, "原值 1M，实际按 256k") ||
+		a.ag.ContextWindow() != 256000 || a.info.ContextWindow != 256000 {
 		t.Fatalf("notice=%q agent=%d info=%d", notice, a.ag.ContextWindow(), a.info.ContextWindow)
 	}
-	if got, _ := s.Set("1m"); !strings.Contains(got, "已经是 1M") {
+	if got, _ := s.Set("256k"); !strings.Contains(got, "已经是 256k") {
 		t.Errorf("重复设置应说明没有变化：%q", got)
 	}
 	if _, err := s.Set("abc"); err == nil {
 		t.Error("看不懂的参数应报错")
 	}
-	if !strings.Contains(s.Describe(), "/context 设置，原值") {
-		t.Errorf("Describe 应说明是手动设置的：%q", s.Describe())
-	}
 	saved, err := config.LoadSettings(config.SettingsPath(dir))
-	if err != nil || saved.ContextWindow["ds/flash"] != 1000000 {
-		t.Fatalf("应记进 settings.jsonc：%v %v", saved.ContextWindow, err)
+	if err != nil || saved.ContextLimit != 256000 {
+		t.Fatalf("应记进 settings.jsonc：%d %v", saved.ContextLimit, err)
 	}
 
-	// 重启：同一模型沿用；换到别的模型用它自己的配置值，换回来再沿用。
+	// 重启后沿用；换到窗口更小的模型时用它自己的 128k，不会被调大。
 	b, err := buildApp(dir, testEnv(nil, shellSet(true, true)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.ag.ContextWindow() != 1000000 || b.info.ContextWindow != 1000000 {
-		t.Fatalf("重启后应沿用：agent=%d info=%d", b.ag.ContextWindow(), b.info.ContextWindow)
+	if b.ag.ContextWindow() != 256000 {
+		t.Fatalf("重启后应沿用上限：%d", b.ag.ContextWindow())
 	}
-	if _, err := (modelStore{b}).Switch("ds/plain"); err != nil {
+	if _, err := (modelStore{b}).Switch("p/small"); err != nil {
 		t.Fatal(err)
 	}
-	if b.ag.ContextWindow() != b.sel.Model.ContextWindow || b.info.ContextWindow == 1000000 {
-		t.Fatalf("别的模型不该用这个值：agent=%d", b.ag.ContextWindow())
+	if b.ag.ContextWindow() != 128000 || b.info.ContextWindow != 128000 {
+		t.Fatalf("窗口比上限小的模型不变：agent=%d info=%d", b.ag.ContextWindow(), b.info.ContextWindow)
 	}
-	if _, err := (modelStore{b}).Switch("ds/flash"); err != nil {
-		t.Fatal(err)
-	}
-	if b.ag.ContextWindow() != 1000000 {
-		t.Fatalf("换回来应沿用：%d", b.ag.ContextWindow())
+	if !strings.Contains(contextStore{b}.Describe(), "当前模型 p/small 按自己的 128k") {
+		t.Errorf("Describe = %q", contextStore{b}.Describe())
 	}
 
-	notice, err = contextStore{b}.Set("RESET")
-	if err != nil || !strings.Contains(notice, "恢复原值") || b.ag.ContextWindow() != base || b.info.ContextWindow != base {
-		t.Fatalf("reset：notice=%q err=%v agent=%d", notice, err, b.ag.ContextWindow())
+	// 上限调到比小模型还小时它也受约束；off 后恢复各自的窗口。
+	if _, err := (contextStore{b}).Set("100k"); err != nil || b.ag.ContextWindow() != 100000 {
+		t.Fatalf("上限 100k：agent=%d err=%v", b.ag.ContextWindow(), err)
 	}
-	if got, _ := (contextStore{b}).Set("reset"); !strings.Contains(got, "没有手动设置过") {
-		t.Errorf("没设置过时 reset 应说明：%q", got)
+	notice, err = contextStore{b}.Set("OFF")
+	if err != nil || !strings.Contains(notice, "已取消全局上下文上限") || b.ag.ContextWindow() != 128000 {
+		t.Fatalf("off：notice=%q err=%v agent=%d", notice, err, b.ag.ContextWindow())
 	}
-	saved, _ = config.LoadSettings(config.SettingsPath(dir))
-	if _, ok := saved.ContextWindow["ds/flash"]; ok {
-		t.Errorf("reset 后应从 settings.jsonc 删掉：%v", saved.ContextWindow)
+	if got, _ := (contextStore{b}).Set("off"); !strings.Contains(got, "没有设置全局上下文上限") {
+		t.Errorf("没设置时 off 应说明：%q", got)
+	}
+	if saved, _ = config.LoadSettings(config.SettingsPath(dir)); saved.ContextLimit != 0 {
+		t.Errorf("off 后 settings.jsonc 应写回 0：%d", saved.ContextLimit)
 	}
 }
 
 // 手改 settings.jsonc 写了过小的值：提示后忽略，不挡住启动。
-func TestContextWindowIgnoresTinySaved(t *testing.T) {
+func TestContextLimitIgnoresTinySaved(t *testing.T) {
 	dir := t.TempDir()
-	writeConfig(t, dir, effortConfig)
-	if err := os.WriteFile(config.SettingsPath(dir), []byte(`{"contextWindow": {"ds/flash": 256}}`), 0o644); err != nil {
+	writeConfig(t, dir, limitConfig)
+	if err := os.WriteFile(config.SettingsPath(dir), []byte(`{"contextLimit": 256}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	a, err := buildApp(dir, testEnv(nil, shellSet(true, true)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.ag.ContextWindow() != a.sel.Model.ContextWindow {
+	if a.ag.ContextWindow() != 1000000 {
 		t.Errorf("过小的值应忽略：%d", a.ag.ContextWindow())
 	}
-	if !strings.Contains(strings.Join(a.notices, "\n"), "ds/flash 的 contextWindow 是 256") {
+	if !strings.Contains(strings.Join(a.notices, "\n"), "contextLimit 是 256") {
 		t.Errorf("应提示被忽略：%v", a.notices)
 	}
 }
