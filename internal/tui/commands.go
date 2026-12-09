@@ -26,9 +26,11 @@ const helpText = `快捷键
   在对话区按住鼠标左键拖动选中文字，松开自动复制；拖到对话区上下边缘会自动滚动
   按任意键或点击别处取消选中
 
-命令（输入 / 会列出候选：Tab 补全，↑↓ 选择，Enter 执行，Esc 关闭；/effort、/model 的参数也能补全）
+命令（输入 / 会列出候选：Tab 补全，↑↓ 选择，Enter 执行，Esc 关闭；/effort、/model、/context 的参数也能补全）
   /model              打开模型选择器，切换后保留对话历史；/model 引用 直接切换
   /effort             调整思考程度（档位来自 models.jsonc）；/effort 档位 直接切换，生成中也能改，下次请求生效
+  /context            查看当前模型的上下文窗口；/context 256k、/context 1m 手动设置（k、m 按 1000 计），/context reset 恢复原值
+                      按模型记进 settings.jsonc；只影响自动压缩的时机和状态栏的占用比例，生成中也能改
   /new                开始新会话（清空对话区和上下文，旧会话可用 /resume 找回）
   /tree               打开会话树：所有分支都在同一个会话里，选中某一轮从那里继续（Enter）或改问那一轮（e）
   /compact            把前面的对话总结成摘要，腾出上下文；/compact 说明 可以告诉模型摘要要特别保留什么，压缩中 Esc 取消
@@ -64,6 +66,8 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 		return true, m.resumeCmd(strings.TrimSpace(arg))
 	case "/effort":
 		m.effortCmd(strings.TrimSpace(arg))
+	case "/context":
+		m.contextCmd(strings.TrimSpace(arg))
 	case "/new":
 		m.newSessionCmd()
 	case "/tree":

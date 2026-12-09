@@ -37,7 +37,7 @@ type Config struct {
 	// 保证换到不支持视觉的模型后仍能继续对话，而不是被服务端拒掉整个请求。
 	Vision bool
 	// ContextWindow 是模型的上下文窗口（token）。> 0 时，历史接近窗口会自动压缩；0 表示未知，不主动压缩
-	// （服务端报告超长时仍会压缩一次再重试）。
+	// （服务端报告超长时仍会压缩一次再重试）。之后可以用 SetContextWindow 随时调整。
 	ContextWindow int
 	Recorder      event.Sink // 可为 nil；与调用方的 sink 收到完全相同的事件，用于会话落盘
 	// SavePath 给出 callID 这次调用保存完整输出的路径前缀，放进 tool.Call.SavePath；
@@ -62,9 +62,10 @@ type Agent struct {
 	calibTokens int
 	calibLen    int
 
-	// thinking 单独加锁：mu 在整轮 Run 期间都被持有，界面在生成中调整思考档位不能被它卡住。
+	// thinking 与 window 单独加锁：mu 在整轮 Run 期间都被持有，界面在生成中调整思考档位或上下文窗口不能被它卡住。
 	thinkMu  sync.Mutex
 	thinking Thinking
+	window   int // 初值是 Config.ContextWindow，之后由 SetContextWindow 调整
 }
 
 // New 校验配置并生成 Agent。
@@ -75,7 +76,7 @@ func New(cfg Config) (*Agent, error) {
 	if cfg.Model == "" {
 		return nil, errors.New("agent: 必须指定 Model")
 	}
-	a := &Agent{cfg: cfg, log: cfg.Logger, retry: DefaultRetry, thinking: cfg.Thinking}
+	a := &Agent{cfg: cfg, log: cfg.Logger, retry: DefaultRetry, thinking: cfg.Thinking, window: cfg.ContextWindow}
 	if cfg.Retry != nil {
 		a.retry = *cfg.Retry
 	}
@@ -107,6 +108,21 @@ func (a *Agent) Thinking() Thinking {
 	a.thinkMu.Lock()
 	defer a.thinkMu.Unlock()
 	return a.thinking
+}
+
+// SetContextWindow 调整上下文窗口（token，0 表示未知、不主动压缩）。可以在 Run 进行中调用，
+// 从下一次压缩检查开始生效：调小后历史超出新预算的，下一次模型请求前就会自动压缩。
+func (a *Agent) SetContextWindow(n int) {
+	a.thinkMu.Lock()
+	defer a.thinkMu.Unlock()
+	a.window = n
+}
+
+// ContextWindow 返回当前的上下文窗口。
+func (a *Agent) ContextWindow() int {
+	a.thinkMu.Lock()
+	defer a.thinkMu.Unlock()
+	return a.window
 }
 
 // History 返回当前对话历史的副本（不含 system 提示词）。

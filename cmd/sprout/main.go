@@ -253,6 +253,7 @@ func runTUI(ap *app, resume string, stderr io.Writer) int {
 		opts.Sessions = sessionStore{ap}
 		opts.Models = modelStore{ap}
 		opts.Efforts = effortStore{ap}
+		opts.Contexts = contextStore{ap}
 		opts.Compactor = compactor{ap}
 		opts.Titler = titler{ap}
 		opts.Tidier = tidier{ap}

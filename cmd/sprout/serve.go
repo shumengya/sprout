@@ -143,7 +143,7 @@ func (b *rpcBackend) ListModels() []rpc.ModelInfo {
 	for _, sel := range sels {
 		out = append(out, rpc.ModelInfo{
 			Ref: sel.Ref(), Provider: sel.ProviderName, Model: sel.ModelName, Protocol: sel.Provider.Protocol,
-			ContextWindow: sel.Model.ContextWindow, MaxOutput: sel.Model.MaxOutput,
+			ContextWindow: a.contextWindow(sel), MaxOutput: sel.Model.MaxOutput,
 			Tools: sel.Model.SupportsTools(), Vision: sel.Model.SupportsVision(),
 			Current: sel.Ref() == a.sel.Ref(),
 		})

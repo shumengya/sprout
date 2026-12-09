@@ -136,7 +136,7 @@ bin/
 - `baseUrl` 必须 http/https。
 - `apiKeyEnv` 优先，`apiKey` 兜底；都没有时 TUI 显示配置提示，不发起请求。
 - 首次运行生成模板，不覆盖已有文件。
-- `contextWindow` 与 `maxOutput` 可以不写，启动时补全，优先级是 `models.jsonc` 里手写的值 > models.dev 目录里查到的 > 默认值（上下文 400000、输出 16000）。目录由 `sprout models update` 下载到数据目录的 `models.dev.json`，启动时只读这份缓存、不联网；没有缓存或查不到该模型时直接用默认值。查找先按 `baseUrl` 匹配同一渠道，匹配不上再按模型 id 取第一条。价格只有 models.dev 一个来源，查不到就没有价格（状态栏显示 `—`）。补全只发生在内存里，不改写 `models.jsonc`。
+- `contextWindow` 与 `maxOutput` 可以不写，启动时补全，优先级是 `models.jsonc` 里手写的值 > models.dev 目录里查到的 > 默认值（上下文 400000、输出 16000）。`contextWindow` 还可以在 TUI 里用 `/context` 按模型手动指定（记在 `settings.jsonc`），它优先于以上三者。目录由 `sprout models update` 下载到数据目录的 `models.dev.json`，启动时只读这份缓存、不联网；没有缓存或查不到该模型时直接用默认值。查找先按 `baseUrl` 匹配同一渠道，匹配不上再按模型 id 取第一条。价格只有 models.dev 一个来源，查不到就没有价格（状态栏显示 `—`）。补全只发生在内存里，不改写 `models.jsonc`。
 - **热加载**（TUI）：每 2 秒在 `tea.Cmd` 里 stat 一次 `models.jsonc`，修改时间或大小变了、且连续两次看到同一个新状态（编辑器可能先清空再写入，第一眼看到的可能是半截文件）才算改完，等空闲（没有生成、压缩、恢复、切换）时重新读取，期间按切换模型处理，排队的消息等它读完再发出。读取同样补全 models.dev 的值。新配置有错时继续用原来的，在对话区提示错误位置，同一份写错的内容不重复提示；读成功就换上新的模型列表（`/model` 立即可见，选择器开着时也会刷新）。当前模型的连接设置（协议、地址、Key）或参数（窗口、输出上限、`tools`、`vision`、`effort` 等）或 `shell` 变了就重建 agent，对话历史和摘要原样带过去；同一模型只改了别的参数时思维链保留，换了协议才丢弃。当前模型被删掉、或新设置拿不到 API Key 时，继续用原来的设置并提示。`default` 只在启动时用，改它不影响当前模型。限制：`sprout run`、`sprout serve` 不热加载；缺 API Key 启动（没有 agent）时仍要重启；把当前模型从 `tools: false` 改成支持工具后，MCP 服务端要重启才会连接（启动时没连）。实现见 `cmd/sprout/reload.go`，TUI 一侧是 `Options.ModelsChanged` / `Options.ReloadModels`。
 
 ## 6. Provider
@@ -492,7 +492,7 @@ TUI 输入 → agent.Run → event channel → tea.Cmd → TUI 更新
 - Responses 的 `function_call` 条目不带 `id`（`store:false` 时没有配对的 reasoning 条目）；依据文档推断。已用真实 DeepSeek 的 `/responses` 端点验证往返可用，但 **OpenAI 官方服务（尤其带 reasoning 的 gpt-5 / o 系列）尚未验证**。
 - Responses 的函数工具显式 `strict:false`，否则默认 `strict:true` 会要求 schema 满足严格模式。
 - 发送给服务端的输出上限直接取 `models.jsonc` 里的 `maxOutput`。Chat 协议默认发 `max_tokens`，模型写了 `maxTokensParam: "max_completion_tokens"` 时改发后者（o 系列、GPT-5 在 Chat 协议下拒收 `max_tokens`）；Responses 为 `max_output_tokens`，Anthropic 为 `max_tokens`（必填），Gemini 为 `maxOutputTokens`。`contextWindow` 决定自动压缩的触发线（见上下文管理一节）。
-- `contextWindow` 与 `maxOutput` 可以不写。优先级：`models.jsonc` 里手写的值 > models.dev 目录里查到的 > 默认值（上下文 400000、输出 16000）。目录由 `sprout models update` 下载到数据目录的 `models.dev.json`，启动时只读这份缓存、不联网；没有缓存或查不到该模型时直接用默认值。查找先按 `baseUrl` 匹配同一渠道，匹配不上再按模型 id 取第一条。价格只有 models.dev 一个来源，查不到就没有价格（状态栏显示 `—`）。
+- `contextWindow` 与 `maxOutput` 可以不写。优先级：`models.jsonc` 里手写的值 > models.dev 目录里查到的 > 默认值（上下文 400000、输出 16000）；`/context` 按模型手动指定的窗口（`settings.jsonc` 的 `contextWindow`）再优先于这三者。目录由 `sprout models update` 下载到数据目录的 `models.dev.json`，启动时只读这份缓存、不联网；没有缓存或查不到该模型时直接用默认值。查找先按 `baseUrl` 匹配同一渠道，匹配不上再按模型 id 取第一条。价格只有 models.dev 一个来源，查不到就没有价格（状态栏显示 `—`）。
 
 **工具**
 

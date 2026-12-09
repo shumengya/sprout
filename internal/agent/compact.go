@@ -204,7 +204,7 @@ func (a *Agent) requestTokens() int {
 // 先裁剪旧的工具输出（便宜，不丢对话），不够再把更早的对话总结成摘要。每一步都会发 Compacted 事件。
 func (t *turn) compact(force bool) bool {
 	a := t.a
-	budget := contextBudget(a.cfg.ContextWindow, a.cfg.MaxOutputTokens)
+	budget := contextBudget(a.ContextWindow(), a.cfg.MaxOutputTokens)
 	est := a.requestTokens()
 	target := budget
 	if force {
@@ -362,8 +362,9 @@ func (t *turn) foldSummary(head []Message, focus string, split bool) (string, er
 // split 表示 head 的末尾是一轮没做完的任务的前半段。
 func (t *turn) summarize(head []Message, focus string, split bool) (string, error) {
 	a := t.a
-	limit := max(a.cfg.ContextWindow/2, 4000)
-	if a.cfg.ContextWindow <= 0 {
+	window := a.ContextWindow()
+	limit := max(window/2, 4000)
+	if window <= 0 {
 		limit = 60000
 	}
 	system := summarySystemPrompt

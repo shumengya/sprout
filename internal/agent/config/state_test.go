@@ -150,3 +150,67 @@ func TestEnsureSettingsFillsEmptyFile(t *testing.T) {
 		t.Fatal("已有内容时不应再写")
 	}
 }
+
+// /context 只改 contextWindow 里当前模型那一项：模板里新增、改值、删除，其他模型和注释都留着。
+func TestSaveContextWindow(t *testing.T) {
+	p := SettingsPath(t.TempDir())
+	if err := SaveContextWindow(p, "ds/flash", 1000000); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveContextWindow(p, "claude/opus", 256000); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveContextWindow(p, "ds/flash", 512000); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadSettings(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.ContextWindow) != 2 || got.ContextWindow["ds/flash"] != 512000 || got.ContextWindow["claude/opus"] != 256000 {
+		t.Fatalf("读回 = %v", got.ContextWindow)
+	}
+	if err := SaveContextWindow(p, "ds/flash", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveContextWindow(p, "nope/x", 0); err != nil { // 本来就没有：不报错、不改动
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	got, err = LoadSettings(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.ContextWindow) != 1 || got.ContextWindow["claude/opus"] != 256000 {
+		t.Fatalf("删除后 = %v\n%s", got.ContextWindow, b)
+	}
+	if !strings.Contains(string(b), "上次使用的模型") {
+		t.Errorf("模板注释应保留:\n%s", b)
+	}
+}
+
+// 旧版生成的文件没有 contextWindow 键：补一个，原有内容不动。
+func TestSaveContextWindowAddsMissingKey(t *testing.T) {
+	p := SettingsPath(t.TempDir())
+	hand := "{\n  // 我的备注\n  \"model\": \"ds/flash\",\n}\n"
+	if err := os.WriteFile(p, []byte(hand), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveContextWindow(p, "ds/flash", 0); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != hand {
+		t.Fatalf("删除不存在的项不应改文件:\n%s", b)
+	}
+	if err := SaveContextWindow(p, "ds/flash", 1000000); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	got, err := LoadSettings(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "ds/flash" || got.ContextWindow["ds/flash"] != 1000000 || !strings.Contains(string(b), "// 我的备注") {
+		t.Fatalf("读回 = %+v\n%s", got, b)
+	}
+}

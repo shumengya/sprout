@@ -24,9 +24,11 @@ func (s modelStore) List() []tui.ModelChoice {
 	sels := s.a.cfg.All()
 	out := make([]tui.ModelChoice, 0, len(sels))
 	for _, sel := range sels {
+		m := sel.Model
+		m.ContextWindow = s.a.contextWindow(sel) // /context 手动指定过的，列表里也显示那个值
 		out = append(out, tui.ModelChoice{
 			Ref: sel.Ref(), Provider: sel.ProviderName, Model: sel.ModelName,
-			Protocol: sel.Provider.Protocol, Detail: describeModel(sel.Model),
+			Protocol: sel.Provider.Protocol, Detail: describeModel(m),
 			Current: sel.Ref() == s.a.sel.Ref(),
 		})
 	}
@@ -114,7 +116,7 @@ func (a *app) useModel(sel config.Selection, key string, strip bool) (oldEffort 
 	a.effort = carryEffort(sel, a.effort)
 	a.info.Model, a.info.Provider = sel.ModelName, sel.ProviderName+"，"+sel.Provider.Protocol
 	a.info.Vision = sel.Model.SupportsVision()
-	a.info.ContextWindow = sel.Model.ContextWindow
+	a.info.ContextWindow = a.contextWindow(sel)
 	a.info.Price = tuiPrice(sel.Model.Price)
 	a.info.Effort = effortLabel(sel, a.effort)
 	reg, err := a.registerTools(a.cfg, a.env)

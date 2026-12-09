@@ -21,6 +21,7 @@ var slashCommands = []slashCommand{
 	{"/help", "", "显示快捷键与命令说明"},
 	{"/model", "[provider/model]", "切换模型，保留对话历史"},
 	{"/effort", "[档位]", "调整思考程度"},
+	{"/context", "[256k|1m|reset]", "查看或设置当前模型的上下文窗口"},
 	{"/think", "", "展开 / 折叠全部思考过程"},
 	{"/new", "", "开始新会话"},
 	{"/tree", "", "会话树：切换到任意一轮继续，或改问某一轮"},
@@ -123,6 +124,14 @@ func (m *Model) suggestionsFor(v string) ([]suggestion, string) {
 			for _, it := range ms.List() {
 				if strings.Contains(strings.ToLower(it.Ref), low) {
 					out = append(out, suggestion{value: name + " " + it.Ref, label: it.Ref, desc: it.Detail, current: it.Current})
+				}
+			}
+		}
+	case "/context":
+		if c := m.opts.Contexts; c != nil {
+			for _, it := range c.Choices() {
+				if strings.HasPrefix(it.Value, low) {
+					out = append(out, suggestion{value: name + " " + it.Value, label: it.Value, desc: it.Detail, current: it.Current})
 				}
 			}
 		}

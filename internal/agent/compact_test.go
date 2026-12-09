@@ -93,6 +93,34 @@ func TestNoProactiveCompactionWithoutWindow(t *testing.T) {
 	}
 }
 
+// SetContextWindow 调小后，下一次请求前按新窗口压缩；调回 0 则不再主动压缩。
+func TestSetContextWindowTakesEffect(t *testing.T) {
+	p := &scripted{steps: []scriptStep{say("摘要"), say("答")}}
+	a := compactAgent(t, p, 0, textTurns(8, 100))
+	a.SetContextWindow(800)
+	if a.ContextWindow() != 800 {
+		t.Fatalf("ContextWindow() = %d", a.ContextWindow())
+	}
+	var c collector
+	if err := a.Run(context.Background(), Input{Text: "q"}, &c); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.reqs) != 2 || !isSummaryReq(p.reqs[0]) {
+		t.Fatalf("调小窗口后应先压缩：%d 次请求", len(p.reqs))
+	}
+
+	p2 := &scripted{steps: []scriptStep{say("好")}}
+	b := compactAgent(t, p2, 800, textTurns(8, 100))
+	b.SetContextWindow(0)
+	var c2 collector
+	if err := b.Run(context.Background(), Input{Text: "q"}, &c2); err != nil {
+		t.Fatal(err)
+	}
+	if len(p2.reqs) != 1 || len(compactedEvents(&c2)) != 0 {
+		t.Fatal("窗口改成 0 后不应主动压缩")
+	}
+}
+
 func TestNoCompactionWhenUnderBudget(t *testing.T) {
 	p := &scripted{steps: []scriptStep{say("好")}}
 	a := compactAgent(t, p, 100000, textTurns(3, 20))

@@ -122,6 +122,8 @@ type Options struct {
 	Models Models
 	// Efforts 调整思考程度（/effort）；为 nil 时 /effort 不可用。
 	Efforts Efforts
+	// Contexts 查看和设置上下文窗口（/context）；为 nil 时 /context 不可用。
+	Contexts ContextWindows
 	// Compactor 手动压缩上下文（/compact）；为 nil 时 /compact 不可用。
 	Compactor Compactor
 	// Titler 让模型给会话起标题（/title）；为 nil 时 /title 不可用。

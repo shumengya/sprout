@@ -86,6 +86,8 @@ type app struct {
 	rec        *session.Recorder
 	info       tui.Info
 	effort     string // 当前思考档位，跨 /new、/resume 保留；切模型时尽量沿用
+	// windows 是 /context 按模型手动指定的上下文窗口（键是 provider/model），来自 settings.jsonc；由 mu 保护。
+	windows map[string]int
 	// statusline 是状态栏布局，来自 statusline.jsonc。
 	statusline []tui.StatusItem
 	disabled   string
@@ -223,6 +225,8 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
+	windows, windowProblems := loadWindows(saved.ContextWindow)
+	stateProblems = append(stateProblems, windowProblems...)
 
 	// 自动清理旧会话：默认关闭，settings.jsonc 的 cleanupPeriodDays 打开。在启动时、还没有会话文件被打开时做；
 	// 随后 -c 找“最近的会话”时自然找不到已经删掉的。
@@ -243,7 +247,7 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 		mcpTools: mcp.LoadTools(config.MCPToolsPath(dataDir)), mcpChanged: make(chan struct{}, 1),
 		mcpAuth: mcp.NewAuthStore(config.MCPAuthPath(dataDir)),
 		prompt:  prompt, instr: instr, skills: skillList, skillCfg: skillCfg, env: e, log: log, sel: sel, effort: effort,
-		statusline: statusline, modelsLoaded: stamp, modelsSeen: stamp,
+		windows: windows, statusline: statusline, modelsLoaded: stamp, modelsSeen: stamp,
 	}
 	if e.interactive {
 		a.input = newMCPInput(e.remote)
@@ -264,7 +268,7 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 	a.info = tui.Info{
 		Model: sel.ModelName, Provider: sel.ProviderName + "，" + sel.Provider.Protocol,
 		Cwd: e.cwd, DataDir: dataDir, Vision: sel.Model.SupportsVision(), Effort: effortLabel(sel, effort),
-		ContextWindow: sel.Model.ContextWindow, Price: tuiPrice(sel.Model.Price),
+		ContextWindow: a.contextWindow(sel), Price: tuiPrice(sel.Model.Price),
 		Skills: skillInfos(skillList, skillCfg),
 	}
 	// 模型不支持工具时连 MCP 没有意义：那些工具注册了也发不下去。
@@ -489,7 +493,7 @@ func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, sys
 	}
 	return agent.New(agent.Config{
 		Provider: prov, Model: sel.ModelName, Tools: reg, System: system,
-		MaxOutputTokens: sel.Model.MaxOutput, ContextWindow: sel.Model.ContextWindow,
+		MaxOutputTokens: sel.Model.MaxOutput, ContextWindow: a.contextWindow(sel),
 		MaxTokensParam: sel.Model.MaxTokensParam,
 		Thinking:       th,
 		Vision:         sel.Model.SupportsVision(),
