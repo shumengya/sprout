@@ -71,7 +71,8 @@ export interface Transcript {
   think: number; // 正在流式追加的思维链
   callThink: number; // 本次模型调用的思维链条目
   usageThink: number; // 等 usage 补上思维链 token 的条目
-  retry: number; // 最近一条重试提示，连续重试改写它
+  // retrying 是正在退避等待的那次重试；不进对话区，只显示在状态栏，收到别的事件就清掉（与 TUI 一致）。
+  retrying?: { attempt: number; max: number; reason: string };
   thinkShown: boolean;
   genStart?: number;
   callStart?: number; // 这次模型请求发出的时刻：首个增量之前最后一个事件的时刻
@@ -109,7 +110,6 @@ export function emptyTranscript(): Transcript {
     think: -1,
     callThink: -1,
     usageThink: -1,
-    retry: -1,
     thinkShown: false,
     pendGenMs: 0,
     pendWholeMs: 0,
@@ -194,6 +194,8 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
   // usage 紧跟在同一次调用的 message.completed 之后；中间隔了别的事件就不再属于那次调用。
   const pending = d.usageThink;
   d.usageThink = -1;
+  // 退避结束后的任何事件都说明这次重试已经有了结果。
+  if (e.kind !== "retrying") d.retrying = undefined;
   switch (e.kind) {
     case "reasoning.delta":
     case "message.delta":
@@ -319,14 +321,11 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
       add(d, { kind: "notice", text: describeCompacted(e) });
       if (!e.error) d.ctxTokens = e.tokensAfter;
       break;
-    case "retrying": {
-      // 连续重试只改写同一条，中间插进了别的条目才另起一条（与 TUI 一致）。
-      const text = `请求失败，${Math.max(Math.ceil(e.delayMs / 1000), 1)} 秒后重试（${e.attempt}/${e.max}）：${e.reason}`;
-      if (d.retry >= 0 && d.retry === d.entries.length - 1) d.entries[d.retry] = { ...d.entries[d.retry], text } as Entry;
-      else d.retry = add(d, { kind: "warn", text });
+    case "retrying":
+      // 重试是暂时状态，不写进对话区；重试成功后的输出、或最终失败的报错才是对话的一部分。
+      d.retrying = { attempt: e.attempt, max: e.max, reason: e.reason };
       if (now !== undefined) d.callStart = now + e.delayMs; // 退避结束才重新发请求
       break;
-    }
     case "interrupted": {
       endThink(d, now);
       endAnswer(d);
@@ -463,6 +462,7 @@ export function busyLabel(t: Transcript, compacting: boolean): string {
   if (compacting) label = "压缩上下文";
   else if (running === 1) label = "执行 " + one;
   else if (running > 1) label = `并行执行 ${running} 个工具`;
+  else if (t.running && t.retrying) label = `请求失败，重试中（${t.retrying.attempt}/${t.retrying.max}）：${t.retrying.reason}`;
   else if (t.think >= 0) label = "思考中";
   else if (t.running && t.awaitingBg && bg > 0) return `等待 ${bg} 个后台任务`;
   else if (t.running) label = "生成中";

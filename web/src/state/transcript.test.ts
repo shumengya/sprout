@@ -214,17 +214,14 @@ describe("transcript reducer", () => {
     ]);
   });
 
-  it("连续重试改写同一条提示，中间有别的输出才另起一条", () => {
+  it("重试不进对话区，只在状态栏显示最新一次；有了输出就消失", () => {
     const retry = (attempt: number, reason: string): WireEvent => ({ kind: "retrying", attempt, max: 7, delayMs: attempt * 1000, reason });
-    const t = replay([
-      { kind: "turn.started", prompt: "q", images: [] },
-      retry(1, "超时"),
-      retry(2, "TLS handshake timeout"),
-      completed("好的"),
-      retry(1, "过载"),
-    ]);
-    const warns = t.entries.filter((e) => e.kind === "warn").map((e) => (e as { text: string }).text);
-    expect(warns).toEqual(["请求失败，2 秒后重试（2/7）：TLS handshake timeout", "请求失败，1 秒后重试（1/7）：过载"]);
+    let t = applyEvents(emptyTranscript(), [{ kind: "turn.started", prompt: "q", images: [] }, retry(1, "超时"), retry(2, "TLS handshake timeout")], 0);
+    expect(t.entries.map((e) => e.kind)).toEqual(["user"]);
+    expect(busyLabel(t, false)).toBe("请求失败，重试中（2/7）：TLS handshake timeout");
+    t = applyEvents(t, [{ kind: "message.delta", text: "好" }], 1);
+    expect(t.retrying).toBeUndefined();
+    expect(busyLabel(t, false)).toBe("生成中");
   });
 
   it("不改动传入的状态", () => {

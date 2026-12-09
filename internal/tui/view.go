@@ -115,6 +115,9 @@ func overlayHint(body, hint string, w int) string {
 
 // runningLabel 描述正在做的事：生成、思考、执行哪个工具，以及已耗时。文字与状态栏的“状态”一项共用 busyLabel。
 func (m *Model) runningLabel() string {
+	if r := m.retrying; r != nil && m.running {
+		return m.sp.View() + " " + styWarn.Render(r.text(m.now()))
+	}
 	label := m.busyLabel()
 	if label == "" {
 		label = "生成中"
@@ -152,4 +155,19 @@ func (m *Model) onScrollHint(x, y int) bool {
 		row = m.vp.Height()
 	}
 	return y == row && x >= m.w-min(ansi.StringWidth(hint), m.w)
+}
+
+// retryState 是一次请求失败后的退避等待。
+type retryState struct {
+	attempt, max int
+	reason       string
+	at           time.Time // 退避结束、重新发请求的时刻
+}
+
+// text 是活动行上的说明：还在退避时倒数秒数，到点后写“正在重试”。
+func (r *retryState) text(now time.Time) string {
+	if d := r.at.Sub(now); d > 0 {
+		return fmt.Sprintf("请求失败，%s后重试（%d/%d）：%s", fmtWait(d), r.attempt, r.max, sanitize(r.reason))
+	}
+	return fmt.Sprintf("请求失败，正在重试（%d/%d）：%s", r.attempt, r.max, sanitize(r.reason))
 }

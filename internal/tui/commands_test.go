@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/shumengya/sprout/internal/agent/event"
 )
 
@@ -172,32 +174,43 @@ func TestUsageAccumulatesInStatusBar(t *testing.T) {
 	mustContain(t, plain(m), "输入 2.9k", "输出 4k")
 }
 
-func TestRetryingShowsNoticeWithCountdown(t *testing.T) {
+// 重试只显示在活动行（倒计时）和状态栏，不写进对话区。
+func TestRetryingShowsInActivityLineNotTranscript(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 100, 30)
 	begin(m, "q")
+	n := len(m.entries)
 	apply(m, event.Retrying{Attempt: 2, Max: 3, Delay: 2300 * time.Millisecond, Reason: "服务端过载"})
-	mustContain(t, plain(m), "请求失败，3 秒后重试（2/3）：服务端过载")
+	if len(m.entries) != n || strings.Contains(m.content, "请求失败") {
+		t.Fatalf("重试不应进对话区：\n%s", m.content)
+	}
+	if !strings.Contains(ansi.Strip(m.activityLine()), "请求失败，3 秒后重试（2/3）：服务端过载") || m.busyLabel() != "重试中 2/3" {
+		t.Errorf("活动行 = %q，状态 = %q", ansi.Strip(m.activityLine()), m.busyLabel())
+	}
 	if !m.running {
 		t.Error("重试期间这一轮仍在进行")
 	}
+	// 退避时间到了还没有新事件：改说正在重试。
+	later := m.now().Add(3 * time.Second)
+	m.now = func() time.Time { return later }
+	mustContain(t, ansi.Strip(m.activityLine()), "请求失败，正在重试（2/3）")
 }
 
-func TestConsecutiveRetriesShareOneNotice(t *testing.T) {
+// 连续重试只显示最新一次；重试成功有了输出，提示就消失。
+func TestRetryNoticeClearsOnProgress(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 100, 30)
 	begin(m, "q")
 	apply(m,
 		event.Retrying{Attempt: 1, Max: 7, Delay: time.Second, Reason: "超时"},
 		event.Retrying{Attempt: 2, Max: 7, Delay: 2 * time.Second, Reason: "TLS handshake timeout"},
 	)
-	out := plain(m)
-	mustContain(t, out, "请求失败，2 秒后重试（2/7）：TLS handshake timeout")
-	if strings.Contains(out, "（1/7）") {
-		t.Errorf("连续重试应改写同一条提示：\n%s", out)
+	line := ansi.Strip(m.activityLine())
+	if !strings.Contains(line, "（2/7）：TLS handshake timeout") || strings.Contains(line, "1/7") {
+		t.Errorf("活动行 = %q", line)
 	}
-	// 中间有了别的输出，之后的重试属于另一次调用，另起一条。
-	apply(m, event.MessageDelta{Text: "好的"}, event.MessageCompleted{Content: "好的"},
-		event.Retrying{Attempt: 1, Max: 7, Delay: time.Second, Reason: "过载"})
-	mustContain(t, plain(m), "（2/7）", "请求失败，1 秒后重试（1/7）：过载")
+	apply(m, event.MessageDelta{Text: "好的"})
+	if m.retrying != nil || strings.Contains(ansi.Strip(m.activityLine()), "请求失败") {
+		t.Errorf("有了输出后重试提示应消失：%q", ansi.Strip(m.activityLine()))
+	}
 }
 
 func TestCompactedNoticesExplainWhatHappened(t *testing.T) {

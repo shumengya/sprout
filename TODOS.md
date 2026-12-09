@@ -77,7 +77,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 - [x] `/context` 上下文占用面板（替换输入框，任意键关闭，不进对话区）：格子图 + 图例，按系统提示词、AGENTS.md、技能目录、工具定义、摘要、各类消息、工具结果、图片分类，列出压缩线、窗口来历与最大的工具定义（`agent.ContextUsage`、`internal/tui/contextview.go`）。
 - [x] `/context` 全局上下文上限：`/context 256k`、`/context 1m`（k、m 按 1000 计，也可直接写 token 数），`/context off` 取消；对所有模型生效，窗口比上限大的按上限算、比它小的不变；记进 `settings.jsonc` 的 `contextLimit`；只改 agent 的压缩预算与状态栏，不重建 agent，生成中也能改（`cmd/sprout/context.go`、`internal/tui/context.go`）。
 - [x] 记住上次的模型与思考档位：`/model`、`/effort` 切换成功后写进数据目录的 `settings.jsonc`，下次启动沿用；优先级 `--effort` > 上次档位 > `models.jsonc` 默认值；记下的模型已不在配置里或记录损坏时退回默认并提示（`internal/agent/config/state.go`，见 `docs/effort.md`）。
-- [x] 生成中排队发送：生成中按 Enter 把消息排进队列；当前这批工具执行完后由内核取走、接在工具结果后面交给模型（`Input.Queued`、`user.queued` 事件、`user_queued` 记录），仍算同一轮；模型已在给最终答案时，本轮结束（正常、出错、取消）后按顺序作为新的一轮发出；排队的消息在对话区标暗色，不计入对话轮次；`/new` 清空队列。报错为亮红 ✗，重试提示为黄色 ⟳。
+- [x] 生成中排队发送：生成中按 Enter 把消息排进队列；当前这批工具执行完后由内核取走、接在工具结果后面交给模型（`Input.Queued`、`user.queued` 事件、`user_queued` 记录），仍算同一轮；模型已在给最终答案时，本轮结束（正常、出错、取消）后按顺序作为新的一轮发出；排队的消息在对话区标暗色，不计入对话轮次；`/new` 清空队列。报错为亮红 ✗；重试提示不进对话区，只在活动行黄色倒计时、状态栏写“重试中”。
 - [x] `/title [all]`：让模型总结会话并起标题，写成会话名；`all` 给当前目录下还没起名的会话逐个起标题；模型用 `models.jsonc` 的 `fastModel`，没写时用当前模型（`internal/agent/title.go`、`cmd/sprout/title.go`、`internal/tui/title.go`）。
 - [x] `/tidy`：让模型挑出当前目录下没用的会话（没起名、不超过 3 轮、不是当前会话的才交给它判断，每 20 个一批）并直接归档，结束时列出结果（`internal/agent/junk.go`、`cmd/sprout/tidy.go`、`internal/tui/tidy.go`）。
 - [x] 面板共用组件（`internal/tui/widget.go`：列表导航、单行输入、底部结果行、选中行）与居中确认弹窗（`internal/tui/popup.go`）；删除会话、删除技能登记改用弹窗确认，默认停在“取消”。

@@ -90,6 +90,11 @@ func (m *Model) onEvent(e event.Event) {
 	pending := m.usageThink
 	m.usageThink = nil
 
+	// 退避结束后的任何事件（输出、工具、报错、本轮结束）都说明这次重试已经有了结果。
+	if _, ok := e.(event.Retrying); !ok {
+		m.retrying = nil
+	}
+
 	// 模型又开始输出、又发起工具调用或接到了新消息，就不再是“只等后台任务”。
 	switch e.(type) {
 	case event.ReasoningDelta, event.MessageDelta, event.ToolRequested, event.UserQueued, event.BackgroundFinished:
@@ -177,15 +182,9 @@ func (m *Model) onEvent(e event.Event) {
 			m.compactions++
 		}
 	case event.Retrying:
-		// 重试中的提示用黄色：它是“还在努力”，和最终失败的红色报错区分开。
-		// 连续重试只改写同一条，否则退避 7 次会刷满一屏；中间插进了别的条目才另起一条。
-		text := fmt.Sprintf("请求失败，%s后重试（%d/%d）：%s", fmtWait(e.Delay), e.Attempt, e.Max, e.Reason)
-		if n := len(m.entries); m.retry != nil && n > 0 && m.entries[n-1] == m.retry {
-			m.retry.text = text
-			m.retry.touch()
-		} else {
-			m.retry = m.add(&entry{kind: kindWarn, text: text})
-		}
+		// 重试是暂时状态，不写进对话区：活动行用黄色倒计时，状态栏写“重试中”。
+		// 重试成功后的输出、或最终失败的红色报错，才是对话的一部分。
+		m.retrying = &retryState{attempt: e.Attempt, max: e.Max, reason: e.Reason, at: m.now().Add(e.Delay)}
 		m.callStart = m.now().Add(e.Delay) // 退避结束才重新发请求
 	case event.Interrupted:
 		m.endThink()

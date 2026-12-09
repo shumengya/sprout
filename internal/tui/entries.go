@@ -21,7 +21,6 @@ const (
 	kindTool
 	kindNotice
 	kindError
-	kindWarn  // 警告：如自动重试中的提示，黄色
 	kindThink // 模型的思维链（reasoning_content）
 	kindStats // 每轮回答下方的统计行：耗时、首字、速度、token
 )
@@ -136,10 +135,8 @@ func (e *entry) draw(w int) string {
 	case kindError:
 		// 「错误：」放进正文一起折行，前缀只占 2 列，和缩进对齐。
 		return styErr.Render(hang("✗ ", 2, wrap("错误："+sanitize(e.text), w-2)))
-	case kindWarn:
-		return styWarn.Render(hang("⟳ ", 2, wrap(sanitize(e.text), w-2)))
 	case kindNotice:
-		// 和报错的 ✗、警告的 ⟳ 一样用首行标记加缩进：几条提示紧挨着也分得清每条从哪开始。
+		// 和报错的 ✗ 一样用首行标记加缩进：几条提示紧挨着也分得清每条从哪开始。
 		lines := strings.Split(wrap(sanitize(e.text), max(w-2, 1)), "\n")
 		for i, l := range lines {
 			lead := "  "
@@ -155,9 +152,9 @@ func (e *entry) draw(w int) string {
 
 // entryGap 是相邻两个条目之间的分隔。只在两处空一行：用户消息之前（分开每一轮），
 // 以及一段提示开始之前（/命令的结果和上面的对话分开）。同一轮里的思考、工具卡片、回答、统计行
-// 以及连续的提示、警告、报错都紧挨着，靠各自的标记和颜色区分，免得空行占掉半屏。
+// 以及连续的提示、报错都紧挨着，靠各自的标记和颜色区分，免得空行占掉半屏。
 func entryGap(prev, cur kind) string {
-	system := func(k kind) bool { return k == kindNotice || k == kindWarn || k == kindError }
+	system := func(k kind) bool { return k == kindNotice || k == kindError }
 	if cur == kindUser || (cur == kindNotice && !system(prev)) {
 		return "\n\n"
 	}

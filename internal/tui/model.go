@@ -265,9 +265,9 @@ type Model struct {
 	// callThink 是本次模型调用的思维链条目；usageThink 是刚结束的那次调用的思维链条目，
 	// 等紧随 MessageCompleted 之后的 Usage 事件把思维链 token 数填进去。
 	callThink, usageThink *entry
-	// retry 是最近一条重试提示；连续的重试改写它，不一次占一条。
-	retry *entry
-	now   func() time.Time // 时钟；测试里替换成固定时间
+	// retrying 是正在退避等待的那次重试；不进对话区，只显示在活动行和状态栏。收到别的事件就清掉。
+	retrying *retryState
+	now      func() time.Time // 时钟；测试里替换成固定时间
 
 	turn     int
 	events   chan event.Event

@@ -429,6 +429,8 @@ func (m *Model) busyLabel() string {
 		label = "执行 " + names[0]
 	case len(names) > 1:
 		label = fmt.Sprintf("并行执行 %d 个工具", len(names))
+	case m.retrying != nil:
+		label = fmt.Sprintf("重试中 %d/%d", m.retrying.attempt, m.retrying.max)
 	case m.think != nil:
 		label = "思考中"
 	case m.running && m.awaitingBg && m.backgroundTools() > 0:
