@@ -464,18 +464,25 @@ func (a *app) buildAgent(sel config.Selection, key string, reg *tool.Registry, r
 
 // systemPrompt 按 SYSTEMPROMPT.md、AGENTS.md 和技能目录拼出系统提示词。子代理也用它，只是工具表不同。
 func (a *app) systemPrompt(sel config.Selection, reg *tool.Registry, e env) (string, error) {
-	system, err := a.prompt.Render(agent.PromptInfo{
+	_, _, full, err := a.systemParts(sel, reg, e)
+	return full, err
+}
+
+// systemParts 按拼接顺序返回系统提示词的三个阶段：模板渲染结果、追加 AGENTS.md 之后、再追加技能目录之后（完整提示词）。
+// /context 用相邻两段的差估算 AGENTS.md 与技能目录各占多少。
+func (a *app) systemParts(sel config.Selection, reg *tool.Registry, e env) (base, withInstr, full string, err error) {
+	base, err = a.prompt.Render(agent.PromptInfo{
 		OS: platform.OSName(), Cwd: e.cwd, Now: e.now(), Tools: reg.Names(),
 		Vision: sel.Model.SupportsVision(),
 	})
 	if err != nil {
-		return "", err
+		return "", "", "", err
 	}
-	system = agent.AppendInstructions(system, a.instr)
+	withInstr = agent.AppendInstructions(base, a.instr)
 	// 技能目录追加在最后：和 AGENTS.md 一样，做成模板变量会让旧模板静默失效。
 	// 只列启用的：/skills 里停用的技能不该再出现在提示词里。
 	_, hasRead := reg.Get(config.ToolRead)
-	return skills.AppendCatalog(system, a.activeSkills(), hasRead), nil
+	return base, withInstr, skills.AppendCatalog(withInstr, a.activeSkills(), hasRead), nil
 }
 
 // newAgent 用拼好的系统提示词构造 agent。rec 为 nil 表示不落盘。

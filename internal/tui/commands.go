@@ -29,7 +29,8 @@ const helpText = `快捷键
 命令（输入 / 会列出候选：Tab 补全，↑↓ 选择，Enter 执行，Esc 关闭；/effort、/model、/context 的参数也能补全）
   /model              打开模型选择器，切换后保留对话历史；/model 引用 直接切换
   /effort             调整思考程度（档位来自 models.jsonc）；/effort 档位 直接切换，生成中也能改，下次请求生效
-  /context            查看全局上下文上限；/context 256k、/context 1m 设置（k、m 按 1000 计），/context off 取消
+  /context            查看上下文占用分布（系统提示词、工具定义、消息、工具结果等各占多少，离压缩线还有多远）
+                      /context 256k、/context 1m 设全局上下文上限（k、m 按 1000 计），/context off 取消
                       对所有模型生效，窗口比上限大的按上限算；记进 settings.jsonc，只影响自动压缩的时机和状态栏的占用比例
   /new                开始新会话（清空对话区和上下文，旧会话可用 /resume 找回）
   /tree               打开会话树：所有分支都在同一个会话里，选中某一轮从那里继续（Enter）或改问那一轮（e）

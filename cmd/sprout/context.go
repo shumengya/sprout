@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/config"
 	"github.com/shumengya/sprout/internal/tui"
 )
@@ -94,13 +95,39 @@ func (s contextStore) effective() string {
 	return fmt.Sprintf("当前模型 %s 原值 %s，实际按 %s", sel.Ref(), fmtWindow(base), fmtWindow(cur))
 }
 
-func (s contextStore) Describe() string {
-	head := "全局上下文上限：未设置，各模型按自己的窗口（models.jsonc / models.dev / 默认值）；" + s.effective() + "。"
-	if n := s.limit(); n > 0 {
-		head = fmt.Sprintf("全局上下文上限：%s，对所有模型生效，窗口比它大的按它算；%s。", fmtWindow(n), s.effective())
+// contextParts 是 /context 分布里的类别，顺序与 tui.contextPartColors 对应。
+var contextParts = []string{"系统提示词", "AGENTS.md", "技能目录", "工具定义", "对话摘要", "用户消息", "助手回复", "思维链", "工具调用", "工具结果", "图片"}
+
+// contextTopTools 是 /context 列出的最大工具定义个数。
+const contextTopTools = 5
+
+// Usage 把内核的估算换算成界面的分布。内核只知道系统提示词一共多少，AGENTS.md 和技能目录两段
+// 按 systemParts 的相邻阶段之差估算，剩下的算作提示词模板本身。
+func (s contextStore) Usage() tui.ContextReport {
+	a := s.a
+	u := a.ag.ContextUsage()
+	instr, skill := 0, 0
+	if base, withInstr, full, err := a.systemParts(a.sel, a.reg, a.env); err == nil {
+		bt, it := agent.EstimateTokens(base), agent.EstimateTokens(withInstr)
+		instr, skill = max(it-bt, 0), max(agent.EstimateTokens(full)-it, 0)
 	}
-	return head + "\n用 /context 256k、/context 1m 或 /context 1048576 设置，/context off 取消；" +
-		"只影响自动压缩的时机和状态栏的占用比例，服务端实际能接受多长不受影响。"
+	tools := 0
+	for _, t := range u.Tools {
+		tools += t.Tokens
+	}
+	values := []int{max(u.System-instr-skill, 0), instr, skill, tools, u.Summary, u.User, u.Assistant, u.Reasoning, u.ToolCalls, u.ToolResults, u.Images}
+	r := tui.ContextReport{
+		Model: a.sel.Ref(), ToolCount: len(u.Tools), Messages: u.Messages,
+		Estimated: u.Estimated, Current: u.Current, Window: u.Window, Budget: u.Budget,
+		ModelWindow: a.sel.Model.ContextWindow, Limit: s.limit(),
+	}
+	for i, name := range contextParts {
+		r.Parts = append(r.Parts, tui.ContextPart{Name: name, Tokens: values[i]})
+	}
+	for _, t := range u.Tools[:min(len(u.Tools), contextTopTools)] {
+		r.Tools = append(r.Tools, tui.ContextPart{Name: t.Name, Tokens: t.Tokens})
+	}
+	return r
 }
 
 func (s contextStore) Choices() []tui.ContextChoice {

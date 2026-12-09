@@ -21,9 +21,10 @@ const (
 	kindTool
 	kindNotice
 	kindError
-	kindWarn  // 警告：如自动重试中的提示，黄色
-	kindThink // 模型的思维链（reasoning_content）
-	kindStats // 每轮回答下方的统计行：耗时、首字、速度、token
+	kindWarn    // 警告：如自动重试中的提示，黄色
+	kindThink   // 模型的思维链（reasoning_content）
+	kindStats   // 每轮回答下方的统计行：耗时、首字、速度、token
+	kindContext // /context 的上下文占用分布，内容在 report 里
 )
 
 // 颜色用 ANSI 基础色，跟随终端主题，深浅色背景下都可读。
@@ -76,6 +77,9 @@ type entry struct {
 	skill string
 	// sub 是 agent 工具派出的子代理的进度；其他工具为 nil。
 	sub *subRun
+
+	// report 是 kindContext 条目的内容：执行 /context 那一刻的快照。
+	report *ContextReport
 
 	// 思维链条目：live 表示还在流式输出，此时只预览最后几行。
 	live bool
@@ -138,6 +142,8 @@ func (e *entry) draw(w int) string {
 		return styErr.Render(hang("✗ ", 2, wrap("错误："+sanitize(e.text), w-2)))
 	case kindWarn:
 		return styWarn.Render(hang("⟳ ", 2, wrap(sanitize(e.text), w-2)))
+	case kindContext:
+		return drawContext(e.report, w)
 	case kindNotice:
 		// 和报错的 ✗、警告的 ⟳ 一样用首行标记加缩进：几条提示紧挨着也分得清每条从哪开始。
 		lines := strings.Split(wrap(sanitize(e.text), max(w-2, 1)), "\n")
@@ -154,11 +160,11 @@ func (e *entry) draw(w int) string {
 }
 
 // entryGap 是相邻两个条目之间的分隔。只在两处空一行：用户消息之前（分开每一轮），
-// 以及一段提示开始之前（/命令的结果和上面的对话分开）。同一轮里的思考、工具卡片、回答、统计行
+// 以及一段提示开始之前（/命令的结果和上面的对话分开，/context 的占用分布也算提示）。同一轮里的思考、工具卡片、回答、统计行
 // 以及连续的提示、警告、报错都紧挨着，靠各自的标记和颜色区分，免得空行占掉半屏。
 func entryGap(prev, cur kind) string {
-	system := func(k kind) bool { return k == kindNotice || k == kindWarn || k == kindError }
-	if cur == kindUser || (cur == kindNotice && !system(prev)) {
+	system := func(k kind) bool { return k == kindNotice || k == kindWarn || k == kindError || k == kindContext }
+	if cur == kindUser || ((cur == kindNotice || cur == kindContext) && !system(prev)) {
 		return "\n\n"
 	}
 	return "\n"

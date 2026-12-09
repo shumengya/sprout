@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -94,8 +95,8 @@ func TestContextLimitGlobalCap(t *testing.T) {
 	if b.ag.ContextWindow() != 128000 || b.info.ContextWindow != 128000 {
 		t.Fatalf("窗口比上限小的模型不变：agent=%d info=%d", b.ag.ContextWindow(), b.info.ContextWindow)
 	}
-	if !strings.Contains(contextStore{b}.Describe(), "当前模型 p/small 按自己的 128k") {
-		t.Errorf("Describe = %q", contextStore{b}.Describe())
+	if r := (contextStore{b}).Usage(); r.Window != 128000 || r.ModelWindow != 128000 || r.Limit != 256000 || r.Model != "p/small" {
+		t.Errorf("Usage = %+v", r)
 	}
 
 	// 上限调到比小模型还小时它也受约束；off 后恢复各自的窗口。
@@ -130,5 +131,32 @@ func TestContextLimitIgnoresTinySaved(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(a.notices, "\n"), "contextLimit 是 256") {
 		t.Errorf("应提示被忽略：%v", a.notices)
+	}
+}
+
+// /context 的分布：AGENTS.md 单独算一类，各类相加等于内核的估算，工具定义列出最大的几个。
+func TestContextUsageReport(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, dir, limitConfig)
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(strings.Repeat("全局说明。", 200)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a, err := buildApp(dir, testEnv(nil, shellSet(true, true)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := contextStore{a}.Usage()
+	if len(r.Parts) != len(contextParts) {
+		t.Fatalf("Parts = %+v", r.Parts)
+	}
+	sum := 0
+	for _, p := range r.Parts {
+		sum += p.Tokens
+	}
+	if sum != r.Estimated || r.Parts[0].Tokens == 0 || r.Parts[1].Name != "AGENTS.md" || r.Parts[1].Tokens < 200 || r.Parts[3].Tokens == 0 {
+		t.Errorf("分布 = %+v，合计 %d，Estimated %d", r.Parts, sum, r.Estimated)
+	}
+	if r.ToolCount == 0 || len(r.Tools) != min(r.ToolCount, contextTopTools) || r.Window != 1000000 || r.Budget == 0 {
+		t.Errorf("report = %+v", r)
 	}
 }

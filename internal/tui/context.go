@@ -7,28 +7,56 @@ type ContextChoice struct {
 	Current bool // 等于当前的上限
 }
 
-// ContextWindows 让 TUI 查看和设置全局上下文上限（/context），由 main 提供实现。
+// ContextPart 是上下文占用里的一类内容。
+type ContextPart struct {
+	Name   string
+	Tokens int
+}
+
+// ContextReport 是 /context 显示的上下文占用分布，由 main 从内核的估算换算而来。
+type ContextReport struct {
+	Model string
+	// Parts 固定按 contextPartColors 的顺序给出全部类别（为 0 的也给），TUI 按位置配色、隐藏为 0 的。
+	Parts []ContextPart
+	// Tools 是最大的几个工具定义，ToolCount 是工具总数。
+	Tools     []ContextPart
+	ToolCount int
+	Messages  int // 历史消息条数
+	// Estimated 是各项估算之和；Current 是自动压缩实际用的值（有服务端报告的用量时以它为准）。
+	Estimated, Current int
+	Window             int // 当前窗口，0 表示未知
+	Budget             int // 自动压缩的触发线
+	ModelWindow        int // 模型自己的窗口（models.jsonc / models.dev / 默认值）
+	Limit              int // /context 设的全局上限，0 表示没设
+}
+
+// ContextWindows 让 TUI 查看上下文占用、设置全局上下文上限（/context），由 main 提供实现。
 // 参数怎么解析、记到哪里都由 main 决定，TUI 只转交。
 type ContextWindows interface {
 	// Current 返回当前模型实际使用的窗口（token）。
 	Current() int
-	// Describe 说明当前上限、当前模型实际用多少和修改方法（/context 不带参数时显示）。
-	Describe() string
+	// Usage 统计当前会话的上下文占用。会等进行中的一轮结束，只在空闲时调用。
+	Usage() ContextReport
 	// Choices 是参数补全的候选：常用大小，设置过上限时还有 off。
 	Choices() []ContextChoice
 	// Set 按 256k、1m、1048576 这类写法设置上限，off 取消。从下一次请求生效，可以在生成中调用。
 	Set(arg string) (string, error)
 }
 
-// contextCmd 处理 /context：不带参数说明当前上限，带参数直接设置。
+// contextCmd 处理 /context：不带参数显示上下文占用分布，带参数设置全局上限。
 func (m *Model) contextCmd(arg string) {
 	c := m.opts.Contexts
 	if c == nil {
-		m.add(&entry{kind: kindNotice, text: "当前不能设置上下文上限（没有可用的 agent）。"})
+		m.add(&entry{kind: kindNotice, text: "当前不能查看或设置上下文（没有可用的 agent）。"})
 		return
 	}
 	if arg == "" {
-		m.add(&entry{kind: kindNotice, text: c.Describe()})
+		if m.busy() { // 统计要读历史，得等这一轮结束；在界面线程里等会卡住整个界面
+			m.status = "正在生成、压缩或切换，等这一轮结束后再查看上下文占用"
+			return
+		}
+		r := c.Usage()
+		m.add(&entry{kind: kindContext, report: &r})
 		return
 	}
 	if m.switching || m.resuming { // agent 正在被替换，改到旧的上面会丢
