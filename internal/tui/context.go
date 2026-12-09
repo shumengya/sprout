@@ -1,5 +1,13 @@
 package tui
 
+import (
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
 // ContextChoice 是 /context 参数补全里的一项。
 type ContextChoice struct {
 	Value   string // 填进命令的参数，如 256k、off
@@ -43,7 +51,7 @@ type ContextWindows interface {
 	Set(arg string) (string, error)
 }
 
-// contextCmd 处理 /context：不带参数显示上下文占用分布，带参数设置全局上限。
+// contextCmd 处理 /context：不带参数打开上下文占用面板（替换输入框，不进对话区），带参数设置全局上限。
 func (m *Model) contextCmd(arg string) {
 	c := m.opts.Contexts
 	if c == nil {
@@ -56,7 +64,7 @@ func (m *Model) contextCmd(arg string) {
 			return
 		}
 		r := c.Usage()
-		m.add(&entry{kind: kindContext, report: &r})
+		m.ctxPanel, m.status = &r, ""
 		return
 	}
 	if m.switching || m.resuming { // agent 正在被替换，改到旧的上面会丢
@@ -70,4 +78,25 @@ func (m *Model) contextCmd(arg string) {
 	}
 	m.opts.Info.ContextWindow = c.Current()
 	m.add(&entry{kind: kindNotice, text: notice})
+}
+
+// contextKey 在占用面板打开时处理按键：任意键关闭，返回 true 表示已消费。
+func (m *Model) contextKey(tea.KeyPressMsg) bool {
+	if m.ctxPanel == nil {
+		return false
+	}
+	m.ctxPanel = nil
+	return true
+}
+
+// contextPanelView 是占用面板：标题行（右侧是关闭提示）加 drawContext 的分布图，每行不超过 w 列。
+func (m *Model) contextPanelView(w int) string {
+	r := m.ctxPanel
+	head := spread(styBrowseTitle.Render("上下文占用")+styFaint.Render(fmt.Sprintf(" · %s · %d 条消息", r.Model, r.Messages)),
+		styFaint.Render("按任意键关闭"), w)
+	lines := append([]string{head}, strings.Split(drawContext(r, w), "\n")...)
+	for i, l := range lines {
+		lines[i] = ansi.Truncate(l, w, "…")
+	}
+	return strings.Join(lines, "\n")
 }

@@ -56,10 +56,7 @@ func drawContext(r *ContextReport, w int) string {
 	legend := contextLegend(r, items, tail)
 	grid := contextGrid(r, items, budget)
 
-	var b strings.Builder
-	title := styCtxTitle.Render("上下文占用") + styFaint.Render(fmt.Sprintf(" · %s · %d 条消息", r.Model, r.Messages))
-	b.WriteString(title)
-
+	var lines []string
 	gridW := 2 + ctxGridSide*2 - 1
 	legendW := 0
 	for _, l := range legend {
@@ -68,7 +65,7 @@ func drawContext(r *ContextReport, w int) string {
 	switch {
 	case len(grid) == 0:
 		for _, l := range legend {
-			b.WriteString("\n  " + l)
+			lines = append(lines, "  "+l)
 		}
 	case w >= gridW+4+legendW:
 		for i := range max(len(grid), len(legend)) {
@@ -79,21 +76,18 @@ func drawContext(r *ContextReport, w int) string {
 			if i < len(legend) {
 				line += "    " + legend[i]
 			}
-			b.WriteString("\n" + strings.TrimRight(line, " "))
+			lines = append(lines, strings.TrimRight(line, " "))
 		}
 	default:
-		for _, l := range grid {
-			b.WriteString("\n" + l)
-		}
-		b.WriteString("\n")
+		lines = append(lines, grid...)
 		for _, l := range legend {
-			b.WriteString("\n  " + l)
+			lines = append(lines, "  "+l)
 		}
 	}
 	for _, note := range contextNotes(r, budget) {
-		b.WriteString("\n" + styFaint.Render(hang("  ", 2, wrap(note, max(w-2, 1)))))
+		lines = append(lines, styFaint.Render(hang("  ", 2, wrap(note, max(w-2, 1)))))
 	}
-	return b.String()
+	return strings.Join(lines, "\n")
 }
 
 // contextLegend 是图例：总占用一行，然后每类一行“方块 名称 token 占比”，名称按显示宽度对齐。

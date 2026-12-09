@@ -254,6 +254,10 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.refresh()
 		return m, nil
 	}
+	if m.contextKey(k) { // 占用面板：任意键关闭
+		m.refresh()
+		return m, nil
+	}
 	if handled, cmd := m.sessionKey(k); handled { // 会话浏览器同上
 		m.refresh()
 		return m, cmd

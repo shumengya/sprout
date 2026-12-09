@@ -196,6 +196,7 @@ type Model struct {
 	mouse     bool            // 是否开启鼠标上报（/mouse 切换）；开启后滚轮可滚动，但终端自带的拖选需要按住 Shift
 	picker    *picker         // /model 选择器；非 nil 时替换输入框，接管按键
 	effort    *effortPicker   // /effort 档位条；同上
+	ctxPanel  *ContextReport  // /context 的上下文占用面板；同上
 	browser   *sessionBrowser // /resume 会话浏览器；同上
 	mcpPicker *mcpPicker      // /mcp 服务端面板；同上
 	skillPick *skillPicker    // /skills 技能面板；同上
@@ -451,6 +452,8 @@ func (m *Model) overlay() (string, bool) {
 		return m.pickerView(max(m.w, 1), pickerMaxRows), true
 	case m.effort != nil:
 		return m.effortView(max(m.w, 1)), true
+	case m.ctxPanel != nil:
+		return m.contextPanelView(max(m.w, 1)), true
 	case m.browser != nil:
 		return m.browserView(max(m.w, 1)), true
 	case m.mcpPicker != nil:

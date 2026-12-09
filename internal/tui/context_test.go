@@ -45,9 +45,16 @@ func TestContextCmdDescribeAndSet(t *testing.T) {
 	m := contextModel(t, c)
 
 	submit(m, "/context")
-	mustContain(t, plain(m), "上下文占用 · p/m · 4 条消息", "当前占用  30k / 100k（30.0%）", "工具结果", "15k", "剩余可用", "压缩预留")
+	if m.ctxPanel == nil || strings.Contains(m.content, "上下文占用") {
+		t.Fatalf("应打开面板而不是写进对话区：panel=%v", m.ctxPanel != nil)
+	}
+	mustContain(t, plain(m), "上下文占用 · p/m · 4 条消息", "按任意键关闭", "当前占用  30k / 100k（30.0%）", "工具结果", "15k", "剩余可用", "压缩预留")
 	if len(c.sets) != 0 {
 		t.Fatal("不带参数不应设置")
+	}
+	m.Update(press('x', 0)) // 任意键关闭，这个键不进输入框
+	if m.ctxPanel != nil || m.in.Value() != "" || strings.Contains(plain(m), "按任意键关闭") {
+		t.Fatalf("按键后面板应关闭：panel=%v input=%q", m.ctxPanel != nil, m.in.Value())
 	}
 
 	submit(m, "/context 1m")
@@ -108,7 +115,7 @@ func TestContextUsageRefusedWhileBusy(t *testing.T) {
 func TestContextPanelLayout(t *testing.T) {
 	r := (&fakeContexts{}).Usage()
 	wide := strings.Split(ansi.Strip(drawContext(&r, 100)), "\n")
-	if len(wide) < 1+ctxGridSide || !strings.Contains(wide[1], "■") || !strings.Contains(wide[1], "当前占用") {
+	if len(wide) < ctxGridSide || !strings.Contains(wide[0], "■") || !strings.Contains(wide[0], "当前占用") {
 		t.Fatalf("宽终端应左右排：\n%s", strings.Join(wide, "\n"))
 	}
 	full := strings.Join(wide, "\n")
@@ -122,7 +129,7 @@ func TestContextPanelLayout(t *testing.T) {
 	mustContain(t, full, "自动压缩线 80k（窗口的 80%）", "最大的工具定义：bash 3k · edit 2k（共 6 个）", "/context 256k")
 
 	narrow := strings.Split(ansi.Strip(drawContext(&r, 40)), "\n")
-	if strings.Contains(narrow[1], "当前占用") || len(narrow) < 1+ctxGridSide+8 {
+	if strings.Contains(narrow[0], "当前占用") || len(narrow) < ctxGridSide+8 {
 		t.Errorf("窄终端应上下排：\n%s", strings.Join(narrow, "\n"))
 	}
 	for _, l := range narrow {
