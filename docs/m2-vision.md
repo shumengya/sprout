@@ -109,6 +109,9 @@ func (m Message) WithoutImages(placeholder string) Message // 图片换成占位
   告诉模型图片在哪；删掉标记就不发这张图。复制的是文件时按粘贴这些路径处理。Ctrl+V 读不到图片时退回粘贴文字。
 - CLI：`sprout run --image a.png --image b.png "看图"`，可重复；只给图片、不给文字也可以。
   提问文本里的图片路径同样自动附加，并在 stderr 提示附了哪些。
+- **模型自己读图**：任务中途找到的图片文件，模型用 `read` 打开。`read` 按文件头（不看扩展名）认出图片后
+  走 `media.LoadImage`，图片放进工具结果的 `Images`，和 MCP 工具返回的截图走同一条路（协议映射见 §4）；
+  图片分流在 10MB 文本上限之前，大照片也能读。支持识图且有 `read` 时，系统提示词让模型这样看图，而不是找 OCR。
 - 图片来源统一走 `internal/media`：读文件、按内容嗅探类型（不信扩展名），再按下一节的规则缩放压缩。
 
 ## 6.1 缩放与压缩（`media.Prepare`）

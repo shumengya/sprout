@@ -37,7 +37,7 @@
     // powershell：Windows 上优先 pwsh（7+），回退 Windows PowerShell 5.1。
     "powershell": { "enable": true },
 
-    // read：读取文本文件，按行号返回，可用 offset / limit 只读一部分。
+    // read：读取文本文件（按行号返回，可用 offset / limit 只读一部分）或图片（附在结果里交给模型看）。
     // 内置工具的描述和参数可以在这里覆盖：写上 description / parameters 即替换程序自带的那份，
     // 不写则沿用。下例把 read 限制成“只看 Markdown”，模型只会看到这两个参数。
     "read": {

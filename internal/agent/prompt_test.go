@@ -71,6 +71,13 @@ func TestPromptMentionsAttachedImagesWhenVision(t *testing.T) {
 	if strings.Contains(promptFor("powershell"), "已经能看到") {
 		t.Error("不支持识图时不应出现图片说明")
 	}
+	if strings.Contains(p, "直接用 read 打开") {
+		t.Error("没有 read 工具时不应让模型用 read 看图")
+	}
+	withRead := BuildSystemPrompt(PromptInfo{OS: "Windows", Tools: []string{"powershell", "read"}, Vision: true})
+	if !strings.Contains(withRead, "直接用 read 打开") {
+		t.Errorf("有 read 且支持识图时应让模型用 read 看图片文件:\n%s", withRead)
+	}
 }
 
 func TestPromptTemplateVariablesAndConditions(t *testing.T) {
