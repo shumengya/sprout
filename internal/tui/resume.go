@@ -117,6 +117,7 @@ func (m *Model) newSessionCmd() {
 		return
 	}
 	m.entries, m.tools = nil, map[string]*entry{}
+	m.auto = nil
 	m.queue.clear()                                               // 排队的是上一个会话里的提问，不能带进新会话
 	m.usage, m.cost, m.ctxTokens = usageTotals{}, costTotals{}, 0 // 新会话从零开始计数
 	m.resetBusy()
@@ -140,6 +141,7 @@ func (m *Model) onResumed(msg resumeDoneMsg) {
 		return
 	}
 	m.entries, m.tools = nil, map[string]*entry{}
+	m.auto = nil
 	// 用量和上下文占用由重放的 usage / compacted 事件重新累计出来；
 	// 恢复的会话不知道当初花了多久，耗时从 0 开始。
 	// 会话记录里没有存单价，重放出来的花费按当前模型的价格估算。

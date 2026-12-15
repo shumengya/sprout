@@ -28,6 +28,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// 队列同理：不管本轮是正常结束、出错还是被取消，回到空闲就在这里发出下一条。
 	if q := m.startQueued(); q != nil {
 		cmd = tea.Batch(cmd, q)
+	} else if next := m.startAutoTurn(); next != nil {
+		cmd = tea.Batch(cmd, next)
 	}
 	m.syncSuggest() // 输入框内容可能变了（打字、粘贴、提交后清空），候选跟着变
 	m.fit()
@@ -284,19 +286,19 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.status, m.statusOK = "", false
 	m.clearSel() // 内容已经在选中时复制过了；继续操作就让高亮消失
 	switch k.String() {
-	case "ctrl+c":
+	case "ctrl+c", "esc":
+		if m.auto != nil && (m.auto.running || !m.busy()) {
+			m.stopAuto()
+			m.refresh()
+			return m, nil
+		}
 		if m.running || m.compacting || m.chore != nil {
 			m.cancel()
 			m.status = "正在取消…"
 			return m, nil
 		}
-		return m, tea.Quit
-	case "esc":
-		// Esc 取消生成，和多数终端 agent 一致；Ctrl+C 保留为习惯用法。
-		// 候选列表或选择器打开时 Esc 已被它们接管，到这里说明没有面板占用。
-		if m.running || m.compacting || m.chore != nil {
-			m.cancel()
-			m.status = "正在取消…"
+		if k.String() == "ctrl+c" {
+			return m, tea.Quit
 		}
 		return m, nil
 	case "ctrl+d":

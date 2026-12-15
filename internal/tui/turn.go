@@ -130,6 +130,11 @@ func (m *Model) onEvent(e event.Event) {
 		m.cur.text += e.Text
 		m.cur.touch()
 	case event.MessageCompleted:
+		if a := m.auto; a != nil && a.running {
+			// 只认最后一次模型回答的独立末行，不从流式片段、工具结果或中间步骤推断完成。
+			text := strings.TrimSpace(e.Content)
+			a.lastLine = strings.TrimSpace(text[strings.LastIndexByte(text, '\n')+1:])
+		}
 		m.endCall()
 		m.awaitingBg = len(e.ToolCalls) == 0
 		m.endThink()
@@ -387,6 +392,7 @@ func (m *Model) finishTurn(reason string) {
 		m.add(&entry{kind: kindStats, text: line})
 	}
 	m.stats = turnStats{} // 恢复会话重放时没有 startTurn，靠这里把各轮分开
+	m.finishAutoTurn(reason)
 }
 
 // interruptNote 从写进历史的中断消息里取出方括号那句说明，用于单独显示。

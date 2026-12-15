@@ -89,6 +89,11 @@ func (m *Model) activityLine() string {
 		left = styWarn.Render(m.status)
 	case m.running || m.compacting || m.chore != nil:
 		left = m.runningLabel()
+		if a := m.auto; a != nil && a.running {
+			left = a.label(m.now()) + " · " + left
+		}
+	case m.auto != nil:
+		left = m.auto.label(m.now()) + " · Esc 停止"
 	default:
 		return ""
 	}

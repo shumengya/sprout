@@ -212,6 +212,7 @@ type Model struct {
 	switching  bool      // 正在切换模型：同上，禁止发送
 	compacting bool      // 正在手动压缩上下文（/compact）：同上，且可用 Ctrl+C 取消
 	chore      *chore    // 正在后台让模型处理会话（/title、/tidy）：同上
+	auto       *autoTask // /goal 或 /loop；两次执行之间不占用 agent
 	mcpDone    bool      // 等待重建 agent（MCP 连好、/mcp 或 /skills 改了开关）；忙时推迟到本轮结束
 	reloadDue  bool      // models.jsonc 改过、等待重新读取；忙时同样推迟
 	started    time.Time // 本轮开始时间，状态行显示已耗时

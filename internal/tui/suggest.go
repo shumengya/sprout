@@ -24,6 +24,8 @@ var slashCommands = []slashCommand{
 	{"/context", "[256k|1m|off]", "查看上下文占用分布；带参数设全局上下文上限"},
 	{"/think", "", "展开 / 折叠全部思考过程"},
 	{"/new", "", "开始新会话"},
+	{"/goal", "目标|status|stop", "持续推进并核验目标，最多 10 轮"},
+	{"/loop", "间隔 任务|status|stop", "立即执行并定期重复，例如 /loop 5m 查看构建进度"},
 	{"/tree", "", "会话树：切换到任意一轮继续，或改问某一轮"},
 	{"/compact", "[-k] [说明]", "把前面的对话总结成摘要，腾出上下文；-k 保留最近一轮原文"},
 	{"/resume", "", "浏览并恢复历史会话（可搜索、重命名、删除）"},
@@ -71,11 +73,15 @@ func (m *Model) syncSuggest() {
 		s.forValue, s.sel, s.moved = v, 0, false
 	}
 	s.items, s.token = nil, ""
-	if m.picker != nil || m.effort != nil || m.ctxPanel != nil || m.browser != nil || m.mcpPicker != nil || m.skillPick != nil || m.toolPick != nil || m.treePick != nil || m.ask != nil || m.popup != nil || v == s.off {
+	if m.panelOpen() || v == s.off {
 		return
 	}
 	s.items, s.token = m.suggestionsFor(v)
 	s.sel = min(s.sel, max(len(s.items)-1, 0))
+}
+
+func (m *Model) panelOpen() bool {
+	return m.picker != nil || m.effort != nil || m.ctxPanel != nil || m.browser != nil || m.mcpPicker != nil || m.skillPick != nil || m.toolPick != nil || m.treePick != nil || m.ask != nil || m.popup != nil
 }
 
 // suggestionsFor 计算输入 v 的候选。只在单行、以 / 开头时补全：

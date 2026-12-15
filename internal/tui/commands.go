@@ -12,7 +12,7 @@ const welcomeText = `输入问题后按 Enter 发送；PgUp / PgDn 或鼠标滚�
 const helpText = `快捷键
   Enter           发送
   Ctrl+J          输入框换行
-  Ctrl+C          生成中：取消本轮；空闲：退出（生成中也可以按 Esc 取消）
+  Ctrl+C          生成中：取消本轮；自动任务等待中：停止任务；空闲：退出（取消和停止也可以按 Esc）
   Ctrl+D          退出
 
 查看历史
@@ -27,6 +27,8 @@ const helpText = `快捷键
   按任意键或点击别处取消选中
 
 命令（输入 / 会列出候选：Tab 补全，↑↓ 选择，Enter 执行，Esc 关闭；/effort、/model、/context 的参数也能补全）
+  /goal 目标          推进并核验，达成、受阻或满 10 轮即停；/goal status 查看，/goal stop 停止
+  /loop 间隔 任务     立即执行，按间隔重复（如 5m）；/loop status 查看，/loop stop 停止
   /model              打开模型选择器，切换后保留对话历史；/model 引用 直接切换
   /effort             调整思考程度（档位来自 models.jsonc）；/effort 档位 直接切换，生成中也能改，下次请求生效
   /context            打开上下文占用面板（系统提示词、工具定义、消息、工具结果等各占多少，离压缩线还有多远），任意键关闭
@@ -71,6 +73,8 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 		m.contextCmd(strings.TrimSpace(arg))
 	case "/new":
 		m.newSessionCmd()
+	case "/goal", "/loop":
+		m.autoCmd(name, strings.TrimSpace(arg))
 	case "/tree":
 		m.follow = true
 		return true, m.treeCmd()
