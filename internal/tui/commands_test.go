@@ -260,6 +260,27 @@ func TestRetryNoticeClearsOnProgress(t *testing.T) {
 	}
 }
 
+func TestModelWaitTracksCurrentAttempt(t *testing.T) {
+	m := newSized(t, Options{Runner: scriptRunner()}, 120, 30)
+	clock := withClock(m)
+	begin(m, "q")
+	apply(m, event.TurnStarted{})
+	clock.add(125 * time.Second)
+	mustContain(t, ansi.Strip(m.activityLine()), "等待模型响应 2m05s")
+	apply(m, event.Retrying{Attempt: 1, Max: 7, Delay: time.Second, Reason: "等待模型服务响应超时（600 秒）"})
+	mustContain(t, ansi.Strip(m.activityLine()), "等待模型服务响应超时（600 秒），1 秒后重试（1/7）")
+	clock.add(8 * time.Second)
+	mustContain(t, ansi.Strip(m.activityLine()), "等待模型服务响应超时（600 秒），正在重试（1/7） · 已等待 7s")
+	apply(m, event.MessageDelta{Text: "开始"})
+	mustNotContain(t, ansi.Strip(m.activityLine()), "等待", "重试")
+	apply(m, event.MessageCompleted{}, event.ToolRequested{Call: event.ToolCall{ID: "1", Name: "read"}})
+	clock.add(30 * time.Second)
+	mustContain(t, ansi.Strip(m.activityLine()), "执行 read")
+	apply(m, event.ToolFinished{ID: "1"})
+	clock.add(4 * time.Second)
+	mustContain(t, ansi.Strip(m.activityLine()), "等待模型响应 4s")
+}
+
 func TestCompactedNoticesExplainWhatHappened(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 120, 40)
 	begin(m, "q")

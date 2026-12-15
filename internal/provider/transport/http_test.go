@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -10,7 +11,33 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/shumengya/sprout/internal/agent"
 )
+
+func TestResponseHeaderTimeout(t *testing.T) {
+	if got := DefaultHTTPClient().Transport.(*http.Transport).ResponseHeaderTimeout; got != 600*time.Second {
+		t.Fatalf("等待响应头的上限 = %s", got)
+	}
+	for _, h2 := range []bool{false, true} {
+		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.Copy(io.Discard, r.Body)
+			<-r.Context().Done()
+		}))
+		srv.EnableHTTP2 = h2
+		srv.StartTLS()
+		defer srv.Close()
+		client := srv.Client()
+		client.Transport.(*http.Transport).ResponseHeaderTimeout = 50 * time.Millisecond
+		c := Client{BaseURL: srv.URL, HTTP: client}
+		_, err := c.Post(t.Context(), RequestOptions{}, nil)
+		var pe *agent.ProviderError
+		if !errors.As(err, &pe) || !pe.Retryable || pe.Error() != "等待模型服务响应超时（0.05 秒）" {
+			t.Errorf("HTTP/2=%v，错误 = %v", h2, err)
+		}
+	}
+}
 
 // 未注入 HTTP 客户端时，不同的 Client（不同 provider、热加载后的新 agent）也要复用同一个连接池，
 // 否则每次请求都重做 TCP + TLS 握手。

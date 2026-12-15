@@ -75,8 +75,9 @@ type ProviderError struct {
 	Message   string // 服务端给出的原始错误信息
 	Retryable bool
 	// RetryAfter 是服务端通过 Retry-After 头建议的等待时间，0 表示没有给出。
-	RetryAfter time.Duration
-	Err        error // 底层错误（网络、解析等）
+	RetryAfter    time.Duration
+	HeaderTimeout time.Duration // 等待响应头超时时的实际配置，其他错误为零
+	Err           error         // 底层错误（网络、解析等）
 }
 
 func (e *ProviderError) Unwrap() error { return e.Err }
@@ -84,6 +85,8 @@ func (e *ProviderError) Unwrap() error { return e.Err }
 func (e *ProviderError) Error() string {
 	var hint string
 	switch {
+	case e.HeaderTimeout > 0:
+		return fmt.Sprintf("等待模型服务响应超时（%g 秒）", e.HeaderTimeout.Seconds())
 	case e.Status == 0:
 		hint = "与模型服务通信失败，请检查网络和 baseUrl"
 	case e.contextTooLong():

@@ -18,7 +18,7 @@ import (
 // 一轮几十次请求各自重做 TCP + TLS 握手，链路稍有丢包就容易撞上握手超时。
 var defaultClient = func() *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.ResponseHeaderTimeout = 2 * time.Minute
+	tr.ResponseHeaderTimeout = 10 * time.Minute
 	return &http.Client{Transport: tr}
 }()
 
@@ -80,13 +80,19 @@ func (c *Client) Post(ctx context.Context, opts RequestOptions, body any) (*http
 
 	log := c.logger()
 	start := time.Now()
-	resp, err := c.httpClient().Do(req)
+	client := c.httpClient()
+	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		log.Warn("provider request failed", "path", opts.Path, "error", err.Error())
-		return nil, &agent.ProviderError{Retryable: true, Err: err}
+		pe := &agent.ProviderError{Retryable: true, Err: err}
+		// Go 的 HTTP/1 和 HTTP/2 没有导出响应头超时类型，不能把拨号或 TLS 超时也算进来。
+		if tr, ok := client.Transport.(*http.Transport); ok && strings.HasSuffix(err.Error(), "timeout awaiting response headers") {
+			pe.HeaderTimeout = tr.ResponseHeaderTimeout
+		}
+		return nil, pe
 	}
 	if resp.StatusCode/100 != 2 {
 		defer resp.Body.Close()

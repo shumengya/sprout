@@ -128,6 +128,13 @@ func (m *Model) runningLabel() string {
 	if r := m.retrying; r != nil && m.running {
 		return m.sp.View() + " " + styWarn.Render(r.text(m.now()))
 	}
+	if m.running && m.genStart.IsZero() && !m.awaitingBg && !m.callStart.IsZero() && len(m.runningTools()) == 0 {
+		label := "等待模型响应 " + fmtElapsed(m.now().Sub(m.callStart))
+		if n := m.backgroundTools(); n > 0 {
+			label += fmt.Sprintf(" · 后台 %d 个", n)
+		}
+		return m.sp.View() + " " + label
+	}
 	label := m.busyLabel()
 	if label == "" {
 		label = "生成中"
@@ -176,8 +183,12 @@ type retryState struct {
 
 // text 是活动行上的说明：还在退避时倒数秒数，到点后写“正在重试”。
 func (r *retryState) text(now time.Time) string {
-	if d := r.at.Sub(now); d > 0 {
-		return fmt.Sprintf("请求失败，%s后重试（%d/%d）：%s", fmtWait(d), r.attempt, r.max, sanitize(r.reason))
+	prefix, detail := "请求失败", "："+sanitize(r.reason)
+	if strings.HasPrefix(r.reason, "等待模型服务响应超时") {
+		prefix, detail = sanitize(r.reason), ""
 	}
-	return fmt.Sprintf("请求失败，正在重试（%d/%d）：%s", r.attempt, r.max, sanitize(r.reason))
+	if d := r.at.Sub(now); d > 0 {
+		return fmt.Sprintf("%s，%s后重试（%d/%d）%s", prefix, fmtWait(d), r.attempt, r.max, detail)
+	}
+	return fmt.Sprintf("%s，正在重试（%d/%d）%s · 已等待 %s", prefix, r.attempt, r.max, detail, fmtElapsed(now.Sub(r.at)))
 }
