@@ -70,7 +70,7 @@ func listPaged[T any](ctx context.Context, c *Client, method, field string) ([]T
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
-		raw, err := c.tr.request(ctx, method, "", c.wrap(params))
+		raw, err := c.request(ctx, method, "", c.wrap(params))
 		if err != nil {
 			return nil, err
 		}

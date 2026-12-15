@@ -295,7 +295,7 @@ func (c *Client) rpc(ctx context.Context, method, name string, params map[string
 func (c *Client) send(ctx context.Context, method, name string, params map[string]any) (json.RawMessage, error) {
 	ctx, done := c.withTimeout(ctx)
 	defer done()
-	return c.tr.request(ctx, method, name, c.wrap(params))
+	return c.request(ctx, method, name, c.wrap(params))
 }
 
 // serverRequest 是传输层收到服务端请求时调用的入口（旧版协议）。

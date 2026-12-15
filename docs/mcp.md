@@ -266,6 +266,10 @@ MCP 服务端                                                    已启用 1/2
 - 当前模型 `tools=false` 时不能启用服务端（注册了也发不出去）。
 - 停在工具行上按空格时，会同时写入配置并重建注册表，不需要再点一次服务端。
 
+### HTTP 会话恢复
+
+旧版 Streamable HTTP 会话带有服务端分配的 `Mcp-Session-Id` 时，HTTP 404 或 JSON-RPC `-32001: Session not found; send a new initialize request` 会触发一次不带旧 ID 的 `initialize` 和 `notifications/initialized`。并发请求共用握手，在原请求时限内各重发一次。协议版本变动请在 `/mcp` 中按 `r` 完整重连。无状态请求、工具结果里的网页 404、网络超时和其他业务错误不会触发重发。
+
 ## 已知限制
 
 - Elicitation 只支持 `form` 模式，不支持 `url` 模式；Sampling 不支持工具调用（`tools` / `toolChoice`），图片、音频等非文本输入换成占位文字，只生成文本。

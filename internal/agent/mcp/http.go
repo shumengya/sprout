@@ -16,6 +16,8 @@ import (
 // maxSSEEvent 是单个 SSE 事件允许的最大字节数，防止服务端异常时无限缓冲。
 const maxSSEEvent = 64 << 20
 
+var errSessionExpired = errors.New("MCP 会话已失效（HTTP 404）")
+
 // httpTransport 走 Streamable HTTP 传输：每个 JSON-RPC 请求一次 POST，
 // 响应可能是单个 JSON，也可能是一条 SSE 流（流里最后一个匹配 id 的事件才是响应）。
 type httpTransport struct {
@@ -115,9 +117,6 @@ func (t *httpTransport) request(ctx context.Context, method, name string, params
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusNotFound {
-		return nil, errors.New("会话已失效（HTTP 404），请重启 sprout 重新连接")
-	}
 	if resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNoContent {
 		return nil, fmt.Errorf("%s 没有返回结果（HTTP %d）", method, resp.StatusCode)
 	}
@@ -183,6 +182,10 @@ func (t *httpTransport) post(ctx context.Context, data []byte, method, name stri
 			t.mu.Unlock()
 		}
 		return resp, nil
+	}
+	if resp.StatusCode == http.StatusNotFound && session != "" {
+		resp.Body.Close()
+		return nil, errSessionExpired
 	}
 	if err := t.authFailure(resp); err != nil {
 		resp.Body.Close()

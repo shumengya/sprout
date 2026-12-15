@@ -14,6 +14,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -86,8 +87,9 @@ type Client struct {
 	close     func()
 
 	// tools 由 mu 保护：list_changed 通知会在后台刷新工具列表，同时别处在读。
-	mu    sync.Mutex
-	tools []ToolInfo
+	mu       sync.Mutex
+	renewing *renewal
+	tools    []ToolInfo
 	// resources、prompts 在握手时确定，之后只读。
 	resources bool
 	prompts   bool
@@ -168,14 +170,14 @@ func Dial(ctx context.Context, spec Spec, hc *http.Client, log *slog.Logger) (*C
 		tools, ttl, err := c.listTools(ctx)
 		if err != nil {
 			c.stop()
-			_ = tr.close()
+			_ = c.tr.close()
 			return nil, err
 		}
 		c.tools = tools
 		c.rememberTools(ttl)
 	}
 	if spec.OnToolsChanged != nil {
-		tr.setNotifyHook(c.onServerNotification)
+		c.tr.setNotifyHook(c.onServerNotification)
 	}
 	return c, nil
 }
@@ -376,7 +378,7 @@ func (c *Client) listTools(ctx context.Context) ([]ToolInfo, time.Duration, erro
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
-		raw, err := c.tr.request(ctx, "tools/list", "", c.wrap(params))
+		raw, err := c.request(ctx, "tools/list", "", c.wrap(params))
 		if err != nil {
 			return nil, 0, fmt.Errorf("获取工具列表失败: %w", err)
 		}
@@ -442,15 +444,95 @@ func (c *Client) wrap(params map[string]any) map[string]any {
 	return params
 }
 
+type renewal struct {
+	done chan struct{}
+	err  error
+}
+
+// 仅重发被失效会话明确拒绝的请求。网络中断或工具自身报错时，操作可能已经生效。
+func (c *Client) request(ctx context.Context, method, name string, params any) (json.RawMessage, error) {
+	c.mu.Lock()
+	tr := c.tr
+	c.mu.Unlock()
+	raw, err := tr.request(ctx, method, name, params)
+	old, ok := tr.(*httpTransport)
+	if err == nil || !ok || c.stateless || ctx.Err() != nil {
+		return raw, err
+	}
+	if !errors.Is(err, errSessionExpired) {
+		var rpc *rpcError
+		if !errors.As(err, &rpc) || rpc.Code != -32001 || !strings.EqualFold(rpc.Message, "Session not found; send a new initialize request") {
+			return nil, err
+		}
+		old.mu.Lock()
+		hasSession := old.sessionID != ""
+		old.mu.Unlock()
+		if !hasSession {
+			return nil, err
+		}
+	}
+	if err := c.renew(ctx, old); err != nil {
+		return nil, fmt.Errorf("MCP 会话失效，重新握手失败: %w", err)
+	}
+	c.mu.Lock()
+	tr = c.tr
+	c.mu.Unlock()
+	return tr.request(ctx, method, name, params)
+}
+
+// 并发调用共用一次握手。旧请求和它的 SSE 回调始终留在原传输上。
+func (c *Client) renew(ctx context.Context, old *httpTransport) error {
+	c.mu.Lock()
+	if c.tr != old {
+		c.mu.Unlock()
+		return nil
+	}
+	if r := c.renewing; r != nil {
+		c.mu.Unlock()
+		select {
+		case <-r.done:
+			return r.err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	r := &renewal{done: make(chan struct{})}
+	c.renewing = r
+	c.mu.Unlock()
+
+	next := newHTTPTransport(c.spec, old.hc)
+	next.setRequestHandler(c.serverRequest)
+	tmp := Client{spec: c.spec, log: c.log, tr: next}
+	r.err = tmp.initialize(ctx, c.version)
+	if r.err == nil && tmp.version != c.version {
+		r.err = fmt.Errorf("协议版本已变为 %s，请在 /mcp 中重连", tmp.version)
+	}
+	next.setNotifyHook(old.hook())
+	c.mu.Lock()
+	if r.err == nil {
+		r.err = c.life.Err()
+	}
+	if r.err == nil {
+		c.tr = next
+	}
+	c.renewing = nil
+	close(r.done)
+	c.mu.Unlock()
+	return r.err
+}
+
 // Close 结束连接。对 stdio 是关闭子进程，对 HTTP 是尽量发 DELETE 结束会话。
 func (c *Client) Close() error {
 	if c.stop != nil {
 		c.stop()
 	}
-	if c.tr == nil {
+	c.mu.Lock()
+	tr := c.tr
+	c.mu.Unlock()
+	if tr == nil {
 		return nil
 	}
-	return c.tr.close()
+	return tr.close()
 }
 
 // transport 是两种传输的共同接口。name 只用于 Mcp-Name 头与诊断，stdio 忽略它。
