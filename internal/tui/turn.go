@@ -40,7 +40,12 @@ func (s chanSink) Emit(e event.Event) {
 // agent 的实际启动放在返回的 Cmd 里，由 Bubble Tea 在 Update 之外执行。
 func (m *Model) startTurn(in agent.Input) tea.Cmd {
 	// 本轮进行中排队的消息由内核在每批工具执行完后来取，不必等整轮结束。
-	in.Queued = m.queue.take
+	plan := m.plan
+	if plan == nil {
+		in.Queued = m.queue.take
+	} else {
+		in.PlanID = plan.id
+	}
 	m.turn++
 	turn := m.turn
 	m.started = m.now()
@@ -66,7 +71,11 @@ func (m *Model) startTurn(in agent.Input) tea.Cmd {
 					sink.Emit(event.TurnFinished{Reason: event.ReasonError})
 				}
 			}()
-			_ = runner.Run(ctx, in, sink) // 失败已作为 Error 事件发出
+			if plan != nil {
+				plan.discuss(ctx, runner, in, sink)
+			} else {
+				_ = runner.Run(ctx, in, sink) // 失败已作为 Error 事件发出
+			}
 		}()
 		return nil
 	}
@@ -393,6 +402,12 @@ func (m *Model) finishTurn(reason string) {
 	}
 	m.stats = turnStats{} // 恢复会话重放时没有 startTurn，靠这里把各轮分开
 	m.finishAutoTurn(reason)
+	if p := m.plan; p != nil && reason == event.ReasonStop && p.reviewed != "" {
+		m.add(&entry{kind: kindNotice, text: "计划已保存：" + p.path})
+		if !m.panelOpen() && m.in.Value() == "" {
+			m.confirmPlan()
+		}
+	}
 }
 
 // interruptNote 从写进历史的中断消息里取出方括号那句说明，用于单独显示。

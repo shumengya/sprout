@@ -224,7 +224,7 @@ func (t *Edit) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	if crlf {
 		out = strings.ReplaceAll(out, "\n", "\r\n")
 	}
-	if err := writeAtomic(abs, out, info.Mode().Perm()); err != nil {
+	if err := WriteAtomic(abs, out, info.Mode().Perm()); err != nil {
 		return tool.Result{}, err
 	}
 

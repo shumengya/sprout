@@ -48,6 +48,7 @@ type userRec struct {
 	header
 	Content string     `json:"content"`
 	Images  []imageRec `json:"images,omitempty"`
+	PlanID  string     `json:"plan_id,omitempty"`
 }
 
 type toolCallRec struct {
@@ -193,9 +194,9 @@ func toRecord(e event.Event, now time.Time) (any, bool) {
 	h := func(t string) header { return header{Type: t, Time: now} }
 	switch e := e.(type) {
 	case event.TurnStarted:
-		return userRec{h("user"), e.Prompt, imageRecs(e.Images)}, true
+		return userRec{h("user"), e.Prompt, imageRecs(e.Images), e.PlanID}, true
 	case event.UserQueued:
-		return userRec{h("user_queued"), e.Prompt, imageRecs(e.Images)}, true
+		return userRec{h("user_queued"), e.Prompt, imageRecs(e.Images), ""}, true
 	case event.MessageCompleted:
 		rec := assistantRec{header: h("assistant"), Content: e.Content, Reasoning: e.Reasoning, StopReason: e.StopReason, Native: e.Native}
 		for _, c := range e.ToolCalls {

@@ -22,6 +22,35 @@ func writeTemp(t *testing.T, name, content string) string {
 	return p
 }
 
+func TestPlanRead(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"src", ".git", "node_modules"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name, "demo.go"), []byte("first\n搜索abc\n搜索def"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := NewPlanRead(dir)
+	for args, want := range map[string]string{
+		`{"path":"."}`:   "[目录] src",
+		`{"path":"src"}`: "demo.go",
+		`{"path":"src/demo.go","offset":2,"limit":1}`: "2\t搜索abc",
+		`{"path":".","query":"搜索","offset":2}`:        "demo.go:3: 搜索def",
+	} {
+		res, err := r.Run(t.Context(), json.RawMessage(args))
+		if err != nil || !strings.Contains(res.Stdout, want) || strings.Count(res.Stdout, "搜索") > 1 {
+			t.Errorf("%s：%s %v", args, res.Stdout, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := r.Run(ctx, json.RawMessage(`{"path":".","query":"搜索"}`)); err != context.Canceled {
+		t.Fatal(err)
+	}
+}
+
 func TestReadReturnsNumberedLines(t *testing.T) {
 	p := writeTemp(t, "a.txt", "第一行\nsecond\n第三行\n")
 	r := NewRead(filepath.Dir(p))

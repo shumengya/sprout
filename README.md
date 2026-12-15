@@ -156,6 +156,8 @@ sprout update          # 更新到 GitHub Releases 上的最新版本（校验�
 
 其他程序可以用 `sprout serve` 通过 stdin / stdout 上的 JSON-RPC 2.0 驱动 Sprout，协议见 `docs/rpc.md`。
 
+想先讨论方案再改代码，在 TUI 输入 `/plan 任务`。Sprout 只读调研，把方案存到 `<数据目录>/plans/` 下的 Markdown 文档。可以直接在对话里提修改意见，也可以用编辑器改同一份文件；用 `/plan run` 查看并确认后才执行。见 [计划模式](docs/slash-commands.md#计划模式)。
+
 需要定时执行任务时，在 TUI 输入 `/serve start`（或在终端运行 `sprout serve start`），再输入 `/cron daily 08:00 搜索今天的 AI 新闻`。关闭 TUI 后仍会按时执行，每次生成独立会话。`/cron` 打开管理面板；`/serve` 查看状态，`/serve stop` 停止服务。Windows 下用 `/autostart` 切换登录自启，也可以用 `/autostart on` 开启、`/autostart off` 关闭。见 [定时任务](docs/cron.md)。
 
 `sprout web` 在浏览器里使用 Sprout：默认监听 `127.0.0.1:3939` 并自动打开浏览器，终端里打印带登录令牌的地址；监听地址、是否打开浏览器在数据目录的 `webui.jsonc` 里改。从源码构建时要先构建前端（需要 pnpm），否则页面只有一张占位说明：

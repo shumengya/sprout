@@ -94,8 +94,13 @@ func (m *Model) activityLine() string {
 		}
 	case m.auto != nil:
 		left = m.auto.label(m.now()) + " · Esc 停止"
+	case m.plan != nil:
+		left = "直接输入修改意见 · /plan 查看 · /plan run 执行 · /plan stop 退出"
 	default:
 		return ""
+	}
+	if m.plan != nil {
+		left = styInfoThink.Bold(true).Render("计划模式 · 只读") + "  " + left
 	}
 	if !m.running && !m.compacting && m.chore == nil {
 		return ansi.Truncate(left, m.w, "…")

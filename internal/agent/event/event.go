@@ -56,6 +56,7 @@ type ToolCall struct {
 type TurnStarted struct {
 	Prompt string
 	Images []ImageInfo
+	PlanID string
 }
 
 // UserQueued 在一轮进行中把用户排队的输入（agent.Input.Queued 取走的）接进历史时发出，

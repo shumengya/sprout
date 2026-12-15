@@ -17,7 +17,7 @@
 
 | Kind | Go 类型 | 主要字段 | 落盘为 |
 | --- | --- | --- | --- |
-| `turn.started` | `TurnStarted` | `Prompt`、`Images` | `user` |
+| `turn.started` | `TurnStarted` | `Prompt`、`Images`、`PlanID`（仅计划讨论轮） | `user` |
 | `user.queued` | `UserQueued` | `Prompt`、`Images` | `user_queued` |
 | `message.delta` | `MessageDelta` | `Text` | 不落盘 |
 | `reasoning.delta` | `ReasoningDelta` | `Text` | 不落盘 |
@@ -40,6 +40,7 @@
 surface 可以依赖下面这些规则，内核和测试保证它们成立。
 
 - 每轮以一个 `turn.started` 开始，以一个 `turn.finished` 结束，各有且仅有一次。`turn.finished` 是判断“这一轮结束了”的唯一依据。panic 也会被 recover，并以 `turn.finished(error)` 收尾。
+- `TurnStarted.PlanID` 关联 TUI 正在讨论的 Markdown 文档。`Prompt` 仍是本轮输入，给模型的计划要求和磁盘快照不重复写进事件。仅 TUI 恢复此模式，不改变 RPC 的可用方法或事件字段。确认后开始的是普通轮次，输入含本次确认的全文，`PlanID` 为空。
 - 一轮里可以有多次模型调用（中间夹着工具往返）。每次调用的顺序是：零或多个 `reasoning.delta` / `message.delta`，然后一个 `message.completed`，紧接着一个 `usage`。`usage` 和它前面的 `message.completed` 属于同一次调用，中间不会插别的事件。有后台调用在跑时，它们转发的 `subagent` 事件可能夹在增量之间（不会夹在 `message.completed` 与 `usage` 之间）。
 - `error` 之后一定跟着 `turn.finished`，`Reason` 为 `error` 或 `max_steps`。
 - `interrupted` 之后一定跟着 `turn.finished`，`Reason` 为 `cancelled` 或 `error`。

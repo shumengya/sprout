@@ -12,11 +12,12 @@ import (
 
 // turn 是一次 Run 的运行状态。
 type turn struct {
-	a      *Agent
-	ctx    context.Context
-	out    event.Sink
-	base   int // 本轮开始前的历史长度，不含本轮的用户消息
-	reason string
+	a           *Agent
+	ctx         context.Context
+	out         event.Sink
+	base        int // 本轮开始前的历史长度，不含本轮的用户消息
+	planContext string
+	reason      string
 	// partial 是最近一次模型调用里已经流式收到的文本与思维链。
 	// 调用被取消或中途失败时，它连同中断原因一起补进历史：中断的那段话仍是用户看到过的内容，
 	// 下一次请求要让模型知道“我说过这些，然后被打断了”，否则用户说“继续”时模型会从零开始。
@@ -32,7 +33,7 @@ type turn struct {
 func (t *turn) stream() (Response, error) {
 	t.partial, t.think = "", ""
 	return t.retrying(func(started func()) (Response, error) {
-		return t.a.cfg.Provider.Stream(t.ctx, t.a.request(), func(c Chunk) error {
+		return t.a.cfg.Provider.Stream(t.ctx, t.request(), func(c Chunk) error {
 			// 后台调用的进度趁每个增量转发一次：流式接收期间主 goroutine 没有别的空当。
 			// 它们不是这次调用的输出，不调用 started，不影响重试判断。
 			t.bg.flushEvents(t.out)

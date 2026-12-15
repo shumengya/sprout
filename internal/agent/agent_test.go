@@ -73,6 +73,54 @@ func TestRequestCarriesSystemModelToolsAndLimit(t *testing.T) {
 	}
 }
 
+func TestPlanRestrictsDispatchAndRestoresTools(t *testing.T) {
+	p := &scripted{steps: []scriptStep{
+		callTools(call("r", "read", `{}`), call("w", "write", `{}`), call("s", "bash", `{}`), call("a", "agent", `{"run_in_background":true}`)),
+		say("# 方案"), callTools(call("w2", "write", `{}`)), say("已完成"),
+	}}
+	ordinary := registry(t, okTool("read", tool.Result{Stdout: "普通读取"}), okTool("write", tool.Result{Stdout: "已写入"}), okTool("bash", tool.Result{}), okTool("agent", tool.Result{}))
+	a := newAgentCfg(t, Config{Provider: p, Tools: ordinary, PlanRead: okTool("read", tool.Result{Stdout: "只读调研"})})
+	var c collector
+	if err := a.Run(t.Context(), Input{Text: "修改方案", PlanID: "abc", PlanContext: "文档快照"}, &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.events[0].(event.TurnStarted).PlanID != "abc" || a.History()[0].Text() != "修改方案" {
+		t.Fatal("计划标识或历史不正确")
+	}
+	for _, req := range p.reqs {
+		if len(req.Tools) != 1 || req.Tools[0].Name != "read" || !strings.Contains(req.Messages[0].Text(), "文档快照") {
+			t.Fatalf("计划调用：%+v", req)
+		}
+	}
+	results := p.reqs[1].Messages[2:]
+	if len(results) != 4 || !strings.Contains(results[0].Text(), "只读调研") {
+		t.Fatal(results)
+	}
+	for _, msg := range results[1:] {
+		if !strings.Contains(msg.Text(), "未知工具") {
+			t.Fatalf("未拦截模型自行请求的工具：%+v", msg)
+		}
+	}
+	if err := a.Run(t.Context(), Input{Text: "确认执行"}, &collector{}); err != nil {
+		t.Fatal(err)
+	}
+	last := p.reqs[3]
+	if len(last.Tools) != 4 || strings.Contains(last.Messages[0].Text(), "文档快照") || !strings.Contains(last.Messages[len(last.Messages)-1].Text(), "已写入") {
+		t.Fatalf("退出计划后未恢复普通能力：%+v", last)
+	}
+}
+
+func TestPlanWithoutReaderDoesNotFallBack(t *testing.T) {
+	p := &scripted{steps: []scriptStep{callTools(call("x", "read", `{}`)), say("# 方案")}}
+	a := newAgent(t, p, registry(t, okTool("read", tool.Result{})), nil)
+	if err := a.Run(t.Context(), Input{Text: "先调研", PlanID: "abc"}, &collector{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.reqs[0].Tools) != 0 || !strings.Contains(p.reqs[1].Messages[2].Text(), "未知工具") {
+		t.Fatal("不能按工具名放行普通工具")
+	}
+}
+
 func TestToolLoopFeedsResultBackToModel(t *testing.T) {
 	bash := okTool("bash", tool.Result{Command: "ls", Stdout: "main.go\n", ExitCode: 0})
 	p := &scripted{steps: []scriptStep{

@@ -28,6 +28,7 @@ const helpText = `快捷键
 
 命令（输入 / 会列出候选：Tab 补全，↑↓ 选择，Enter 执行，Esc 关闭；/effort、/model、/context、/cron、/serve 的参数也能补全）
   /goal 目标          推进并核验，达成、受阻或满 10 轮即停；/goal status 查看，/goal stop 停止
+  /plan [任务]        只读调研，讨论并更新 Markdown 计划；status 查看路径，run 确认执行，stop 退出
   /loop 间隔 任务     立即执行，按间隔重复（如 5m）；/loop status 查看，/loop stop 停止
   /serve              查看常驻服务状态；start 启动，stop 停止，autostart on|off 开关 Windows 登录自启
   /autostart          切换常驻服务的 Windows 登录自启；on 开启，off 关闭，不影响当前运行状态
@@ -83,6 +84,9 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 		m.newSessionCmd()
 	case "/goal", "/loop":
 		m.autoCmd(name, strings.TrimSpace(arg))
+	case "/plan":
+		m.follow = true
+		return true, m.planCmd(strings.TrimSpace(arg))
 	case "/serve", "/autostart":
 		m.follow = true
 		arg = strings.Join(strings.Fields(arg), " ")

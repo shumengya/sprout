@@ -22,6 +22,7 @@ type Config struct {
 	Model           string
 	System          string
 	Tools           *tool.Registry // 可为 nil，表示没有工具
+	PlanRead        tool.Tool      // 计划模式专用的只读实现，不从普通工具表按名字放行
 	MaxOutputTokens int
 	// MaxTokensParam 是 Chat 协议里输出上限的参数名，空表示 max_tokens。
 	MaxTokensParam string
@@ -83,8 +84,14 @@ func New(cfg Config) (*Agent, error) {
 	if a.log == nil {
 		a.log = slog.New(slog.DiscardHandler)
 	}
-	if cfg.Tools != nil {
-		for _, t := range cfg.Tools.List() {
+	a.setTools(cfg.Tools)
+	return a, nil
+}
+
+func (a *Agent) setTools(reg *tool.Registry) {
+	a.cfg.Tools, a.specs, a.specTokens = reg, nil, 0
+	if reg != nil {
+		for _, t := range reg.List() {
 			params := t.Parameters()
 			if tool.Background(t) {
 				params = withBackgroundParam(params)
@@ -93,7 +100,6 @@ func New(cfg Config) (*Agent, error) {
 			a.specTokens += estimateText(t.Name()) + estimateText(t.Description()) + estimateText(string(params))
 		}
 	}
-	return a, nil
 }
 
 // SetThinking 调整之后请求的思考参数。可以在 Run 进行中调用，从下一次模型请求开始生效。
@@ -147,12 +153,18 @@ func (a *Agent) Restore(history []Message, summary string) {
 	a.resetCalibration()
 }
 
-func (a *Agent) request() Request {
+func (t *turn) request() Request {
+	a := t.a
 	system := a.cfg.System
 	if a.summary != "" {
 		system += "\n\n## 之前对话的摘要\n以下是更早对话的摘要（原文已因篇幅被压缩），请把它当作已发生的事实：\n" + a.summary
 	}
 	msgs := slices.Clone(a.history)
+	if t.planContext != "" {
+		// 压缩会同步调整 base；只改请求副本，不污染下一轮的历史或原始用户输入。
+		m := &msgs[t.base]
+		m.Content = append(slices.Clip(m.Content), TextBlock(t.planContext))
+	}
 	if !a.cfg.Vision {
 		for i := range msgs {
 			msgs[i] = msgs[i].WithoutImages("（图片已省略：当前模型不支持图片输入）")
@@ -177,10 +189,25 @@ func (a *Agent) request() Request {
 func (a *Agent) Run(ctx context.Context, in Input, sink event.Sink) (err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if in.PlanID != "" {
+		// 在整轮锁内同时替换声明和派发入口，模型即使自行构造调用也拿不到普通工具。
+		reg, specs, tokens := a.cfg.Tools, a.specs, a.specTokens
+		defer func() {
+			a.cfg.Tools, a.specs, a.specTokens = reg, specs, tokens
+			a.resetCalibration()
+		}()
+		readonly := tool.NewRegistry()
+		if a.cfg.PlanRead != nil {
+			_ = readonly.Register(a.cfg.PlanRead)
+		}
+		a.setTools(readonly)
+		a.specTokens += estimateText(in.PlanContext)
+		a.resetCalibration()
+	}
 
 	t := &turn{a: a, ctx: ctx, out: event.Multi(sink, a.cfg.Recorder), base: len(a.history), reason: event.ReasonStop, queued: in.Queued,
-		bg: newBackground(ctx)}
-	t.out.Emit(event.TurnStarted{Prompt: in.Text, Images: eventImages(in.Images)})
+		bg: newBackground(ctx), planContext: in.PlanContext}
+	t.out.Emit(event.TurnStarted{Prompt: in.Text, Images: eventImages(in.Images), PlanID: in.PlanID})
 
 	defer func() {
 		r := recover()

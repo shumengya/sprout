@@ -25,6 +25,7 @@ var slashCommands = []slashCommand{
 	{"/think", "", "展开 / 折叠全部思考过程"},
 	{"/new", "", "开始新会话"},
 	{"/goal", "目标|status|stop", "持续推进并核验目标，最多 10 轮"},
+	{"/plan", "[任务|status|run|stop]", "只读调研并讨论 Markdown 计划，确认后执行"},
 	{"/loop", "间隔 任务|status|stop", "立即执行并定期重复，例如 /loop 5m 查看构建进度"},
 	{"/serve", "[操作]", "管理常驻服务和 Windows 登录自启"},
 	{"/autostart", "[on|off]", "切换常驻服务的 Windows 登录自启"},
@@ -118,6 +119,14 @@ func (m *Model) suggestionsFor(v string) ([]suggestion, string) {
 	low := strings.ToLower(arg)
 	var out []suggestion
 	switch name {
+	case "/plan":
+		for _, c := range []slashCommand{{"status", "", "查看计划路径"}, {"run", "", "查看并确认执行"}, {"stop", "", "退出计划模式"}} {
+			if strings.HasPrefix(c.name, low) {
+				out = append(out, suggestion{value: name + " " + c.name, label: c.name, desc: c.desc})
+			}
+		}
+		// 自由输入的任务也可能以 r 或 s 开头，只在用户明确选中时替换。
+		return out, ""
 	case "/autostart":
 		for _, action := range []string{"on", "off"} {
 			if strings.HasPrefix(action, low) {

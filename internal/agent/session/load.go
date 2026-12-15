@@ -39,6 +39,7 @@ type rawRec struct {
 	Agent    string   `json:"agent"` // session 头（子代理记录）与 subagent_usage
 
 	Content    string        `json:"content"`
+	PlanID     string        `json:"plan_id"`
 	Images     []imageRec    `json:"images"`
 	Reasoning  string        `json:"reasoning"`
 	ToolCalls  []toolCallRec `json:"tool_calls"`

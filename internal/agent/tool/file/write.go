@@ -87,7 +87,7 @@ func (t *Write) Run(ctx context.Context, raw json.RawMessage) (tool.Result, erro
 		}
 	}
 
-	if err := writeAtomic(abs, a.Content, fileMode(abs)); err != nil {
+	if err := WriteAtomic(abs, a.Content, fileMode(abs)); err != nil {
 		return tool.Result{}, err
 	}
 

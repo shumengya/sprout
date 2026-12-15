@@ -43,6 +43,28 @@ func readRecords(t *testing.T, path string) []map[string]any {
 	return out
 }
 
+func TestPlanIDRoundTrip(t *testing.T) {
+	r, _ := newRec(t)
+	for _, id := range []string{"plan-123", ""} {
+		r.Emit(event.TurnStarted{Prompt: "问题", PlanID: id})
+		r.Emit(event.MessageCompleted{Content: "回答"})
+		r.Emit(event.TurnFinished{Reason: event.ReasonStop})
+	}
+	st, err := Load(r.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, ev := range st.Events {
+		if start, ok := ev.(event.TurnStarted); ok {
+			ids = append(ids, start.PlanID)
+		}
+	}
+	if len(ids) != 2 || ids[0] != "plan-123" || ids[1] != "" {
+		t.Fatal(ids)
+	}
+}
+
 func TestSlug(t *testing.T) {
 	cases := map[string]string{
 		`D:\SmyProjects\sprout`: "--D--SmyProjects-sprout--",

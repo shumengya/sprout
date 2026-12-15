@@ -40,6 +40,9 @@ func (m *Model) autoCmd(name, arg string) {
 		return
 	}
 	switch {
+	case m.plan != nil:
+		m.status = "请先用 /plan stop 退出计划模式"
+		return
 	case a != nil:
 		m.status = "已有任务，请先用 " + a.name + " stop 停止"
 		return

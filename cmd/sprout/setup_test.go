@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/config"
 	"github.com/shumengya/sprout/internal/agent/platform"
 	"github.com/shumengya/sprout/internal/agent/tool"
@@ -51,6 +52,33 @@ func toolNames(a *app) string {
 		n = append(n, t.Name)
 	}
 	return strings.Join(n, ",")
+}
+
+func TestPlanRequestUsesOnlyBuiltinReader(t *testing.T) {
+	dir := t.TempDir()
+	srv := newEchoServer(t)
+	writeServerConfig(t, dir, srv.URL)
+	e := testEnv(nil, shellSet(true, true))
+	e.cwd = t.TempDir()
+	a, err := buildApp(dir, e, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	if err := a.ag.Run(t.Context(), agent.Input{Text: "调研", PlanID: "first", PlanContext: "# 人工修订"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	var req struct {
+		Tools []struct{ Function struct{ Name string } }
+	}
+	if err := json.Unmarshal([]byte(srv.bodies[0]), &req); err != nil {
+		t.Fatal(err)
+	}
+	if len(req.Tools) != 1 || req.Tools[0].Function.Name != "read" || !strings.Contains(srv.bodies[0], "人工修订") {
+		t.Fatalf("计划请求未带上限定工具或文档内容：%+v", req)
+	}
 }
 
 func TestFirstRunCreatesTemplateAndDisablesWithGuidance(t *testing.T) {

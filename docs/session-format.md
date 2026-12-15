@@ -40,8 +40,8 @@
 | type | 来源 | 字段 |
 | --- | --- | --- |
 | `session` | 文件创建时 | `id`、`cwd`、`provider`、`model`、`tools`、`version`（省略）、`agent`（省略；只有子代理记录才有） |
-| `user` | `turn.started` | `content`、`images`（省略） |
-| `user_queued` | `user.queued` | 同 `user`；一轮中途接进来的排队输入，属于当前这一轮 |
+| `user` | `turn.started` | `content`、`images`（省略）、`plan_id`（仅计划讨论轮） |
+| `user_queued` | `user.queued` | `content`、`images`；一轮中途接进来的排队输入，属于当前这一轮 |
 | `assistant` | `message.completed` | `content`、`reasoning`（省略）、`tool_calls: [{id, name, arguments}]`（省略）、`stop_reason`（省略）、`native`（省略） |
 | `tool` | `tool.finished` | `tool_call_id`、`name`、`command`、`stdout`、`stderr`、`exit_code`、`truncated`、`timed_out`、`cancelled`、`duration_ms`、`error`、`content`、`images`、`background`、`change`；除 `tool_call_id`、`name`、`exit_code`、`duration_ms` 外都省略零值。`change` 只在 `edit`、`write` 成功时出现：`{path, created?, added, removed, hunks: [{old_start, new_start, lines}], truncated?}`，`lines` 每行以 `+` / `-` / 空格开头，只用于恢复后的界面展示，不参与重放历史；旧版本程序读到它会忽略。`background` 为 true 表示这次调用转入了后台，`content` 是占位说明，结果在之后的 `background` 记录里 |
 | `background` | `background.finished` | 同 `tool`（没有 `images`、`background`），另有 `message`：作为用户消息写进历史的完整文本。写在送达的那一刻：一批工具的 `tool` 记录之后、模型给出答案之后，或一轮收尾的 `interrupted` / `error` 之前 |
@@ -100,6 +100,7 @@
 
 一个会话的所有分支都在同一个 JSONL 文件里，形成一棵以“轮”为节点的树。TUI 的 `/tree` 与 RPC 的 `session/tree`、`session/navigate` 用它在分支之间切换。
 
+- **计划文档**：`user.plan_id` 是标识，不是路径。TUI 重放时，若选中分支最后一轮有 `plan_id`，则继续只读讨论 `<数据目录>/plans/<plan_id>.md`，不自动执行。文件存放当前版本，同一标识在不同分支共享同一文件，回到旧轮次不会回滚它。历史版本可查看当轮 `assistant` 的回复。文档独立保留，不随会话归档或删除。
 - **轮号**：`user` 记录在文件里按出现顺序从 1 起编号，跨分支统一编号。
 - **接续规则**：一条记录默认接在上一条记录所在的位置后面。`branch` 记录 `{"turn": N}` 把位置移到第 N 轮之后（0 是会话开头），之后的记录（下一条 `user`，以及切换后、提问前的 `compact`、`resume` 等）都接在那里。`branch` 记录指向尚未出现的轮次或负数时视为坏行，计入 `Skipped`，位置不动。
 - **重放某个位置**：只取从根到该位置路径上的记录，按文件顺序交给第 5 节的重放规则。JSONL 前缀重放出来就是当时的状态，路径上的记录正是“当时”的那个前缀，所以 `compact` 只影响它所在分支。

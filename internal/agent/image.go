@@ -24,8 +24,10 @@ type Image struct {
 
 // Input 是 Run 的输入：一段文本加若干图片。
 type Input struct {
-	Text   string
-	Images []Image
+	Text        string
+	Images      []Image
+	PlanID      string // 非空时仅允许计划调研工具；标识对应的 Markdown，不是文件路径
+	PlanContext string // 本轮的讨论要求和文档快照，只交给模型，不重复写入会话历史
 	// Queued 非 nil 时，每批工具执行完、下一次请求模型之前调用一次，取走用户在这一轮进行中排队的输入，
 	// 依次作为用户消息接在工具结果后面，模型下一步就能看到，不必等整轮结束。
 	// 它在 agent 主 goroutine 里调用，与界面线程之间的同步由提供方负责。只对 Run 的这一轮有效，不进历史。

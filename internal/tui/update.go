@@ -143,6 +143,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.onTreeLoaded(msg)
 		m.refresh()
 		return m, nil
+	case planLoadedMsg:
+		cmd := m.onPlanLoaded(msg)
+		m.refresh()
+		return m, cmd
 	case serveDoneMsg:
 		if msg.err != nil {
 			m.add(&entry{kind: kindError, text: msg.err.Error()})
@@ -346,22 +350,29 @@ func (m *Model) submit() (tea.Model, tea.Cmd) {
 		m.refresh()
 		return m, cmd
 	}
+	return m, m.sendMessage(text)
+}
+
+func (m *Model) sendMessage(text string) tea.Cmd {
 	switch {
+	case m.running && m.plan != nil:
+		m.status = "正在修订计划，请等本轮结束或按 Esc 取消，输入已保留"
+		return nil
 	case m.resuming:
 		m.status = "正在恢复会话，请稍候"
-		return m, nil
+		return nil
 	case m.switching:
 		m.status = "正在切换模型，请稍候"
-		return m, nil
+		return nil
 	case m.compacting:
 		m.status = "正在压缩上下文，请稍候，或按 Esc 取消"
-		return m, nil
+		return nil
 	case m.chore != nil:
 		m.status = "正在" + m.chore.name + "，请稍候，或按 Esc 取消"
-		return m, nil
+		return nil
 	case m.opts.Disabled != "":
 		m.status = "无法发送：" + firstLine(m.opts.Disabled)
-		return m, nil
+		return nil
 	}
 	m.in.Reset()
 	// 输入框里的 [文件名] 是粘贴时换上的显示形式，发出去要恢复成用户粘贴的原始路径。
@@ -376,7 +387,7 @@ func (m *Model) submit() (tea.Model, tea.Cmd) {
 		// 技能存在但用不了（已停用、读不出正文）：说明原因，不发起这一轮。
 		m.add(&entry{kind: kindNotice, text: skillErr.Error()})
 		m.refresh()
-		return m, nil
+		return nil
 	}
 	if invocation != "" {
 		in.Text = invocation
@@ -403,14 +414,14 @@ func (m *Model) submit() (tea.Model, tea.Cmd) {
 		n := m.queue.push(in)
 		m.status = fmt.Sprintf("已排队（第 %d 条），当前步骤完成后自动发送", n)
 		m.refresh()
-		return m, nil
+		return nil
 	}
 	if len(in.Images) > 0 && !m.opts.Info.Vision {
 		m.status = "当前模型没有标注 vision，图片会被省略（models.jsonc 里加 \"vision\": true 才不会）"
 	}
 	m.running, m.follow = true, true
 	m.refresh()
-	return m, m.startTurn(in)
+	return m.startTurn(in)
 }
 
 // inputQueue 是生成中提交、还没交给内核的输入，按提交顺序排列。界面线程追加；

@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 )
 
-// writeAtomic 先写同目录下的临时文件再原子替换 abs，中途失败不会把原文件变成半截。
+// WriteAtomic 先写同目录下的临时文件再原子替换 abs，中途失败不会把原文件变成半截。
 // mode 是目标权限；覆盖已有文件时调用方应传入原权限。
-func writeAtomic(abs, content string, mode os.FileMode) error {
+func WriteAtomic(abs, content string, mode os.FileMode) error {
 	dir := filepath.Dir(abs)
 	if dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

@@ -498,8 +498,14 @@ func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, sys
 		// 每次调用时再取路径：/new 之后记录器换了文件，完整输出要跟着新会话走。
 		savePath = func(callID string) string { return session.OutputPath(rec.Path(), callID) }
 	}
+	var planRead tool.Tool
+	if reg != nil {
+		if _, ok := reg.Get(config.ToolRead); ok {
+			planRead = file.NewPlanRead(e.cwd)
+		}
+	}
 	return agent.New(agent.Config{
-		Provider: prov, Model: sel.ModelName, Tools: reg, System: system,
+		Provider: prov, Model: sel.ModelName, Tools: reg, PlanRead: planRead, System: system,
 		MaxOutputTokens: sel.Model.MaxOutput, ContextWindow: a.contextWindow(sel),
 		MaxTokensParam: sel.Model.MaxTokensParam,
 		Thinking:       th,

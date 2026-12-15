@@ -118,6 +118,7 @@ func (m *Model) newSessionCmd() {
 	}
 	m.entries, m.tools = nil, map[string]*entry{}
 	m.auto = nil
+	m.plan = nil
 	m.queue.clear()                                               // 排队的是上一个会话里的提问，不能带进新会话
 	m.usage, m.cost, m.ctxTokens = usageTotals{}, costTotals{}, 0 // 新会话从零开始计数
 	m.resetBusy()
@@ -159,8 +160,11 @@ func (m *Model) onResumed(msg resumeDoneMsg) {
 // replay 把保存的事件流喂进对话区，复用实时事件的同一套渲染逻辑。
 // 用户提问不走 onEvent（实时流程里它是 submit 时直接加的条目），这里单独补上。
 func (m *Model) replay(events []event.Event) {
+	m.plan = nil
+	var planID string
 	for _, e := range events {
 		if ts, ok := e.(event.TurnStarted); ok {
+			planID = ts.PlanID
 			m.add(&entry{kind: kindUser, text: ts.Prompt, images: imageMarks(ts.Images)})
 			continue
 		}
@@ -171,6 +175,9 @@ func (m *Model) replay(events []event.Event) {
 		m.onEvent(e)
 	}
 	m.running, m.cur, m.think, m.thinkShown, m.follow = false, nil, nil, false, true
+	if planID != "" {
+		m.restorePlan(planID)
+	}
 	m.resetSpeed()
 	m.callThink, m.usageThink = nil, nil
 }

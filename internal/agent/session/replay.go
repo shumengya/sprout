@@ -58,7 +58,7 @@ func (r *replayer) handle(rec rawRec) {
 		r.base, r.inTurn, r.panicked = len(r.history), true, false
 		msg, images := r.userMessage(rec)
 		r.history = append(r.history, msg)
-		r.emit(event.TurnStarted{Prompt: rec.Content, Images: images})
+		r.emit(event.TurnStarted{Prompt: rec.Content, Images: images, PlanID: rec.PlanID})
 	case "user_queued":
 		// 一轮中途接进来的排队输入：运行时它跟在整批工具结果之后，flush 先把结果补齐，顺序就一致。
 		r.flush()
