@@ -20,8 +20,13 @@ func ServeAutostart(dir, action string) (string, error) {
 	const path = `Software\Microsoft\Windows\CurrentVersion\Run`
 	var key registry.Key
 	var err error
-	if action == "on" {
-		key, _, err = registry.CreateKey(registry.CURRENT_USER, path, registry.SET_VALUE)
+	var exe string
+	if action == "on" || action == "toggle" {
+		exe, err = os.Executable()
+		if err != nil {
+			return "", err
+		}
+		key, _, err = registry.CreateKey(registry.CURRENT_USER, path, registry.QUERY_VALUE|registry.SET_VALUE)
 	} else {
 		access := uint32(registry.QUERY_VALUE)
 		if action == "off" {
@@ -36,19 +41,23 @@ func ServeAutostart(dir, action string) (string, error) {
 		return "", fmt.Errorf("无法打开当前用户的登录启动项：%w", err)
 	}
 	defer key.Close()
-	var exe string
-	if action == "on" {
-		exe, err = os.Executable()
-		if err != nil {
-			return "", err
-		}
-	}
 	return serveRunKey(key, exe, dir, action)
 }
 
 func serveRunKey(key runKey, exe, dir, action string) (string, error) {
 	// 用数据目录区分启动项，同一目录更新程序位置时只替换自己的条目。
 	name := "Sprout Serve - " + dir
+	if action == "toggle" {
+		_, _, err := key.GetStringValue(name)
+		switch {
+		case errors.Is(err, registry.ErrNotExist):
+			action = "on"
+		case err != nil:
+			return "", fmt.Errorf("查询登录自启失败：%w", err)
+		default:
+			action = "off"
+		}
+	}
 	switch action {
 	case "on":
 		target, err := installTarget(exe)

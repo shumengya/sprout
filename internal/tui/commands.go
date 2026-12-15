@@ -30,6 +30,7 @@ const helpText = `快捷键
   /goal 目标          推进并核验，达成、受阻或满 10 轮即停；/goal status 查看，/goal stop 停止
   /loop 间隔 任务     立即执行，按间隔重复（如 5m）；/loop status 查看，/loop stop 停止
   /serve              查看常驻服务状态；start 启动，stop 停止，autostart on|off 开关 Windows 登录自启
+  /autostart          切换常驻服务的 Windows 登录自启；on 开启，off 关闭，不影响当前运行状态
   /cron               管理定时任务；/cron daily 08:00 搜索 AI 新闻（需 /serve start）
   /model              打开模型选择器，切换后保留对话历史；/model 引用 直接切换
   /effort             调整思考程度（档位来自 models.jsonc）；/effort 档位 直接切换，生成中也能改，下次请求生效
@@ -82,15 +83,27 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 		m.newSessionCmd()
 	case "/goal", "/loop":
 		m.autoCmd(name, strings.TrimSpace(arg))
-	case "/serve":
+	case "/serve", "/autostart":
 		m.follow = true
+		arg = strings.Join(strings.Fields(arg), " ")
+		if name == "/autostart" {
+			switch arg {
+			case "":
+				arg = "autostart toggle"
+			case "on", "off":
+				arg = "autostart " + arg
+			default:
+				m.add(&entry{kind: kindNotice, text: "用法：/autostart [on|off]，无参切换登录自启"})
+				return true, nil
+			}
+		}
 		serve := m.opts.Serve
 		if serve == nil {
 			m.add(&entry{kind: kindError, text: "当前环境不支持管理常驻服务"})
 			return true, nil
 		}
 		return true, func() tea.Msg {
-			report, err := serve(strings.Join(strings.Fields(arg), " "))
+			report, err := serve(arg)
 			return serveDoneMsg{report, err}
 		}
 	case "/cron":

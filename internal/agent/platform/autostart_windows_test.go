@@ -71,4 +71,13 @@ func TestServeAutostart(t *testing.T) {
 	if _, err := serveRunKey(key, exe, dir+strings.Repeat("长", 260), "on"); err == nil || len(key) != 1 {
 		t.Fatal("超长命令不应写入启动项")
 	}
+	for i, want := range []string{"已开启", "已关闭"} {
+		got, err := serveRunKey(key, exe, dir, "toggle")
+		if err != nil || !strings.Contains(got, want) || len(key) != 2-i {
+			t.Fatalf("切换登录自启：%q %v %v", got, err, key)
+		}
+	}
+	if got, err := serveRunKey(key, "", `D:\other`, "status"); err != nil || !strings.Contains(got, "已注册") {
+		t.Fatal("切换自启不应影响其他数据目录", got, err)
+	}
 }

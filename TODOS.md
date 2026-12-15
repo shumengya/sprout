@@ -97,7 +97,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 
 ### CLI 与入口（`internal/cli`、`cmd/sprout`）
 - [x] `sprout serve start/stop/status` 常驻模式与 `/cron` 定时任务：每日、每周、每月、单次和五段表达式，独立会话执行，TUI 管理面板和 JSON-RPC `cron/*` 共享任务表。见 `docs/cron.md`。
-- [x] TUI `/serve` 查看、启动和停止当前数据目录的常驻服务，`/serve autostart on/off` 开关 Windows 当前用户登录自启。
+- [x] TUI `/serve` 查看、启动和停止当前数据目录的常驻服务，`/autostart` 切换 Windows 当前用户登录自启，支持 `/autostart on/off` 和 `/serve autostart on/off`。
 - [x] `sprout`（TUI）、`sprout run "..."`（答案写 stdout，进度/错误写 stderr；退出码 0 / 1 / 2 / 130）。
 - [x] `--effort`、`--image`（可重复）、`-c` / `--resume`；完整说明见 `docs/cli.md`。
 - [x] `sprout update [--repo OWNER/NAME]`：查询 GitHub Releases 最新发布并与当前版本比较，不一致时打印发布页与本平台压缩包下载地址；有新版本时默认下载本平台产物、校验 `SHA256SUMS.txt`、解压、用 `--version` 试运行后替换当前程序（Windows 先把旧程序改名为 `.old`，下次启动清理）；`--check` 只报告不下载。没有校验文件、校验不符、试运行失败、程序目录不可写时都不动原程序。开发构建（`dev`）只报告最新发布；本地比最新发布还新时不劝降级；网络失败、限流、仓库无发布以退出码 1 结束（`cmd/sprout/update.go`、`selfupdate.go`）。TUI 启动时后台查一次（仅发布构建，失败静默），有新版本在对话区提示；`/update` 在 TUI 里执行同样的更新（`cmd/sprout/updater.go`、`internal/tui/selfupdate.go`）。

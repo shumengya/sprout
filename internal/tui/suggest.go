@@ -27,6 +27,7 @@ var slashCommands = []slashCommand{
 	{"/goal", "目标|status|stop", "持续推进并核验目标，最多 10 轮"},
 	{"/loop", "间隔 任务|status|stop", "立即执行并定期重复，例如 /loop 5m 查看构建进度"},
 	{"/serve", "[操作]", "管理常驻服务和 Windows 登录自启"},
+	{"/autostart", "[on|off]", "切换常驻服务的 Windows 登录自启"},
 	{"/cron", "[时间 任务]", "定时任务：daily、weekly、monthly、once 或带引号的 Cron 表达式"},
 	{"/tree", "", "会话树：切换到任意一轮继续，或改问某一轮"},
 	{"/compact", "[-k] [说明]", "把前面的对话总结成摘要，腾出上下文；-k 保留最近一轮原文"},
@@ -117,6 +118,13 @@ func (m *Model) suggestionsFor(v string) ([]suggestion, string) {
 	low := strings.ToLower(arg)
 	var out []suggestion
 	switch name {
+	case "/autostart":
+		for _, action := range []string{"on", "off"} {
+			if strings.HasPrefix(action, low) {
+				out = append(out, suggestion{value: name + " " + action, label: action})
+			}
+		}
+		return out, ""
 	case "/serve":
 		for _, c := range []slashCommand{
 			{"status", "", "查看运行及登录自启状态"}, {"start", "", "启动常驻服务"}, {"stop", "", "停止服务并取消运行中的定时任务"},

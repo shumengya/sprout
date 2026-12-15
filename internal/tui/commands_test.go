@@ -42,6 +42,27 @@ func TestSlashServe(t *testing.T) {
 	}
 }
 
+func TestSlashAutostart(t *testing.T) {
+	var got string
+	m := newSized(t, Options{Serve: func(arg string) (string, error) {
+		got = arg
+		return "登录自启操作完成", nil
+	}}, 100, 30)
+	for input, want := range map[string]string{
+		"/autostart": "autostart toggle", "/autostart on": "autostart on", "/autostart off": "autostart off",
+		"/autostart o": "", "/autostart now": "",
+	} {
+		got = ""
+		typeText(m, input)
+		_, cmd := m.Update(keyEnter)
+		runCmd(m, cmd)
+		if got != want || m.running {
+			t.Fatalf("%s 调用了 %q，期望 %q", input, got, want)
+		}
+	}
+	mustContain(t, plain(m), "登录自启操作完成", "用法：/autostart")
+}
+
 func TestSlashHelp(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 100, 70)
 	submit(m, "/help")

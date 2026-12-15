@@ -79,8 +79,8 @@ func serveCommand(arg, dir string) (string, error) {
 		if err != nil {
 			auto = "登录自启查询失败：" + err.Error()
 		}
-		return out.String() + auto + "\n/serve start · /serve stop · /serve autostart on|off", nil
-	case "autostart on", "autostart off":
+		return out.String() + auto + "\n/serve start · /serve stop · /autostart [on|off]", nil
+	case "autostart on", "autostart off", "autostart toggle":
 		return platform.ServeAutostart(dir, strings.TrimPrefix(arg, "autostart "))
 	default:
 		return "", errors.New("用法：/serve [status|start|stop|autostart on|autostart off]")

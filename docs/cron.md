@@ -21,8 +21,9 @@
 | `/serve` 或 `/serve status` | 查看当前数据目录的服务状态和登录自启注册情况 |
 | `/serve start` | 立即启动，等同于终端里的 `sprout serve start` |
 | `/serve stop` | 立即停止，取消运行中的定时任务，不删除任务或更改自启设置 |
-| `/serve autostart on` | 注册当前用户下次登录 Windows 时启动服务，不立即启动 |
-| `/serve autostart off` | 移除当前数据目录的登录启动项，不停止正在运行的服务 |
+| `/autostart` | 在开启与关闭之间切换，显示切换结果 |
+| `/autostart on` 或 `/serve autostart on` | 注册当前用户下次登录 Windows 时启动服务，不立即启动 |
+| `/autostart off` 或 `/serve autostart off` | 移除当前数据目录的登录启动项，不停止正在运行的服务 |
 
 登录自启默认关闭，目前仅支持 Windows。要现在启动并在以后登录时自动启动，分别执行 `/serve start` 和 `/serve autostart on`。自启不是系统服务，不会在用户登录前执行。`/serve` 显示的是 Sprout 注册的启动项；如果在系统的「启动应用」中禁用了它，还要在那里重新启用。
 
