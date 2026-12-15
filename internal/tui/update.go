@@ -143,6 +143,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.onTreeLoaded(msg)
 		m.refresh()
 		return m, nil
+	case serveDoneMsg:
+		if msg.err != nil {
+			m.add(&entry{kind: kindError, text: msg.err.Error()})
+		} else {
+			m.add(&entry{kind: kindNotice, text: msg.report})
+		}
+		m.refresh()
+		return m, nil
 	case cronMsg:
 		m.onCron(msg)
 		m.refresh()

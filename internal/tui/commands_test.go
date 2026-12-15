@@ -16,6 +16,32 @@ func submit(m *Model, text string) {
 	m.Update(keyEnter)
 }
 
+func TestSlashServe(t *testing.T) {
+	var got string
+	m := newSized(t, Options{Serve: func(arg string) (string, error) {
+		got = arg
+		return "服务操作：" + arg, nil
+	}}, 115, 36)
+	for _, arg := range []string{"", "status", "start", "stop", "autostart", "autostart o", "autostart on", "autostart off"} {
+		got = "未调用"
+		typeText(m, "/serve "+arg)
+		_, cmd := m.Update(keyEnter)
+		if got != "未调用" || m.running {
+			t.Fatal("/serve 应异步执行，不应发给模型")
+		}
+		runCmd(m, cmd)
+		if got != arg {
+			t.Fatalf("输入 %q，实际执行 %q", arg, got)
+		}
+	}
+	mustContain(t, plain(m), "服务操作：autostart off")
+	typeText(m, "/serve autostart of")
+	m.Update(keyTab)
+	if m.in.Value() != "/serve autostart off" {
+		t.Fatal(m.in.Value())
+	}
+}
+
 func TestSlashHelp(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 100, 70)
 	submit(m, "/help")

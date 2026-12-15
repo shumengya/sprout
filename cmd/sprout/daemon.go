@@ -30,35 +30,61 @@ type serviceEndpoint struct {
 	Token string `json:"token"`
 }
 
-var errNotRunning = errors.New("常驻服务未运行，请先在同一数据目录执行 sprout serve start")
+var errNotRunning = errors.New("常驻服务未运行，请在 TUI 输入 /serve start，或在同一数据目录执行 sprout serve start")
 
 func manageServe(action, dir string, out, errout io.Writer, log *slog.Logger) int {
 	var err error
-	switch action {
-	case "daemon":
+	if action == "daemon" {
 		err = serveDaemon(dir, out, log)
-	case "start":
-		err = startDaemon(dir, out)
-	default:
-		var res cron.Result
-		res, err = cronClient(dir, "")("serve/"+action, cron.Request{})
-		if errors.Is(err, errNotRunning) {
-			fmt.Fprintln(out, "常驻服务未运行")
-			return 0
-		}
-		if err == nil {
-			if action == "stop" {
-				fmt.Fprintln(out, "常驻服务已停止")
-			} else {
-				fmt.Fprintf(out, "常驻服务运行中（PID %d） · 数据目录 %s\n", res.PID, dir)
-			}
-		}
+	} else {
+		err = controlServe(action, dir, out)
 	}
 	if err != nil {
 		fmt.Fprintln(errout, "错误:", err)
 		return 1
 	}
 	return 0
+}
+
+func controlServe(action, dir string, out io.Writer) error {
+	if action == "start" {
+		return startDaemon(dir, out)
+	}
+	res, err := cronClient(dir, "")("serve/"+action, cron.Request{})
+	switch {
+	case errors.Is(err, errNotRunning):
+		fmt.Fprintln(out, "常驻服务未运行")
+	case err != nil:
+		return err
+	case action == "stop":
+		fmt.Fprintln(out, "常驻服务已停止")
+	default:
+		fmt.Fprintf(out, "常驻服务运行中（PID %d） · 数据目录 %s\n", res.PID, dir)
+	}
+	return nil
+}
+
+// 自启由当前用户的 TUI 管理，不依赖服务在线，也不暴露给 RPC 客户端。
+func serveCommand(arg, dir string) (string, error) {
+	var out strings.Builder
+	switch arg {
+	case "start", "stop":
+		err := controlServe(arg, dir, &out)
+		return strings.TrimSpace(out.String()), err
+	case "", "status":
+		if err := controlServe("status", dir, &out); err != nil {
+			fmt.Fprintln(&out, "常驻服务状态查询失败：", err)
+		}
+		auto, err := platform.ServeAutostart(dir, "status")
+		if err != nil {
+			auto = "登录自启查询失败：" + err.Error()
+		}
+		return out.String() + auto + "\n/serve start · /serve stop · /serve autostart on|off", nil
+	case "autostart on", "autostart off":
+		return platform.ServeAutostart(dir, strings.TrimPrefix(arg, "autostart "))
+	default:
+		return "", errors.New("用法：/serve [status|start|stop|autostart on|autostart off]")
+	}
 }
 
 // 启动握手走独立管道，只有拿到目录锁、读完配置并开始监听后才报告成功。

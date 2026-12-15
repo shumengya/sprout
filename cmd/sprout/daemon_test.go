@@ -29,6 +29,21 @@ func TestServeActions(t *testing.T) {
 	}
 }
 
+func TestServeCommandOffline(t *testing.T) {
+	dir := t.TempDir()
+	for _, arg := range []string{"", "status", "stop"} {
+		got, err := serveCommand(arg, dir)
+		if err != nil || !strings.Contains(got, "常驻服务未运行") || (arg != "stop" && !strings.Contains(got, "登录自启")) {
+			t.Fatalf("/serve %s: %s %v", arg, got, err)
+		}
+	}
+	for _, arg := range []string{"daemon", "autostart", "autostart o", "start extra"} {
+		if _, err := serveCommand(arg, dir); err == nil {
+			t.Fatalf("不应接受 /serve %s", arg)
+		}
+	}
+}
+
 func TestServeDaemonCron(t *testing.T) {
 	dir, cwd := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", dir)
@@ -47,8 +62,8 @@ func TestServeDaemonCron(t *testing.T) {
 	}
 	ready.Close()
 	defer func() {
-		if _, err := client("serve/stop", cron.Request{}); err != nil {
-			t.Error(err)
+		if got, err := serveCommand("stop", dir); err != nil || got != "常驻服务已停止" {
+			t.Error(got, err)
 		}
 		select {
 		case err := <-done:
@@ -64,6 +79,9 @@ func TestServeDaemonCron(t *testing.T) {
 	}
 	if r, err := client("serve/status", cron.Request{}); err != nil || r.PID != os.Getpid() {
 		t.Fatal(r, err)
+	}
+	if got, err := serveCommand("", dir); err != nil || !strings.Contains(got, "常驻服务运行中") {
+		t.Fatal(got, err)
 	}
 	if _, err := client("turn/start", cron.Request{}); err == nil {
 		t.Fatal("管理端口不应接受对话指令")

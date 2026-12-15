@@ -103,6 +103,7 @@ type Price struct {
 // Options 是构造 Model 所需的全部输入。
 type Options struct {
 	Cron   cron.Call
+	Serve  func(arg string) (string, error)
 	Runner Runner
 	Info   Info
 	// Disabled 非空表示当前不能发起对话（如缺少 API Key），提交时不会调用 Runner。

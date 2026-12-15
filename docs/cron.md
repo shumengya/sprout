@@ -1,19 +1,32 @@
 # 定时任务 `/cron`
 
-先在终端启动常驻服务，再进入 Sprout：
+在 Sprout 的 TUI 里先启动常驻服务，再创建任务：
 
-```sh
-sprout serve start
-sprout
+```text
+/serve start
 ```
 
-在 TUI 中输入：
+看到启动成功后输入：
 
 ```text
 /cron daily 08:00 搜索过去 24 小时的 AI 新闻，给出来源和日期，整理成中文日报
 ```
 
 这会安排在**下一个本地时间 08:00** 开始执行，不是立即执行再等 24 小时。搜索需要事先配置可用的搜索工具（例如 MCP）；定时器本身不提供联网能力。要立即试跑一次，用 `/cron run 1`（把 1 替换为实际编号）。
+
+## 常驻服务 `/serve`
+
+| TUI 命令 | 作用 |
+| --- | --- |
+| `/serve` 或 `/serve status` | 查看当前数据目录的服务状态和登录自启注册情况 |
+| `/serve start` | 立即启动，等同于终端里的 `sprout serve start` |
+| `/serve stop` | 立即停止，取消运行中的定时任务，不删除任务或更改自启设置 |
+| `/serve autostart on` | 注册当前用户下次登录 Windows 时启动服务，不立即启动 |
+| `/serve autostart off` | 移除当前数据目录的登录启动项，不停止正在运行的服务 |
+
+登录自启默认关闭，目前仅支持 Windows。要现在启动并在以后登录时自动启动，分别执行 `/serve start` 和 `/serve autostart on`。自启不是系统服务，不会在用户登录前执行。`/serve` 显示的是 Sprout 注册的启动项；如果在系统的「启动应用」中禁用了它，还要在那里重新启用。
+
+启动项使用当前程序的绝对路径和当前数据目录，不依赖 `PATH`。移动程序后用新版重新执行 `/serve autostart on`；切换数据目录前如不再需要旧目录的自启，先在旧目录执行 `/serve autostart off`。登录时启动的服务不会继承仅在某个终端里临时设置的环境变量。
 
 ## 创建与管理
 
@@ -34,7 +47,7 @@ sprout
 
 ## 执行与存储
 
-- `sprout serve status` 查看状态，`sprout serve stop` 停止调度并取消运行中的任务。关闭 TUI、关闭 WebUI 或退出 `sprout serve` 的 stdio 连接不会停止已启动的常驻服务。它不注册系统开机自启，重启电脑后需要重新 `sprout serve start`。Windows 替换程序前也要先退出常驻服务。
+- `sprout serve status` 查看状态，`sprout serve stop` 停止调度并取消运行中的任务。关闭 TUI、关闭 WebUI 或退出 `sprout serve` 的 stdio 连接不会停止已启动的常驻服务。未开启登录自启时，重启电脑后需要手动启动。Windows 替换程序前也要先退出常驻服务。
 - 服务和客户端必须使用**同一数据目录**。例如开发时分别执行 `sprout serve start --data-dir D:\work\sprout-data` 和 `sprout --data-dir D:\work\sprout-data`。每个数据目录只允许一个常驻服务。本机管理连接仅使用回环地址，认证信息保存在该目录的 `serve.json`，不要分享这个文件。
 - 每次执行都使用创建时的工作目录，重新装配模型、工具、MCP 和项目指令，使用服务启动时继承的环境变量。每次都是独立会话，不读写当前聊天历史，不支持交互式确认。按普通模型调用计费；只安排可信目录和任务。结果保存在会话里，不会主动推送到聊天软件。
 - 同一个任务不会重叠运行。服务停止期间错过的时间点不补跑；运行中的服务从休眠恢复后，对已到期的任务最多触发一次。单次任务触发前即停用，失败不自动补跑。日志里的成功表示 Agent 正常结束，不代表模型声称完成的事情已经通过外部核验。

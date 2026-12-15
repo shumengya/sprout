@@ -247,6 +247,7 @@ func runTUI(ap *app, resume string, stderr io.Writer) int {
 	opts := tui.Options{Info: ap.info, Disabled: ap.disabled, Notices: ap.notices, Installer: commandInstaller{}, Updater: autoUpdater{version: version, repo: releaseRepo}, Resources: systemResources(), Git: gitSampler(ap.info.Cwd), MCPChanged: ap.mcpChanged, Statusline: ap.statusline,
 		ClipboardImage: platform.ClipboardImage}
 	opts.Cron = cronClient(ap.dataDir, ap.cwd)
+	opts.Serve = func(arg string) (string, error) { return serveCommand(arg, ap.dataDir) }
 	// 后台连接结束后由 TUI 在空闲时调用 applyMCP，把工具接进 agent 并刷新信息栏。
 	if ap.mcpReady != nil {
 		opts.MCPReady = ap.mcpReady

@@ -26,6 +26,7 @@ var slashCommands = []slashCommand{
 	{"/new", "", "开始新会话"},
 	{"/goal", "目标|status|stop", "持续推进并核验目标，最多 10 轮"},
 	{"/loop", "间隔 任务|status|stop", "立即执行并定期重复，例如 /loop 5m 查看构建进度"},
+	{"/serve", "[操作]", "管理常驻服务和 Windows 登录自启"},
 	{"/cron", "[时间 任务]", "定时任务：daily、weekly、monthly、once 或带引号的 Cron 表达式"},
 	{"/tree", "", "会话树：切换到任意一轮继续，或改问某一轮"},
 	{"/compact", "[-k] [说明]", "把前面的对话总结成摘要，腾出上下文；-k 保留最近一轮原文"},
@@ -110,12 +111,25 @@ func (m *Model) suggestionsFor(v string) ([]suggestion, string) {
 		out = append(out, m.skillSuggestions(low)...)
 		return out, name
 	}
-	if strings.Contains(arg, " ") {
+	if name != "/serve" && strings.Contains(arg, " ") {
 		return nil, ""
 	}
 	low := strings.ToLower(arg)
 	var out []suggestion
 	switch name {
+	case "/serve":
+		for _, c := range []slashCommand{
+			{"status", "", "查看运行及登录自启状态"}, {"start", "", "启动常驻服务"}, {"stop", "", "停止服务并取消运行中的定时任务"},
+			{"autostart on", "", "开启 Windows 登录自启"}, {"autostart off", "", "关闭 Windows 登录自启"},
+		} {
+			if strings.HasPrefix(c.name, low) {
+				out = append(out, suggestion{value: name + " " + c.name, label: c.name, desc: c.desc})
+			}
+		}
+		// 输入 autostart 但尚未选 on/off 时，回车不能默认替用户开启自启。
+		if len(out) > 1 {
+			return out, ""
+		}
 	case "/cron":
 		for _, c := range []slashCommand{
 			{"daily", "08:00 任务", "每天"}, {"weekly", "mon 09:00 任务", "每周"},
