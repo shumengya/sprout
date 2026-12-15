@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,6 +10,32 @@ import (
 	"github.com/shumengya/sprout/internal/agent/config"
 	"github.com/shumengya/sprout/internal/agent/event"
 )
+
+func TestSearchGuidanceReachesModelWithShells(t *testing.T) {
+	srv := newEchoServer(t)
+	dir := t.TempDir()
+	writeServerConfig(t, dir, srv.URL)
+	a, err := buildApp(dir, testEnv(nil, shellSet(true, true)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	if err := a.ag.Run(t.Context(), agent.Input{Text: "找一下本机的启动器"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	body := srv.bodies[0]
+	tools := requestTools(t, body)
+	for _, name := range []string{"glob", "grep", "bash", "powershell"} {
+		if !slices.Contains(tools, name) {
+			t.Errorf("模型请求缺少工具 %s", name)
+		}
+	}
+	if !strings.Contains(body, "找本机程序也先用 glob") || !strings.Contains(body, "搜索文件内容优先用 grep 工具") || strings.Contains(body, "找程序先查 PATH") {
+		t.Error("模型请求应明确优先使用专用搜索工具，不应再要求查找程序时先查 PATH")
+	}
+}
 
 func TestMissingOrEmptySystemPromptIsCreatedFromDefault(t *testing.T) {
 	for name, prepare := range map[string]func(path string){

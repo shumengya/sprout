@@ -81,7 +81,7 @@ func Builtins() []Definition {
 				"回答“X 在哪里、怎么工作”这类问题，不改任何文件。派出几个分别查不同的部分，能省下主对话的上下文。",
 			Tools: []string{"read", "glob", "grep", "bash", "powershell"},
 			Prompt: "这是只读任务：不要创建、修改、删除、移动任何文件，也不要运行会改变系统状态的命令" +
-				"（安装依赖、git commit / checkout、写重定向 > 或 >> 等）。shell 只用来列目录、搜索和查看内容。\n" +
+				"（安装依赖、git commit / checkout、写重定向 > 或 >> 等）。先用可用的专用搜索、读取工具，缺少相应能力时才用 shell 做只读查询。\n" +
 				"互相独立的查找放在同一次回复里并行发出。报告里给出具体的 路径:行号，让主代理不用再找一遍。",
 			Source: SourceBuiltin,
 		},
