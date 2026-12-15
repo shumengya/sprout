@@ -42,7 +42,8 @@ type args struct {
 	// updateRepo 是 update 查询的 GitHub 仓库（owner/name），空串用默认仓库。
 	updateRepo string
 	// serve 表示 `sprout serve`：在 stdin / stdout 上提供 JSON-RPC 服务。
-	serve bool
+	serve       bool
+	serveAction string
 	// web 表示 `sprout web`：在本机起 WebUI 服务。webAddr 为空时取 webui.jsonc；webOpen 为 nil 时同样取配置。
 	web     bool
 	webAddr string
@@ -76,6 +77,7 @@ const usage = `用法:
   sprout run -i [同上选项] ["第一个提问"]          交互模式：不进全屏界面，一行一问，/exit 或 Ctrl+D 退出
   sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
                                                    在 stdin / stdout 上提供 JSON-RPC 2.0 服务（见 docs/rpc.md）
+  sprout serve start|stop|status [--data-dir DIR]   启动、停止或查看常驻服务（含 /cron 定时任务）
   sprout web [--data-dir DIR] [-c | --resume ID] [--effort 档位] [--addr HOST:PORT] [--open=false]
                                                    在浏览器里使用 Sprout（默认 127.0.0.1:3939，设置见 webui.jsonc）
   sprout models update [--data-dir DIR]            从 models.dev 更新模型参数与价格的本地缓存
@@ -167,13 +169,28 @@ func parseArgs(argv []string) (args, error) {
 	if rest[0] == "serve" {
 		sfs := flag.NewFlagSet("sprout serve", flag.ContinueOnError)
 		register(sfs)
-		if err := sfs.Parse(rest[1:]); err != nil {
+		argv := rest[1:]
+		if len(argv) > 0 && !strings.HasPrefix(argv[0], "-") {
+			a.serveAction, argv = argv[0], argv[1:]
+		}
+		if err := sfs.Parse(argv); err != nil {
 			return a, fmt.Errorf("%w: %v", errUsage, err)
 		}
-		if len(sfs.Args()) > 0 {
-			return a, fmt.Errorf("%w: sprout serve 不接受额外参数 %q", errUsage, sfs.Args()[0])
+		if sfs.NArg() == 1 && a.serveAction == "" {
+			a.serveAction = sfs.Arg(0)
+		} else if sfs.NArg() > 0 {
+			return a, fmt.Errorf("%w: sprout serve 不接受额外参数 %q", errUsage, sfs.Arg(0))
 		}
 		finish()
+		switch a.serveAction {
+		case "":
+		case "start", "stop", "status", "daemon":
+			if a.resume != "" || a.effort != "" {
+				return a, fmt.Errorf("%w: 常驻服务不接受会话或思考档位选项", errUsage)
+			}
+		default:
+			return a, fmt.Errorf("%w: sprout serve 只支持 start、stop、status", errUsage)
+		}
 		a.serve = true
 		return a, nil
 	}

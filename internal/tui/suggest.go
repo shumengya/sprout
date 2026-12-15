@@ -26,6 +26,7 @@ var slashCommands = []slashCommand{
 	{"/new", "", "开始新会话"},
 	{"/goal", "目标|status|stop", "持续推进并核验目标，最多 10 轮"},
 	{"/loop", "间隔 任务|status|stop", "立即执行并定期重复，例如 /loop 5m 查看构建进度"},
+	{"/cron", "[时间 任务]", "定时任务：daily、weekly、monthly、once 或带引号的 Cron 表达式"},
 	{"/tree", "", "会话树：切换到任意一轮继续，或改问某一轮"},
 	{"/compact", "[-k] [说明]", "把前面的对话总结成摘要，腾出上下文；-k 保留最近一轮原文"},
 	{"/resume", "", "浏览并恢复历史会话（可搜索、重命名、删除）"},
@@ -81,7 +82,7 @@ func (m *Model) syncSuggest() {
 }
 
 func (m *Model) panelOpen() bool {
-	return m.picker != nil || m.effort != nil || m.ctxPanel != nil || m.browser != nil || m.mcpPicker != nil || m.skillPick != nil || m.toolPick != nil || m.treePick != nil || m.ask != nil || m.popup != nil
+	return m.picker != nil || m.effort != nil || m.ctxPanel != nil || m.browser != nil || m.mcpPicker != nil || m.skillPick != nil || m.toolPick != nil || m.treePick != nil || m.cronPick != nil || m.ask != nil || m.popup != nil
 }
 
 // suggestionsFor 计算输入 v 的候选。只在单行、以 / 开头时补全：
@@ -115,6 +116,17 @@ func (m *Model) suggestionsFor(v string) ([]suggestion, string) {
 	low := strings.ToLower(arg)
 	var out []suggestion
 	switch name {
+	case "/cron":
+		for _, c := range []slashCommand{
+			{"daily", "08:00 任务", "每天"}, {"weekly", "mon 09:00 任务", "每周"},
+			{"monthly", "1 10:00 任务", "每月"}, {"once", "YYYY-MM-DD HH:MM 任务", "指定时间执行一次"},
+			{"list", "", "列出任务"}, {"pause", "编号", "暂停"}, {"resume", "编号", "恢复"},
+			{"run", "编号", "立即执行一次"}, {"logs", "编号", "查看执行记录"}, {"delete", "编号", "删除"},
+		} {
+			if strings.HasPrefix(c.name, low) {
+				out = append(out, suggestion{value: name + " " + c.name + " ", label: c.name, hint: c.args, desc: c.desc})
+			}
+		}
 	case "/effort":
 		if e := m.opts.Efforts; e != nil {
 			cur := e.Current()

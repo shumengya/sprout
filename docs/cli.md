@@ -17,6 +17,9 @@
 | `sprout run` | `-i`、`--interactive` `[第一个提问]` | 交互模式：不进全屏界面，一行一问，同一个会话里连续对话 | 选项与 `run` 相同（`--image`、`-c`、`--resume`、`--effort`）。提示符 `> ` 和进度写 stderr，答案写 stdout。行尾写 `\` 续行；`/exit`、`/quit` 或 Ctrl+D（Windows 是 Ctrl+Z 回车）退出；生成中 Ctrl+C 只取消当前回答，在提示符下 Ctrl+C 退出（退出码 130）。某一轮失败不退出。正文里的图片路径同样自动附加。不能和 `-` 一起用 |
 | `sprout run` | 同上三个选项 | 单次运行并指定数据目录或恢复会话 | 恢复失败则退出，不新开会话 |
 | `sprout serve` | `[--data-dir DIR] [-c \| --resume ID] [--effort 档位]` | 在 stdin / stdout 上提供 JSON-RPC 2.0 服务，供其他程序驱动 | 协议见 `docs/rpc.md`。stdout 只走协议消息；恢复会话失败则退出（退出码 1）；stdin 结束或 `shutdown` 后退出 |
+| `sprout serve start` | `[--data-dir DIR]` | 启动常驻服务，按日历调度 `/cron` 任务 | 每个数据目录一个进程，关闭 TUI 不影响它。不是系统服务，不注册开机自启。见 [定时任务](cron.md) |
+| `sprout serve status` | `[--data-dir DIR]` | 查看常驻服务的运行状态和 PID | 不启动服务，不需要模型密钥 |
+| `sprout serve stop` | `[--data-dir DIR]` | 停止常驻服务，取消进行中的定时任务 | 保留任务表和已写入的记录，不影响其他 TUI 或 stdio 客户端 |
 | `sprout web` | `[--data-dir DIR] [-c \| --resume ID] [--effort 档位] [--addr HOST:PORT] [--open=false]` | 在本机起 WebUI，用浏览器对话 | 默认监听 `127.0.0.1:3939` 并自动打开浏览器，两者的默认值在数据目录的 `webui.jsonc` 里改（首次运行生成），命令行优先。终端打印带登录令牌的地址；端口被占用时报错退出（退出码 1）。设计见 `docs/m4-webui.md` |
 | `sprout models update` | `[--data-dir DIR]` | 从 models.dev 下载模型目录，写入数据目录的 `models.dev.json` | 只在执行时联网；启动时不联网。报告本次配置里哪些模型对得上。重启后生效 |
 | `sprout sessions clean` | `--older-than 时长 [--dry-run] [--data-dir DIR]` | 删除超过这么久没用过的会话（JSONL 连同 `.images/`、`.agents/`），“没用过”按会话文件的修改时间算 | 时长写 `30d`（或 `30`）、`12h`、`90m`；必须写，没有默认值。`--dry-run` 只列出不删。列表和结果写 stdout。没有提问的空会话也会清掉。也可以在 `settings.jsonc` 里设 `cleanupPeriodDays`，启动时自动清理（默认 0，不自动删） |

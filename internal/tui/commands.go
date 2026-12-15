@@ -26,9 +26,10 @@ const helpText = `快捷键
   在对话区按住鼠标左键拖动选中文字，松开自动复制；拖到对话区上下边缘会自动滚动
   按任意键或点击别处取消选中
 
-命令（输入 / 会列出候选：Tab 补全，↑↓ 选择，Enter 执行，Esc 关闭；/effort、/model、/context 的参数也能补全）
+命令（输入 / 会列出候选：Tab 补全，↑↓ 选择，Enter 执行，Esc 关闭；/effort、/model、/context、/cron 的参数也能补全）
   /goal 目标          推进并核验，达成、受阻或满 10 轮即停；/goal status 查看，/goal stop 停止
   /loop 间隔 任务     立即执行，按间隔重复（如 5m）；/loop status 查看，/loop stop 停止
+  /cron               管理定时任务；/cron daily 08:00 搜索 AI 新闻（需 sprout serve start）
   /model              打开模型选择器，切换后保留对话历史；/model 引用 直接切换
   /effort             调整思考程度（档位来自 models.jsonc）；/effort 档位 直接切换，生成中也能改，下次请求生效
   /context            打开上下文占用面板（系统提示词、工具定义、消息、工具结果等各占多少，离压缩线还有多远），任意键关闭
@@ -75,6 +76,9 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 		m.newSessionCmd()
 	case "/goal", "/loop":
 		m.autoCmd(name, strings.TrimSpace(arg))
+	case "/cron":
+		m.follow = true
+		return true, m.cronCmd(strings.TrimSpace(arg))
 	case "/tree":
 		m.follow = true
 		return true, m.treeCmd()

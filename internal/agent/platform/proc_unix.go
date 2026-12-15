@@ -7,7 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
+
+func ConfigureDaemon(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
+
+func LockService(f *os.File) error { return unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) }
 
 // ConfigureCmd 让子进程自成进程组，ctx 取消/超时时向整个进程组发 SIGKILL，
 // 避免 `bash -c "sleep 999 &"` 这类命令留下孤儿进程占着管道。

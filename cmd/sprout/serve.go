@@ -207,6 +207,7 @@ func runServe(ap *app, resume string, stdin io.Reader, stdout, stderr io.Writer)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	srv := rpc.NewServer(&rpcBackend{a: ap}, stdout, ap.log)
+	srv.Cron = cronClient(ap.dataDir, ap.cwd)
 	if ap.input != nil {
 		ap.input.setForward(rpcForward(srv))
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/cron"
 )
 
 // ProtocolVersion 是本协议的版本号，initialize 返回给客户端。字段只增不改时不升级。
@@ -109,9 +110,10 @@ type Info struct {
 
 // Server 在一对读写流上服务一个客户端。同一时刻最多一轮在进行，进行中再 turn/start 返回 busy。
 type Server struct {
-	b   Backend
-	out io.Writer
-	log *slog.Logger
+	Cron cron.Call
+	b    Backend
+	out  io.Writer
+	log  *slog.Logger
 
 	wmu sync.Mutex // 一条消息一行，事件通知和响应来自不同 goroutine，写入必须整行互斥
 
@@ -249,6 +251,32 @@ func (s *Server) handle(line []byte) bool {
 type pending struct{}
 
 func (s *Server) call(id json.RawMessage, method string, params json.RawMessage) (any, func(), *Error) {
+	switch method {
+	case "cron/create", "cron/list", "cron/pause", "cron/resume", "cron/delete", "cron/run", "cron/logs":
+		if s.Cron == nil {
+			return nil, nil, errorf(CodeUnavailable, "当前服务未接入定时任务")
+		}
+		var req cron.Request
+		if err := decodeParams(params, &req); err != nil {
+			return nil, nil, err
+		}
+		result, err := s.Cron(method, req)
+		if err != nil {
+			return nil, nil, errorf(CodeCron, "%v", err)
+		}
+		return result, nil, nil
+	}
+	// 常驻服务的本机管理连接不挂载用户的对话后端，也不接受 turn/* 等方法。
+	if s.b == nil {
+		if method == "serve/status" || method == "serve/stop" {
+			result, err := s.Cron(method, cron.Request{})
+			if err != nil {
+				return nil, nil, errorf(CodeCron, "%v", err)
+			}
+			return result, nil, nil
+		}
+		return nil, nil, errorf(CodeMethodNotFound, "未知管理方法 %q", method)
+	}
 	switch method {
 	case "session/list":
 		return s.listSessions(params)

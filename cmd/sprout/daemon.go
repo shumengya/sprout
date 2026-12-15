@@ -1,0 +1,252 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/shumengya/sprout/internal/agent"
+	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/agent/platform"
+	"github.com/shumengya/sprout/internal/cron"
+	"github.com/shumengya/sprout/internal/rpc"
+)
+
+type serviceEndpoint struct {
+	Port  int    `json:"port"`
+	Token string `json:"token"`
+}
+
+var errNotRunning = errors.New("常驻服务未运行，请先在同一数据目录执行 sprout serve start")
+
+func manageServe(action, dir string, out, errout io.Writer, log *slog.Logger) int {
+	var err error
+	switch action {
+	case "daemon":
+		err = serveDaemon(dir, out, log)
+	case "start":
+		err = startDaemon(dir, out)
+	default:
+		var res cron.Result
+		res, err = cronClient(dir, "")("serve/"+action, cron.Request{})
+		if errors.Is(err, errNotRunning) {
+			fmt.Fprintln(out, "常驻服务未运行")
+			return 0
+		}
+		if err == nil {
+			if action == "stop" {
+				fmt.Fprintln(out, "常驻服务已停止")
+			} else {
+				fmt.Fprintf(out, "常驻服务运行中（PID %d） · 数据目录 %s\n", res.PID, dir)
+			}
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(errout, "错误:", err)
+		return 1
+	}
+	return 0
+}
+
+// 启动握手走独立管道，只有拿到目录锁、读完配置并开始监听后才报告成功。
+func startDaemon(dir string, out io.Writer) error {
+	exe, err := platform.ResolveExecutable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(exe, "serve", "daemon", "--data-dir", dir)
+	platform.ConfigureDaemon(cmd)
+	r, w, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	cmd.Stdout, cmd.Stderr = w, w
+	err = cmd.Start()
+	w.Close()
+	if err != nil {
+		return err
+	}
+	defer cmd.Process.Release()
+	ready := make(chan string, 1)
+	go func() { line, _ := bufio.NewReader(r).ReadString('\n'); ready <- strings.TrimSpace(line) }()
+	select {
+	case line := <-ready:
+		if !strings.HasPrefix(line, "常驻服务已启动") {
+			cmd.Wait()
+			return fmt.Errorf("启动常驻服务失败：%s", line)
+		}
+		fmt.Fprintln(out, line)
+		return nil
+	case <-time.After(10 * time.Second):
+		cmd.Process.Kill()
+		cmd.Wait()
+		return fmt.Errorf("启动常驻服务超时")
+	}
+}
+
+func serveDaemon(dir string, out io.Writer, log *slog.Logger) error {
+	lock, err := os.OpenFile(filepath.Join(dir, "serve.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := platform.LockService(lock); err != nil {
+		return fmt.Errorf("无法独占数据目录，服务可能已在运行：%w", err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	service, err := cron.Open(ctx, dir, func(ctx context.Context, j cron.Job) (string, error) { return runCronJob(ctx, dir, j, log) }, log)
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	ep := serviceEndpoint{Port: ln.Addr().(*net.TCPAddr).Port, Token: rand.Text()}
+	path := filepath.Join(dir, "serve.json")
+	b, err := json.Marshal(ep)
+	if err != nil {
+		return err
+	}
+	if err = os.WriteFile(path, b, 0600); err != nil {
+		return err
+	}
+	defer os.Remove(path)
+	done := make(chan struct{})
+	go func() { service.Serve(); close(done) }()
+	go func() { <-ctx.Done(); ln.Close() }()
+	var clients sync.WaitGroup
+	fmt.Fprintf(out, "常驻服务已启动（PID %d） · 数据目录 %s\n", os.Getpid(), dir)
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			stop()
+			clients.Wait()
+			<-done
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			return err
+		}
+		clients.Go(func() {
+			defer conn.Close()
+			conn.SetDeadline(time.Now().Add(10 * time.Second))
+			r := bufio.NewReader(conn)
+			token, err := r.ReadSlice('\n')
+			if err != nil || string(token) != ep.Token+"\n" {
+				return
+			}
+			srv := rpc.NewServer(nil, conn, log)
+			srv.Cron = func(method string, req cron.Request) (cron.Result, error) {
+				switch method {
+				case "serve/status":
+					return cron.Result{PID: os.Getpid()}, nil
+				case "serve/stop":
+					stop()
+					<-done
+					return cron.Result{}, nil
+				default:
+					return service.Call(method, req)
+				}
+			}
+			// 管理客户端写完请求就半关闭，沿用 stdio 的逐行 JSON-RPC 和 EOF 收尾。
+			_ = srv.Serve(context.Background(), r, 0)
+		})
+	}
+}
+
+func cronClient(dir, cwd string) cron.Call {
+	return func(method string, req cron.Request) (cron.Result, error) {
+		var empty cron.Result
+		data, err := os.ReadFile(filepath.Join(dir, "serve.json"))
+		if errors.Is(err, os.ErrNotExist) {
+			return empty, errNotRunning
+		}
+		if err != nil {
+			return empty, err
+		}
+		var ep serviceEndpoint
+		if err := json.Unmarshal(data, &ep); err != nil {
+			return empty, err
+		}
+		conn, err := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", ep.Port), 2*time.Second)
+		if err != nil {
+			return empty, errNotRunning
+		}
+		defer conn.Close()
+		conn.SetDeadline(time.Now().Add(12 * time.Second))
+		req.Cwd = cwd
+		if _, err = fmt.Fprintln(conn, ep.Token); err != nil {
+			return empty, err
+		}
+		if err = json.NewEncoder(conn).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": req}); err != nil {
+			return empty, err
+		}
+		if err = conn.(*net.TCPConn).CloseWrite(); err != nil {
+			return empty, err
+		}
+		var reply struct {
+			Result cron.Result `json:"result"`
+			Error  *rpc.Error  `json:"error"`
+		}
+		if err = json.NewDecoder(conn).Decode(&reply); err != nil {
+			return empty, fmt.Errorf("常驻服务未响应：%w", err)
+		}
+		if reply.Error != nil {
+			return empty, errors.New(reply.Error.Message)
+		}
+		return reply.Result, nil
+	}
+}
+
+// 每次触发独立装配，不复用交互会话的历史或正在运行的 agent。
+func runCronJob(ctx context.Context, dir string, j cron.Job, log *slog.Logger) (string, error) {
+	if info, err := os.Stat(j.Cwd); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("任务工作目录不可用：%s", j.Cwd)
+	}
+	a, err := buildApp(dir, env{getenv: os.Getenv, cwd: j.Cwd, home: homeDir(), version: version, now: time.Now, detect: platform.DetectShells}, log)
+	if err != nil {
+		return "", err
+	}
+	defer a.close()
+	if a.mcpReady != nil {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-a.mcpReady:
+		}
+		a.applyMCP()
+	}
+	if a.ag == nil {
+		return "", errors.New(a.disabled)
+	}
+	var reason string
+	err = a.ag.Run(ctx, agent.Input{Text: j.Prompt}, event.SinkFunc(func(e event.Event) {
+		if end, ok := e.(event.TurnFinished); ok {
+			reason = end.Reason
+		}
+	}))
+	if err == nil && reason != event.ReasonStop {
+		err = fmt.Errorf("任务中断：%s", reason)
+	}
+	if err == nil {
+		err = a.rec.Err()
+	}
+	return a.rec.Path(), err
+}

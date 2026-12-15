@@ -15,6 +15,7 @@ import (
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/cron"
 )
 
 // Runner 是 TUI 眼中的内核：处理一条输入，过程以事件发给 sink。*agent.Agent 满足它。
@@ -101,6 +102,7 @@ type Price struct {
 
 // Options 是构造 Model 所需的全部输入。
 type Options struct {
+	Cron   cron.Call
 	Runner Runner
 	Info   Info
 	// Disabled 非空表示当前不能发起对话（如缺少 API Key），提交时不会调用 Runner。
@@ -202,6 +204,7 @@ type Model struct {
 	skillPick *skillPicker    // /skills 技能面板；同上
 	toolPick  *toolPicker     // /tools 工具面板；同上
 	treePick  *treePicker     // /tree 会话树面板；同上
+	cronPick  *cronPicker     // /cron 可以在普通对话中查看，不能挡住 MCP 请求
 	popup     *popup          // 确认弹窗：盖在对话区上，打开时独占键盘与鼠标（MCP 输入请求除外）
 	ask       *askState       // MCP 服务端请求输入时的表单；同上，优先级最高
 	askQueue  []*Ask          // 已到达但还没轮到的请求，按先后顺序作答
@@ -467,6 +470,8 @@ func (m *Model) overlay() (string, bool) {
 		return m.treeView(max(m.w, 1)), true
 	case m.ask != nil:
 		return m.askView(max(m.w, 1)), true
+	case m.cronPick != nil:
+		return m.cronView(max(m.w, 1)), true
 	}
 	return "", false
 }

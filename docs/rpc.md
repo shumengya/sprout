@@ -40,6 +40,20 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `effort/list` | 无 | `{current, levels: [{name, detail}], unsupported?}` |
 | `effort/set` | `{name}` | `{effort, notice}`：下一次请求生效 |
 | `shutdown` | 无 | `{}`，随后退出 |
+| `cron/create` | `{schedule, prompt, timezone?}` | 新建定时任务，工作目录取当前服务端的目录 |
+| `cron/list` | 无 | 列出同一数据目录的任务 |
+| `cron/pause` / `cron/resume` | `{id}` | 暂停或恢复后续执行 |
+| `cron/delete` | `{id}` | 删除任务，不删除历史；正在运行时拒绝 |
+| `cron/run` | `{id}` | 立即异步执行一次；已运行时拒绝，不改变日历安排 |
+| `cron/logs` | `{id}` | 最近 20 次执行记录，按时间从早到晚 |
+
+`cron/*` 复用同一数据目录下用 `sprout serve start` 启动的常驻服务。管理操作不占用当前对话轮次；`shutdown` 只结束当前连接对应的 stdio 服务，不停止调度。创建示例：
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"cron/create","params":{"schedule":"daily 08:00","prompt":"搜索今日 AI 新闻","timezone":"Asia/Shanghai"}}
+```
+
+`schedule` 也可直接传 `0 8 * * 1-5` 等五段表达式，语法见 [定时任务](cron.md)。所有方法返回 `{jobs, id?, logs?}`。任务编号 `id` 为正整数，不是 JSON-RPC 请求编号。每项任务含 `id`、`schedule`、`prompt`、`cwd`、`enable`、`running`，有指定时区时带 `timezone`，有下次执行时间时带 `next`。`logs` 非空时每项含 `started`、`finished`，有会话文件时带 `session` 路径，失败时带 `error`。时间为带偏移的 RFC 3339 格式。
 
 `initialize` 的结果：
 
@@ -176,6 +190,7 @@ MCP 服务端可以在工具调用中途向用户要输入（elicitation）或�
 | `-32004` | 要切换的模型或思考档位不存在 |
 | `-32005` | 操作被 `turn/cancel` 取消（目前只有 `session/compact`） |
 | `-32006` | 压缩失败：没有可压缩的对话（含 `keepLast` 时只有一轮），或生成摘要失败；历史保持原样 |
+| `-32007` | 定时任务操作失败：常驻服务未运行、时间无效、编号不存在或任务状态不允许等 |
 
 ## 会话与 MCP
 

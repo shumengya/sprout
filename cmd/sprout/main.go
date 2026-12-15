@@ -101,6 +101,9 @@ func realMain(argv []string, stdin *os.File, stdout, stderr io.Writer) (code int
 	logger, closer := openLogger(config.LogsDir(dataDir), time.Now())
 	log = logger
 	defer closer.Close()
+	if a.serveAction != "" {
+		return manageServe(a.serveAction, dataDir, stdout, stderr, log)
+	}
 
 	// models update 只读配置、拉目录，不需要 API Key，也不该装配 agent、建会话文件。
 	if a.modelsUpdate {
@@ -243,6 +246,7 @@ func runREPL(ap *app, prompt string, images []string, resume string, stdin io.Re
 func runTUI(ap *app, resume string, stderr io.Writer) int {
 	opts := tui.Options{Info: ap.info, Disabled: ap.disabled, Notices: ap.notices, Installer: commandInstaller{}, Updater: autoUpdater{version: version, repo: releaseRepo}, Resources: systemResources(), Git: gitSampler(ap.info.Cwd), MCPChanged: ap.mcpChanged, Statusline: ap.statusline,
 		ClipboardImage: platform.ClipboardImage}
+	opts.Cron = cronClient(ap.dataDir, ap.cwd)
 	// 后台连接结束后由 TUI 在空闲时调用 applyMCP，把工具接进 agent 并刷新信息栏。
 	if ap.mcpReady != nil {
 		opts.MCPReady = ap.mcpReady

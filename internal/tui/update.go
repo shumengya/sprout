@@ -83,7 +83,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.PasteMsg:
-		if m.popup != nil || m.pasteIntoBrowser(msg.Content) || m.pasteIntoSkills(msg.Content) {
+		if m.popup != nil || m.cronPick != nil || m.pasteIntoBrowser(msg.Content) || m.pasteIntoSkills(msg.Content) {
 			return m, nil
 		}
 		// 剪贴板里只有图片时，有的终端拦下 Ctrl+V 后送来一次空粘贴：这时去读剪贴板里的图片。
@@ -141,6 +141,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case treeLoadedMsg:
 		m.onTreeLoaded(msg)
+		m.refresh()
+		return m, nil
+	case cronMsg:
+		m.onCron(msg)
 		m.refresh()
 		return m, nil
 
@@ -277,6 +281,11 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if handled, cmd := m.treeKey(k); handled { // 会话树面板同上
+		m.refresh()
+		return m, cmd
+	}
+	if m.cronPick != nil {
+		cmd := m.cronKey(k.String())
 		m.refresh()
 		return m, cmd
 	}
