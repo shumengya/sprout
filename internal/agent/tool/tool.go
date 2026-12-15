@@ -21,6 +21,7 @@ type Result struct {
 	ExitCode  int
 	Truncated bool
 	TimedOut  bool
+	Hint      string // 给模型的诊断建议，不改写进程原始输出。
 	Duration  time.Duration
 	// Images 是随结果一起交给模型的图片（如 MCP 工具返回的截图），接在 ForModel 的文本之后。
 	Images []Image
@@ -56,6 +57,9 @@ func (r Result) ForModel() string {
 	fmt.Fprintf(&b, "truncated: %t\n", r.Truncated)
 	if r.TimedOut {
 		b.WriteString("timed_out: true（命令超时被终止）\n")
+	}
+	if r.Hint != "" {
+		fmt.Fprintf(&b, "hint: %s\n", r.Hint)
 	}
 	if r.Stdout == "" && r.Stderr == "" {
 		b.WriteString("\n(无输出)\n")

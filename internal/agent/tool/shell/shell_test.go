@@ -16,6 +16,27 @@ import (
 // 这样 Run 的测试不依赖任何外部 shell，在所有平台上行为一致。
 const helperEnv = "SPROUT_SHELL_TEST_HELPER"
 
+func TestFailureHints(t *testing.T) {
+	for _, tc := range []struct {
+		out  Output
+		want string
+	}{
+		{Output{TimedOut: true, ExitCode: -1}, "限时终止"},
+		{Output{ExitCode: 1, Stderr: "SyntaxError: unexpected character after line continuation character"}, "stdin"},
+		{Output{ExitCode: 1, Stderr: "ParserError: line 1"}, "PowerShell"},
+		{Output{ExitCode: 2, Stderr: "bash: syntax error near unexpected token"}, "括号"},
+		{Output{ExitCode: 127, Stderr: "bash: xyz: command not found"}, "PATH"},
+		{Output{ExitCode: 255, Stderr: "ssh: Connection reset by peer"}, "连接"},
+		{Output{ExitCode: 1}, ""},
+		{Output{ExitCode: 1, Stderr: "test failed"}, ""},
+		{Output{Stderr: "ParserError: example"}, ""},
+	} {
+		if got := tc.out.Hint(); (tc.want == "" && got != "") || !strings.Contains(got, tc.want) {
+			t.Errorf("%+v: 期望 %q，得到 %q", tc.out, tc.want, got)
+		}
+	}
+}
+
 func TestMain(m *testing.M) {
 	if mode := os.Getenv(helperEnv); mode != "" {
 		helperMain(mode)

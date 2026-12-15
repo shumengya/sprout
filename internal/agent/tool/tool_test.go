@@ -47,6 +47,7 @@ func TestResultForModel(t *testing.T) {
 		Command:   "ls",
 		Stdout:    "a\nb",
 		Stderr:    "warn",
+		Hint:      "检查部分结果",
 		ExitCode:  2,
 		Truncated: true,
 		TimedOut:  true,
@@ -54,7 +55,7 @@ func TestResultForModel(t *testing.T) {
 	}.ForModel()
 
 	for _, want := range []string{
-		"command: ls", "exit_code: 2", "truncated: true", "timed_out: true",
+		"command: ls", "exit_code: 2", "truncated: true", "timed_out: true", "hint: 检查部分结果",
 		"--- stdout ---\na\nb\n", "--- stderr ---\nwarn\n", "1.5s",
 	} {
 		if !strings.Contains(out, want) {

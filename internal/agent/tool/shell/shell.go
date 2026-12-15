@@ -50,6 +50,30 @@ type Output struct {
 	Duration  time.Duration
 }
 
+// Hint 只对明确的错误特征给出建议，不能从复合命令的退出码判断哪一步失败。
+func (o Output) Hint() string {
+	if o.TimedOut {
+		return "命令已被限时终止，先检查是否已有部分结果，缩小范围或拆分任务；不要直接重复有副作用的操作。"
+	}
+	if o.ExitCode <= 0 {
+		return ""
+	}
+	s := strings.ToLower(o.Stderr)
+	switch {
+	case strings.Contains(s, "syntaxerror: unexpected character after line continuation character"):
+		return "Python 可能收到了多余的转义符。用 uv run python -X utf8 -，把源码放进 stdin 参数，不要再拼进 -c。"
+	case strings.Contains(s, "parsererror:"), strings.Contains(s, "parsererror,"):
+		return "PowerShell 解析出错。检查引号、括号和变量后的冒号（${name}:），不要使用 Bash 的 <<EOF。"
+	case strings.Contains(s, "syntax error near unexpected token"), strings.Contains(s, "unexpected eof while looking for matching"):
+		return "检查脚本中的引号和括号是否配对。多行脚本可让解释器直接读取 stdin 参数。"
+	case strings.Contains(s, ": command not found"), strings.Contains(s, "commandnotfoundexception"), strings.Contains(s, "is not recognized as a name of a cmdlet"):
+		return "未找到命令，先用 command -v 或 Get-Command 核对程序名和 PATH。"
+	case strings.Contains(s, "connection refused"), strings.Contains(s, "connection reset by"), strings.Contains(s, "connection timed out"), strings.Contains(s, "could not resolve host"):
+		return "连接或地址解析失败，先核对目标地址和服务状态；断连不代表远端操作未执行。"
+	}
+	return ""
+}
+
 // Run 执行一次进程并等它结束。
 //
 //   - 非零退出码、超时：正常返回 Output，err 为 nil。

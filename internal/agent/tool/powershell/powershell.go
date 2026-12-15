@@ -76,6 +76,7 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	})
 	return tool.Result{
 		Command:   args.Command,
+		Hint:      out.Hint(),
 		Stdout:    out.Stdout,
 		Stderr:    out.Stderr,
 		ExitCode:  out.ExitCode,
