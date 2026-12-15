@@ -151,6 +151,18 @@ func TestPowerShellTimeoutKillsTree(t *testing.T) {
 	})
 }
 
+func TestPowerShellStdinIsLiteral(t *testing.T) {
+	eachEdition(t, func(t *testing.T, tl *Tool, _ string) {
+		input := "中文 '$HOME' \"$x\"\nsecond\\line"
+		cmd := `[Console]::Write([IO.StreamReader]::new([Console]::OpenStandardInput()).ReadToEnd())`
+		raw, _ := json.Marshal(map[string]string{"command": cmd, "stdin": input})
+		res, err := tl.Run(context.Background(), raw)
+		if err != nil || res.ExitCode != 0 || res.Stdout != input || res.Command != cmd {
+			t.Fatalf("stdin 应原样传入，不拼进命令: %+v, %v", res, err)
+		}
+	})
+}
+
 func TestPowerShellStdinIsEmpty(t *testing.T) {
 	eachEdition(t, func(t *testing.T, tl *Tool, _ string) {
 		res, err := tl.Run(context.Background(), args("[Console]::In.ReadToEnd().Length", 10))

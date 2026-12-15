@@ -50,7 +50,10 @@ export function commandOf(args: string): string {
   try {
     const a = JSON.parse(args) as Record<string, unknown>;
     const str = (k: string) => (typeof a[k] === "string" ? (a[k] as string).trim() : "");
-    if (str("command")) return str("command");
+    if (str("command")) {
+      const input = typeof a.stdin === "string" ? a.stdin : "";
+      return input ? `${str("command")}\n--- stdin ---\n${input}` : str("command");
+    }
     if (str("path")) return str("path");
     if (str("description")) return str("agent") ? `${str("agent")}: ${str("description")}` : str("description");
   } catch {

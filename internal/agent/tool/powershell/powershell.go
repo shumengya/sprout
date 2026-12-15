@@ -46,7 +46,7 @@ func (t *Tool) Description() string {
 	b.WriteString("对原生程序（git、node 等）不要用 2>&1，它会把 stderr 包成 ErrorRecord；直接读取返回的 stderr 即可。")
 	b.WriteString("命令失败时退出码通常是 1，不一定等于原生程序自己的退出码。")
 	b.WriteString("每次调用都是全新的进程：工作目录固定为启动目录，Set-Location、变量等状态不会保留到下一次调用。")
-	b.WriteString("不接管 stdin，不要运行需要交互输入的命令；输出超过 50KB 时只返回开头和结尾，完整输出存进文件，截断标记里写着路径，需要时用 read 或 grep 查看；默认超时 120 秒。")
+	b.WriteString("多行 Python 用 python - 读取 stdin 参数，不要用 Bash 的 <<EOF。PowerShell 字符串里的双引号不用反斜杠转义，变量后紧跟冒号时写 ${name}:。不支持交互输入；输出超过 50KB 时只返回开头和结尾，完整输出存进文件，截断标记里写着路径，需要时用 read 或 grep 查看；默认超时 120 秒。")
 	return b.String()
 }
 
@@ -69,6 +69,7 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	out, err := shell.Run(ctx, shell.Options{
 		Path:     t.sh.Path,
 		Args:     []string{"-NoProfile", "-NonInteractive", "-Command", Preamble() + args.Command},
+		Stdin:    args.Stdin,
 		Dir:      t.dir,
 		Timeout:  timeout,
 		SavePath: tool.SavePathFrom(ctx),

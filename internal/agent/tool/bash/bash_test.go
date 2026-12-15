@@ -85,6 +85,16 @@ func TestBashTimeout(t *testing.T) {
 	}
 }
 
+func TestBashStdinIsLiteral(t *testing.T) {
+	tl, _ := realBash(t)
+	input := "中文 '$HOME' \"$x\"\nsecond\\line"
+	raw, _ := json.Marshal(map[string]string{"command": "cat", "stdin": input})
+	res, err := tl.Run(context.Background(), raw)
+	if err != nil || res.ExitCode != 0 || res.Stdout != input || res.Command != "cat" {
+		t.Fatalf("stdin 应原样传入，不拼进命令: %+v, %v", res, err)
+	}
+}
+
 func TestBashStdinIsEmpty(t *testing.T) {
 	tl, _ := realBash(t)
 	res, err := tl.Run(context.Background(), args("cat | wc -c", 10))

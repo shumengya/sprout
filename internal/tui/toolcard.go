@@ -21,12 +21,16 @@ const previewMax = 8
 func commandOf(args string) string {
 	var a struct {
 		Command     string `json:"command"`
+		Stdin       string `json:"stdin"`
 		Path        string `json:"path"`
 		Description string `json:"description"`
 		Agent       string `json:"agent"`
 	}
 	if json.Unmarshal([]byte(args), &a) == nil {
 		if strings.TrimSpace(a.Command) != "" {
+			if a.Stdin != "" {
+				return a.Command + "\n--- stdin ---\n" + a.Stdin
+			}
 			return a.Command
 		}
 		if strings.TrimSpace(a.Path) != "" {

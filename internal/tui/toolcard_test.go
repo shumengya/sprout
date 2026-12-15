@@ -134,10 +134,11 @@ func TestExpandedMultilineCommandIsFullyShown(t *testing.T) {
 
 func TestCommandOfFallsBackToRawArgs(t *testing.T) {
 	cases := map[string]string{
-		`{"command":"ls -la"}`: "ls -la",
-		`{"cmd":"x"}`:          `{"cmd":"x"}`,
-		`not json`:             "not json",
-		`{"command":"  "}`:     `{"command":"  "}`,
+		`{"command":"ls -la"}`:               "ls -la",
+		`{"command":"cat","stdin":"  a\nb"}`: "cat\n--- stdin ---\n  a\nb",
+		`{"cmd":"x"}`:                        `{"cmd":"x"}`,
+		`not json`:                           "not json",
+		`{"command":"  "}`:                   `{"command":"  "}`,
 	}
 	for in, want := range cases {
 		if got := commandOf(in); got != want {

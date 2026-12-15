@@ -43,6 +43,15 @@ const completed = (content: string, toolCalls: { id: string; name: string; argum
 const kinds = (entries: Entry[]) => entries.map((e) => e.kind);
 
 describe("transcript reducer", () => {
+  it("命令结束后仍能展开查看 stdin 的原始缩进", () => {
+    const args = JSON.stringify({ command: "cat", stdin: "  a\nb" });
+    const t = applyEvents(emptyTranscript(), [
+      { kind: "tool.requested", id: "c1", name: "bash", arguments: args },
+      { kind: "tool.finished", background: false, ...result("c1", { command: "cat" }) },
+    ], 1000);
+    expect(t.entries[0]).toMatchObject({ command: "cat\n--- stdin ---\n  a\nb" });
+  });
+
   it("一轮完整的对话：思维链、工具、回答、统计行", () => {
     let t = emptyTranscript();
     t = applyEvents(t, [{ kind: "turn.started", prompt: "看看目录", images: [] }], 1000);
