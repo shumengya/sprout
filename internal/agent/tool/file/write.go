@@ -25,7 +25,7 @@ func (t *Write) Parallel() bool { return false }
 func (t *Write) Description() string {
 	return "创建或覆盖一个文本文件，内容完全由 content 决定（不会追加到原内容后面）。\n" +
 		"相对路径相对启动时的工作目录；缺失的父目录会自动创建。\n" +
-		"修改已有文件的局部内容时，先用 read 读出原文，改好后整份写回；需要追加、替换、拼接等复杂操作时改用 bash / powershell 工具。\n" +
+		"局部修改已有文件时，先用 read 读出原文，优先使用 edit（如可用）。\n" +
 		"目标已存在且是目录时失败；写入先写临时文件再替换，不会留下半截文件。"
 }
 
@@ -47,8 +47,8 @@ func (t *Write) Parameters() json.RawMessage {
 }
 
 type writeArgs struct {
-	Path    string `json:"path"`
-	Content string `json:"content"`
+	Path    string  `json:"path"`
+	Content *string `json:"content"`
 }
 
 func (t *Write) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error) {
@@ -58,6 +58,10 @@ func (t *Write) Run(ctx context.Context, raw json.RawMessage) (tool.Result, erro
 			return tool.Result{}, fmt.Errorf("参数不是有效的 JSON 对象: %w", err)
 		}
 	}
+	if a.Content == nil {
+		return tool.Result{}, fmt.Errorf("参数 content 必须是字符串；写入空文件请显式传空字符串")
+	}
+	content := *a.Content
 	start := time.Now()
 	abs, err := resolve(t.dir, a.Path)
 	if err != nil {
@@ -87,7 +91,7 @@ func (t *Write) Run(ctx context.Context, raw json.RawMessage) (tool.Result, erro
 		}
 	}
 
-	if err := WriteAtomic(abs, a.Content, fileMode(abs)); err != nil {
+	if err := WriteAtomic(abs, content, fileMode(abs)); err != nil {
 		return tool.Result{}, err
 	}
 
@@ -95,15 +99,15 @@ func (t *Write) Run(ctx context.Context, raw json.RawMessage) (tool.Result, erro
 	if existed {
 		action = "覆盖"
 	}
-	lines := len(splitLines(a.Content))
+	lines := len(splitLines(content))
 	res := tool.Result{
 		Command:  "write " + abs,
-		Stdout:   fmt.Sprintf("已%s %s：%d 行，%d 字节", action, abs, lines, len(a.Content)),
+		Stdout:   fmt.Sprintf("已%s %s：%d 行，%d 字节", action, abs, lines, len(content)),
 		Duration: time.Since(start),
 	}
 	if diffable {
-		res.Change = fileChange(abs, before, a.Content, !existed)
-		res.Stdout = fmt.Sprintf("已%s %s，%s：现在 %d 行，%d 字节", action, abs, changeSummary(res.Change), lines, len(a.Content))
+		res.Change = fileChange(abs, before, content, !existed)
+		res.Stdout = fmt.Sprintf("已%s %s，%s：现在 %d 行，%d 字节", action, abs, changeSummary(res.Change), lines, len(content))
 	}
 	return res, nil
 }

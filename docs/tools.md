@@ -131,6 +131,8 @@
 
 ## 内置工具
 
+`write` 的 `content` 和 `edit` 每条修改的 `new_string` 必须显式传字符串。空字符串表示写空文件或删除匹配片段；漏传或传 `null` 都会拒绝整次写入。
+
 | 工具 | 参数 | 说明 |
 | --- | --- | --- |
 | `bash` | `command`、`timeout_seconds` | 执行 bash 命令；Windows 上需要真实的 Git Bash / MSYS2 / Cygwin |

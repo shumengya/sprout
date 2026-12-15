@@ -30,7 +30,7 @@ func (t *Edit) Name() string { return "edit" }
 func (t *Edit) Parallel() bool { return false }
 
 func (t *Edit) Description() string {
-	return "按原文片段修改一个已有文件：把 old_string 换成 new_string，文件其余部分原样保留。\n" +
+	return "按原文片段修改一个已有文件。单处传 path、old_string、new_string；多处只传 path 和 edits。每处都要给出不同的原文和新内容，删除片段时显式传空字符串作为 new_string。\n" +
 		"同一文件要改多处时，把它们全部放进 edits 数组一次提交，不要一处调用一次。每条都对照修改前的原文匹配（不是上一条改完的结果），彼此不能重叠；任何一条失败整批都不写入，报错会指出是第几条。\n" +
 		"相隔只有几行的改动合成一条：old_string 覆盖整片区域，new_string 给出改好后的整片，比逐行拆开更少出错。\n" +
 		"old_string 必须和文件内容逐字相同（含缩进），不要带上 read 输出里的行号；默认还必须在文件里唯一，不唯一时扩大上下文，或按需设 replace_all 替换全部。\n" +
@@ -52,7 +52,7 @@ func (t *Edit) Parameters() json.RawMessage {
     },
     "new_string": {
       "type": "string",
-      "description": "只改一处时用：替换成的新内容。"
+      "description": "只改一处时必填：替换成的新内容。删除片段传空字符串，不可省略或传 null。"
     },
     "replace_all": {
       "type": "boolean",
@@ -60,7 +60,7 @@ func (t *Edit) Parameters() json.RawMessage {
     },
     "edits": {
       "type": "array",
-      "description": "同一文件的多处修改，一次全部应用。每条都对照修改前的原文匹配，彼此不能重叠。",
+      "description": "直接传对象数组，不要传字符串或 null 元素。每条都对照原文匹配，彼此不能重叠，省去没有变化的条目。",
       "items": {
         "type": "object",
         "properties": {
@@ -77,21 +77,19 @@ func (t *Edit) Parameters() json.RawMessage {
 }
 
 type editOp struct {
-	OldString  string `json:"old_string"`
-	NewString  string `json:"new_string"`
-	ReplaceAll bool   `json:"replace_all"`
+	OldString  string  `json:"old_string"`
+	NewString  *string `json:"new_string"`
+	ReplaceAll bool    `json:"replace_all"`
 }
 
 type editArgs struct {
-	Path       string          `json:"path"`
-	OldString  string          `json:"old_string"`
-	NewString  string          `json:"new_string"`
-	ReplaceAll bool            `json:"replace_all"`
-	Edits      json.RawMessage `json:"edits"`
+	Path string `json:"path"`
+	editOp
+	Edits json.RawMessage `json:"edits"`
 }
 
 // ops 把两种写法统一成一组修改。
-func (a editArgs) ops() ([]editOp, error) {
+func (a editArgs) ops() ([]*editOp, error) {
 	raw := a.Edits
 	// 一些模型会把嵌套数组再编码成一个 JSON 字符串传过来，这里拆一层，免得它退回一处一调。
 	if len(raw) > 0 && raw[0] == '"' {
@@ -101,17 +99,17 @@ func (a editArgs) ops() ([]editOp, error) {
 		}
 		raw = json.RawMessage(s)
 	}
-	var edits []editOp
+	var edits []*editOp
 	if len(raw) > 0 && string(raw) != "null" {
 		if err := json.Unmarshal(raw, &edits); err != nil {
-			return nil, fmt.Errorf("参数 edits 必须是 {old_string, new_string, replace_all} 对象组成的数组: %w", err)
+			return nil, fmt.Errorf("参数 edits 必须是对象数组，不要把数组编码成字符串。示例：[{\"old_string\":\"原文\",\"new_string\":\"新内容\"}]：%w", err)
 		}
 	}
 	if len(edits) == 0 {
-		return []editOp{{OldString: a.OldString, NewString: a.NewString, ReplaceAll: a.ReplaceAll}}, nil
+		return []*editOp{&a.editOp}, nil
 	}
-	if a.OldString != "" || a.NewString != "" {
-		return nil, fmt.Errorf("old_string / new_string 与 edits 只能用一种：多处修改全部放进 edits")
+	if a.OldString != "" || a.NewString != nil {
+		return nil, fmt.Errorf("old_string / new_string 与 edits 只能用一种：单处请省略 edits，多处请只传 path 和 edits")
 	}
 	return edits, nil
 }
@@ -137,11 +135,17 @@ func (t *Edit) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	}
 	batch := len(ops) > 1
 	for i, op := range ops {
-		if op.OldString == "" {
-			return tool.Result{}, fmt.Errorf("参数 %sold_string 不能为空", label(batch, i))
+		if op == nil {
+			return tool.Result{}, fmt.Errorf(`edits 第 %d 条是 null，应为 {"old_string":"原文","new_string":"新内容"}；只改一处可省略 edits，直接传 path、old_string 和 new_string`, i+1)
 		}
-		if op.OldString == op.NewString {
-			return tool.Result{}, fmt.Errorf("%sold_string 与 new_string 相同，没有要改的内容", label(batch, i))
+		if op.OldString == "" {
+			return tool.Result{}, fmt.Errorf("参数 %sold_string 不能为空，请从 read 结果中选取要替换的原文；新建文件用 write", label(batch, i))
+		}
+		if op.NewString == nil {
+			return tool.Result{}, fmt.Errorf("参数 %snew_string 必须是字符串；删除片段请显式传空字符串", label(batch, i))
+		}
+		if op.OldString == *op.NewString {
+			return tool.Result{}, fmt.Errorf("%sold_string 与 new_string 相同，没有要改的内容。文件未修改，请只提交有变化的条目", label(batch, i))
 		}
 	}
 	abs, err := resolve(t.dir, a.Path)
@@ -184,7 +188,7 @@ func (t *Edit) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	}
 	var spans []span
 	for i, op := range ops {
-		old, repl := norm(op.OldString), norm(op.NewString)
+		old, repl := norm(op.OldString), norm(*op.NewString)
 		found := matches(text, old)
 		switch {
 		case len(found) == 0:

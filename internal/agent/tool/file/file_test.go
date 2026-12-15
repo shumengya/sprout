@@ -233,6 +233,34 @@ func TestWriteRejectsDirectoryAndEmptyPath(t *testing.T) {
 	}
 }
 
+func TestMissingContentDoesNotDeleteText(t *testing.T) {
+	p := writeTemp(t, "keep.txt", "keep me")
+	dir := filepath.Dir(p)
+	for _, value := range []string{"", `,"content":null`} {
+		_, err := NewWrite(dir).Run(context.Background(), json.RawMessage(`{"path":"keep.txt"`+value+`}`))
+		if err == nil || !strings.Contains(err.Error(), "content") {
+			t.Errorf("漏填 content 应拒绝写入，得到 %v", err)
+		}
+	}
+	for _, value := range []string{"", `,"new_string":null`} {
+		_, err := NewEdit(dir).Run(context.Background(), json.RawMessage(`{"path":"keep.txt","old_string":"keep"`+value+`}`))
+		if err == nil || !strings.Contains(err.Error(), "new_string") {
+			t.Errorf("漏填 new_string 应拒绝编辑，得到 %v", err)
+		}
+	}
+	if got, err := os.ReadFile(p); err != nil || string(got) != "keep me" {
+		t.Fatalf("漏填参数后原文改变: %q, %v", got, err)
+	}
+	_, err := NewEdit(dir).Run(context.Background(), json.RawMessage(`{"path":"keep.txt","old_string":" me","new_string":""}`))
+	if got, readErr := os.ReadFile(p); err != nil || readErr != nil || string(got) != "keep" {
+		t.Fatalf("显式空串应能删除片段: %q, %v, %v", got, err, readErr)
+	}
+	_, err = NewWrite(dir).Run(context.Background(), json.RawMessage(`{"path":"keep.txt","content":""}`))
+	if got, readErr := os.ReadFile(p); err != nil || readErr != nil || len(got) != 0 {
+		t.Fatalf("显式空串应能清空文件: %q, %v, %v", got, err, readErr)
+	}
+}
+
 func TestWriteLeavesNoTempFileOnSuccess(t *testing.T) {
 	dir := t.TempDir()
 	w := NewWrite(dir)
@@ -392,6 +420,11 @@ func TestEditBatchFailsAtomically(t *testing.T) {
 		`[{"old_string":"one","new_string":"1"},{"old_string":"two","new_string":"two"}]`:    "edits 第 2 条的 old_string 与 new_string 相同",
 		`[{"old_string":"one","new_string":"1"},{"old_string":"","new_string":"x"}]`:         "edits 第 2 条的 old_string 不能为空",
 		`[{"old_string":"one","new_string":"1"},{"old_string":"one","new_string":"uno"}]`:    "有重叠",
+		`[{"old_string":"one","new_string":"1"},{"old_string":"two"}]`:                       "第 2 条的 new_string",
+		`[{"old_string":"one","new_string":"1"},{"old_string":"two","new_string":null}]`:     "第 2 条的 new_string",
+		`[null]`: "第 1 条是 null",
+		`[{"old_string":"one","new_string":"1"},null]`: "第 2 条是 null",
+		`"[{bad]"`:             "不要把数组编码成字符串",
 		`{"old_string":"one"}`: "必须是",
 	}
 	for edits, want := range cases {
