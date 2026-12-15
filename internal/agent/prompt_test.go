@@ -50,6 +50,14 @@ func TestPromptSingleShellHasNoPreferenceLine(t *testing.T) {
 	}
 }
 
+func TestPromptSearchTools(t *testing.T) {
+	for _, name := range []string{"glob", "grep"} {
+		if !strings.Contains(promptFor(name), "优先用 "+name) || strings.Contains(promptFor("read"), "优先用 "+name) {
+			t.Errorf("应仅在启用 %s 时建议使用它", name)
+		}
+	}
+}
+
 func TestPromptWithoutToolsAdmitsLimits(t *testing.T) {
 	p := promptFor()
 	if !strings.Contains(p, "没有可用的终端工具") || strings.Contains(p, "无状态") {

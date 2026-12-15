@@ -13,6 +13,8 @@ const (
 	ToolBash       = "bash"
 	ToolPowerShell = "powershell"
 	ToolRead       = "read"
+	ToolGlob       = "glob"
+	ToolGrep       = "grep"
 	ToolWrite      = "write"
 	ToolEdit       = "edit"
 	ToolDelete     = "delete"
@@ -20,7 +22,7 @@ const (
 )
 
 // KnownTools 是全部内置工具，顺序即模板与校验提示里的顺序。
-var KnownTools = []string{ToolBash, ToolPowerShell, ToolRead, ToolWrite, ToolEdit, ToolDelete, ToolAgent}
+var KnownTools = []string{ToolBash, ToolPowerShell, ToolRead, ToolGlob, ToolGrep, ToolWrite, ToolEdit, ToolDelete, ToolAgent}
 
 // 外部工具的 exec.shell 取值。
 const (

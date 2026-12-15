@@ -21,7 +21,7 @@
 
 - 工具名：字母开头，后接字母、数字、`_`、`-`，最长 64 字符。模型把它当函数名用。
 - 没写出的工具视为**未注册**；`enable: false` 或省略 `enable` 同样不启用。
-- 内置工具（`bash`、`powershell`、`read`、`write`、`edit`、`delete`、`agent`）由程序实现，`description` / `parameters`
+- 内置工具（`bash`、`powershell`、`read`、`glob`、`grep`、`write`、`edit`、`delete`、`agent`）由程序实现，`description` / `parameters`
   只覆盖默认值，省略即用内置值。`parameters` 同样要满足 `type: "object"`，写错启动即报错。
   `agent` 派出子代理，子代理的类型不在这里配置，见 `docs/subagents.md`；覆盖它的 `parameters` 时要保留 `prompt`、`description`、`agent` 三个字段名。
   `bash` / `powershell` 覆盖描述时，程序仍会在末尾追加
@@ -42,7 +42,7 @@
 - 结束后才轮到排在它后面的调用。
 
 内置的 `write`、`edit`、`delete` 声明为不可并行，两个调用并发改同一个文件会互相覆盖。`bash`、`powershell`、
-`read`、`agent`、外部工具和 MCP 工具默认可并行。`tools.jsonc` 里的 `parallel` 可以覆盖工具自己的声明，
+`read`、`glob`、`grep`、`agent`、外部工具和 MCP 工具默认可并行。`tools.jsonc` 里的 `parallel` 可以覆盖工具自己的声明，
 比如给会改共享状态的外部工具写 `"parallel": false`。无论怎样调度，历史里的工具结果始终按调用顺序排列。
 
 ## 后台执行
@@ -131,6 +131,8 @@
 
 ## 内置工具
 
+`glob` 和 `grep` 需要 PATH 中的 `rg`（ripgrep），不经过 shell。旧配置可在 `/tools` 中分别启用。默认从工作目录递归查找，按 rg 的忽略规则及显式 glob 筛选。未命中会正常返回“没有匹配结果”，无效正则、路径错误等仍报告失败。输出沿用 shell 的截断、完整输出保存与取消机制。
+
 `bash` 和 `powershell` 可用 `stdin` 一次性传入 UTF-8 文本，不额外添加换行，不连接用户终端。省略时命令读到 EOF。让程序从标准输入读脚本，可避免多层引号转义，例如：
 
 ```json
@@ -144,6 +146,8 @@
 | 工具 | 参数 | 说明 |
 | --- | --- | --- |
 | `bash` | `command`、`stdin`、`timeout_seconds` | 执行 bash 命令；Windows 上需要真实的 Git Bash / MSYS2 / Cygwin |
+| `glob` | `pattern`、`path` | 按通配符查找文件，如 `{"pattern":"**/*_test.go","path":"internal"}` |
+| `grep` | `pattern`、`path`、`glob`、`literal`、`ignore_case` | 按行搜索正则，返回文件名与行号；如 `{"pattern":"New(","literal":true,"glob":"*.go"}` |
 | `powershell` | `command`、`stdin`、`timeout_seconds` | 执行 PowerShell 命令；优先 `pwsh` 7+，回退 5.1 |
 | `read` | `path`、`offset`、`limit` | 按行读文本文件：默认从第 1 行读 2000 行，行号随内容返回。文件头是图片时（png / jpeg / gif / webp，不看扩展名）按识图的缩放规则作为图片附在结果里，结果文本写明是否缩小过；当前模型没标 `vision` 时模型只看到占位说明 |
 | `write` | `path`、`content` | 创建或覆盖文本文件，自动建父目录，先写临时文件再原子替换。结果写明新增、删除了多少行；界面的工具卡片显示带行号的 diff（覆盖前原文是二进制或超过 10MB 时没有 diff） |

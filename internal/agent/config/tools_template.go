@@ -67,6 +67,10 @@ const ToolsTemplate = `// Sprout 工具配置（JSONC：支持 // 和 /* */ 注�
       // }
     },
 
+    // glob 按通配符找文件，grep 搜索内容。两者都需要 PATH 中的 rg（ripgrep）。
+    "glob": { "enable": true },
+    "grep": { "enable": true },
+
     // write：写入（覆盖）文本文件，自动创建缺失的父目录。
     "write": { "enable": true },
 
@@ -82,7 +86,7 @@ const ToolsTemplate = `// Sprout 工具配置（JSONC：支持 // 和 /* */ 注�
     // 同一次回复里的多个 agent 调用并行执行；子代理不能再派子代理。
     // 它默认可以转入后台（background 为 true）：主代理先派出子代理、接着做别的，报告之后自动送达。
     // 不想让模型这样用就写 "background": false。
-    // 内置 general（全部工具）与 explore（只读：read + shell）两种类型；
+    // 内置 general（全部工具）与 explore（只读：read + glob + grep + shell）两种类型；
     // 自定义类型写成 Markdown 放在 <数据目录>/agents/ 或 <工作目录>/.sprout/agents/，见 docs/subagents.md。
     "agent": { "enable": true },
 

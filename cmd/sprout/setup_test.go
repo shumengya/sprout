@@ -21,7 +21,7 @@ import (
 // 路径是否真实存在无所谓：这里只验证注册了哪些工具，不会执行它们。
 func shellSet(bashOK, psOK bool) func(string, string) platform.Shells {
 	return func(string, string) platform.Shells {
-		var s platform.Shells
+		s := platform.Shells{Ripgrep: "/fake/rg"}
 		if bashOK {
 			s.Bash = &platform.Shell{Kind: platform.KindBash, Path: "/fake/bash", Label: "Git Bash"}
 		} else {
@@ -101,7 +101,7 @@ func TestFirstRunCreatesTemplateAndDisablesWithGuidance(t *testing.T) {
 	}
 	// 即使不能对话，工具检测结果仍要展示给用户。顺序由 tools.jsonc 的已知工具列表决定，
 	// 外部工具（模板里的 ls 示例）排在内置工具之后。
-	if toolNames(a) != "bash,powershell,read,write,edit,delete,agent,ls" {
+	if toolNames(a) != "bash,powershell,read,glob,grep,write,edit,delete,agent,ls" {
 		t.Errorf("工具 = %q", toolNames(a))
 	}
 }
@@ -160,7 +160,7 @@ func TestEnvKeyEnablesAgentWithToolsAndPrompt(t *testing.T) {
 	if a.ag == nil || a.rec == nil || a.disabled != "" {
 		t.Fatalf("环境变量里有 Key 应可对话: disabled=%q", a.disabled)
 	}
-	if a.sel.Ref() != "deepseek/deepseek-flash" || toolNames(a) != "bash,powershell,read,write,edit,delete,agent,ls" {
+	if a.sel.Ref() != "deepseek/deepseek-flash" || toolNames(a) != "bash,powershell,read,glob,grep,write,edit,delete,agent,ls" {
 		t.Errorf("sel=%s tools=%s", a.sel.Ref(), toolNames(a))
 	}
 	// 首次运行但 Key 已就绪：不禁用，只在启动提示里说明生成的配置文件位置（状态栏与模型）。
@@ -181,11 +181,11 @@ func TestOnlyAvailableToolsAreRegistered(t *testing.T) {
 		wantTools   string
 		wantUnavail string
 	}{
-		{"两者都有", true, true, "bash,powershell,read,write,edit,delete,agent,ls", ""},
-		{"只有 powershell", false, true, "powershell,read,write,edit,delete,agent",
+		{"两者都有", true, true, "bash,powershell,read,glob,grep,write,edit,delete,agent,ls", ""},
+		{"只有 powershell", false, true, "powershell,read,glob,grep,write,edit,delete,agent",
 			"bash 已在 tools.jsonc 启用，但本机不可用：未找到 Git Bash|ls 需要 bash，但本机不可用：未找到 Git Bash"},
-		{"只有 bash", true, false, "bash,read,write,edit,delete,agent,ls", "powershell 已在 tools.jsonc 启用，但本机不可用：未找到 PowerShell"},
-		{"都没有", false, false, "read,write,edit,delete,agent", "bash 已在 tools.jsonc 启用，但本机不可用：未找到 Git Bash|" +
+		{"只有 bash", true, false, "bash,read,glob,grep,write,edit,delete,agent,ls", "powershell 已在 tools.jsonc 启用，但本机不可用：未找到 PowerShell"},
+		{"都没有", false, false, "read,glob,grep,write,edit,delete,agent", "bash 已在 tools.jsonc 启用，但本机不可用：未找到 Git Bash|" +
 			"powershell 已在 tools.jsonc 启用，但本机不可用：未找到 PowerShell|ls 需要 bash，但本机不可用：未找到 Git Bash"},
 	}
 	for _, c := range cases {
@@ -204,6 +204,19 @@ func TestOnlyAvailableToolsAreRegistered(t *testing.T) {
 				t.Error("没有工具也应能对话，只是系统提示里不提工具")
 			}
 		})
+	}
+}
+
+func TestSearchWithoutRipgrep(t *testing.T) {
+	a, err := buildApp(t.TempDir(), testEnv(nil, func(string, string) platform.Shells { return platform.Shells{} }), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	for _, name := range []string{"glob", "grep"} {
+		if strings.Contains(toolNames(a), name) || !strings.Contains(strings.Join(a.info.Unavailable, "\n"), name+" 需要 ripgrep") {
+			t.Errorf("缺少 rg 时 %s 应说明不可用: %v", name, a.info.Unavailable)
+		}
 	}
 }
 

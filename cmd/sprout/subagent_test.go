@@ -110,8 +110,8 @@ func TestRunDelegatesToSubagentEndToEnd(t *testing.T) {
 		t.Error("子代理不该看到主对话")
 	}
 	for _, name := range requestTools(t, kid) {
-		if name != "read" && name != "bash" && name != "powershell" {
-			t.Errorf("explore 只该拿到 read 与 shell，却拿到了 %s", name)
+		if name != "read" && name != "glob" && name != "grep" && name != "bash" && name != "powershell" {
+			t.Errorf("explore 只该拿到读取、搜索与 shell 工具，却拿到了 %s", name)
 		}
 	}
 	if !strings.Contains(srv.main[1], subReport) {

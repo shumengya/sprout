@@ -41,7 +41,7 @@
 同名时优先级高的整个替换低的，所以可以写一个 `explore.md` 换掉内置的 `explore`，比如让它用更便宜的模型。
 
 - **general**：主代理的全部工具（`agent` 除外）。
-- **explore**：只有 `read`、`bash`、`powershell`，角色说明要求只读。shell 本身仍能写文件，只读靠提示词约束，**不是沙箱**。
+- **explore**：只有 `read`、`glob`、`grep`、`bash`、`powershell`，角色说明要求只读。shell 本身仍能写文件，只读靠提示词约束，**不是沙箱**。
 
 ### 定义文件
 

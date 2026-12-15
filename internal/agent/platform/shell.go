@@ -4,6 +4,7 @@ package platform
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -37,9 +38,18 @@ type Problem struct {
 
 // Shells 是探测结果：Bash / PowerShell 为 nil 表示不可用，原因在 Problems 里。
 type Shells struct {
+	Ripgrep    string
 	Bash       *Shell
 	PowerShell *Shell
 	Problems   []Problem
+}
+
+func DetectShells(cfgBash, cfgPS string) Shells {
+	s := detectShells(cfgBash, cfgPS)
+	if path, err := exec.LookPath("rg"); err == nil {
+		s.Ripgrep = path
+	}
+	return s
 }
 
 // Probe 抽象文件系统与环境变量，探测逻辑据此可以脱离真实系统测试。

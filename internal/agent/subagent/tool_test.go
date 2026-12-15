@@ -225,7 +225,7 @@ func TestReportIsClipped(t *testing.T) {
 func TestDescriptionAndSchemaListTypes(t *testing.T) {
 	defs := append(Builtins(), Definition{Name: "reviewer", Description: "审查改动", Tools: []string{}})
 	tl := New(tool.NewRegistry(), defs, nil)
-	for _, want := range []string{"general：", "explore：", "工具：read、bash、powershell", "reviewer：审查改动（没有工具）", "不能再派子代理"} {
+	for _, want := range []string{"general：", "explore：", "工具：read、glob、grep、bash、powershell", "reviewer：审查改动（没有工具）", "不能再派子代理"} {
 		if !strings.Contains(tl.Description(), want) {
 			t.Errorf("描述缺少 %q", want)
 		}

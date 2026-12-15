@@ -24,6 +24,7 @@ import (
 	"github.com/shumengya/sprout/internal/agent/tool/external"
 	"github.com/shumengya/sprout/internal/agent/tool/file"
 	"github.com/shumengya/sprout/internal/agent/tool/powershell"
+	"github.com/shumengya/sprout/internal/agent/tool/search"
 	"github.com/shumengya/sprout/internal/provider/anthropic"
 	"github.com/shumengya/sprout/internal/provider/google"
 	"github.com/shumengya/sprout/internal/provider/openai"
@@ -377,6 +378,14 @@ func (a *app) registerTools(cfg *config.File, e env) (*tool.Registry, error) {
 			}
 		case config.ToolRead:
 			if err := add(file.NewRead(e.cwd), "内置  按行读取文本文件"); err != nil {
+				return nil, err
+			}
+		case config.ToolGlob, config.ToolGrep:
+			if shells.Ripgrep == "" {
+				a.info.Unavailable = append(a.info.Unavailable, name+" 需要 ripgrep，请安装并将 rg 加入 PATH")
+				continue
+			}
+			if err := add(search.New(name, shells.Ripgrep, e.cwd), "内置  ripgrep  "+shells.Ripgrep); err != nil {
 				return nil, err
 			}
 		case config.ToolWrite:
