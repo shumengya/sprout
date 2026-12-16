@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { commandOf, grepPreview } from "../lib/format";
 import type { ToolResult, WireEvent } from "../protocol/types";
 import { applyEvents, busyLabel, emptyTranscript, replay, type Entry } from "./transcript";
 
@@ -43,6 +44,21 @@ const completed = (content: string, toolCalls: { id: string; name: string; argum
 const kinds = (entries: Entry[]) => entries.map((e) => e.kind);
 
 describe("transcript reducer", () => {
+  it("搜索卡片显示条件，只在 grep 预览里省略目录", () => {
+    const args = JSON.stringify({ pattern: "find  me", path: "D:\\repo", literal: true, ignore_case: true, glob: "*.go" });
+    const stdout = "D:\\repo\\nested\\service.go:54:find  me /a/b:23: text";
+    const t = applyEvents(emptyTranscript(), [
+      { kind: "tool.requested", id: "g", name: "grep", arguments: args },
+      { kind: "tool.finished", background: false, ...result("g", { name: "grep", command: "rg", stdout }) },
+    ], 1000);
+    expect(t.entries[0]).toMatchObject({ command: "「find  me」 · 字面匹配 · 忽略大小写 · glob=*.go · D:\\repo", result: { stdout } });
+    expect(grepPreview(stdout)).toBe("service.go:54:find  me /a/b:23: text");
+    expect(grepPreview("src/a.go:2:x")).toBe("a.go:2:x");
+    expect(grepPreview("没有匹配结果。")).toBe("没有匹配结果。");
+    expect(commandOf("glob", '{"pattern":"**/*.go","path":"src"}')).toBe("「**/*.go」 · src");
+    expect(commandOf("read", '{"path":"src/a.go"}')).toBe("src/a.go");
+  });
+
   it("命令结束后仍能展开查看 stdin 的原始缩进", () => {
     const args = JSON.stringify({ command: "cat", stdin: "  a\nb" });
     const t = applyEvents(emptyTranscript(), [

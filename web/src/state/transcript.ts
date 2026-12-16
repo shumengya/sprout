@@ -263,7 +263,7 @@ function apply(d: Transcript, e: WireEvent, now?: number) {
     case "tool.requested":
       endThink(d, now);
       endAnswer(d);
-      d.tools[e.id] = add(d, { kind: "tool", id: e.id, name: e.name, command: commandOf(e.arguments), status: "running" });
+      d.tools[e.id] = add(d, { kind: "tool", id: e.id, name: e.name, command: commandOf(e.name, e.arguments), status: "running" });
       break;
     case "tool.finished": {
       let i = d.tools[e.id];
@@ -362,7 +362,7 @@ function onSubagent(d: Transcript, callID: string, agent: string, inner: WireEve
   const sub: SubRun = t.sub ? { ...t.sub, steps: t.sub.steps.slice() } : { agent, steps: [], output: 0 };
   switch (inner.kind) {
     case "tool.requested":
-      sub.steps.push({ id: inner.id, name: inner.name, command: commandOf(inner.arguments), running: true });
+      sub.steps.push({ id: inner.id, name: inner.name, command: commandOf(inner.name, inner.arguments), running: true });
       break;
     case "tool.finished": {
       const j = sub.steps.findIndex((s) => s.id === inner.id);

@@ -45,11 +45,22 @@ export function fmtBytes(n: number): string {
   return `${n} B`;
 }
 
-// commandOf 从工具参数里取出用于展示的一行：shell 取 command，文件工具取 path，agent 取「类型: 标题」，都没有时退回原文。
-export function commandOf(args: string): string {
+// 搜索词放在可能很长的路径之前，与 TUI 的 commandOf 一致。
+export function commandOf(name: string, args: string): string {
   try {
     const a = JSON.parse(args) as Record<string, unknown>;
     const str = (k: string) => (typeof a[k] === "string" ? (a[k] as string).trim() : "");
+    if (name === "grep" || name === "glob") {
+      if (typeof a.pattern !== "string" || !a.pattern) return args;
+      const parts = [`「${a.pattern}」`];
+      if (name === "grep") {
+        if (a.literal) parts.push("字面匹配");
+        if (a.ignore_case) parts.push("忽略大小写");
+        if (a.glob) parts.push(`glob=${a.glob}`);
+      }
+      if (typeof a.path === "string" && a.path) parts.push(a.path);
+      return parts.join(" · ");
+    }
     if (str("command")) {
       const input = typeof a.stdin === "string" ? a.stdin : "";
       return input ? `${str("command")}\n--- stdin ---\n${input}` : str("command");
@@ -82,6 +93,11 @@ export function outputLines(r: ToolResult): string[] {
   }
   text = text.replace(/\n+$/, "");
   return text === "" ? [] : text.split("\n");
+}
+
+// 仅缩短路径前缀，保留正文中的路径和行号。
+export function grepPreview(line: string): string {
+  return line.replace(/^(?:[A-Za-z]:)?[^:]*[\\/]([^:\\/]+:[0-9]+:)/, "$1");
 }
 
 export type Tone = "faint" | "warn" | "error" | "ok" | "normal";

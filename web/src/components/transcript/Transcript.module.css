@@ -269,8 +269,12 @@ pre:hover > .copy,
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre;
   min-width: 0;
+}
+.toolHead[aria-expanded="true"] .toolArgs {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .toolStatus {
   padding-left: 2px;

@@ -46,7 +46,7 @@ func (m *Model) onSubagent(e event.Subagent) {
 	switch in := e.Event.(type) {
 	case event.ToolRequested:
 		s.byID[in.Call.ID] = len(s.steps)
-		s.steps = append(s.steps, subStep{name: in.Call.Name, command: commandOf(in.Call.Arguments), running: true})
+		s.steps = append(s.steps, subStep{name: in.Call.Name, command: commandOf(in.Call.Name, in.Call.Arguments), running: true})
 	case event.ToolFinished:
 		i, ok := s.byID[in.ID]
 		if !ok { // 没来得及执行就被取消的调用没有 ToolRequested

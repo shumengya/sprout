@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import type { WireImage } from "../../protocol/types";
-import { diffRows, fmtBytes, fmtSeconds, fmtTokens, outputLines, toolStatus, type DiffRow, type Tone } from "../../lib/format";
+import { diffRows, fmtBytes, fmtSeconds, fmtTokens, grepPreview, outputLines, toolStatus, type DiffRow, type Tone } from "../../lib/format";
 import { previewsFor } from "../../lib/previews";
 import type { Entry, SubRun } from "../../state/transcript";
 import { Markdown } from "./Markdown";
@@ -98,16 +98,18 @@ function ToolCard({ entry }: { entry: Extract<Entry, { kind: "tool" }> }) {
   else if (entry.status === "background") status = { label: "后台运行中…", detail: "", tone: "faint" };
   else status = r ? toolStatus(r) : { label: "", detail: "", tone: "faint" };
   const lines = r && entry.status === "done" && !r.change ? outputLines(r) : [];
-  const shown = open ? lines : lines.slice(0, previewMax);
+  const preview = lines.slice(0, previewMax);
+  const shown = open ? lines : entry.name === "grep" ? preview.map(grepPreview) : preview;
+  const shortened = !open && shown.some((line, i) => line !== lines[i]);
   // edit、write 改了文件：输出只是一句“已修改”，换成显示改动本身。
   const change = r && entry.status === "done" ? r.change : undefined;
   const rows = change ? diffRows(change) : [];
   const shownRows = open ? rows : rows.slice(0, diffPreviewMax);
   const foldable = entry.status !== "running";
-  const command = entry.command.split(/\s+/).join(" ");
+  const command = entry.command.replaceAll("\n", " ");
   return (
     <div className={styles.tool}>
-      <button type="button" className={styles.toolHead} onClick={() => foldable && setOpen(!open)} title={entry.command}>
+      <button type="button" className={styles.toolHead} aria-expanded={open} onClick={() => foldable && setOpen(!open)} title={entry.command}>
         <span className={styles.toolName}>{entry.name}</span>
         <span className={styles.toolArgs}>({open ? entry.command : command})</span>
       </button>
@@ -124,9 +126,9 @@ function ToolCard({ entry }: { entry: Extract<Entry, { kind: "tool" }> }) {
       </div>
       {entry.sub && <Subagent sub={entry.sub} open={open} />}
       {shown.length > 0 && <pre className={styles.output}>{shown.join("\n")}</pre>}
-      {lines.length > shown.length && (
+      {(lines.length > shown.length || shortened) && (
         <button type="button" className={styles.more} onClick={() => setOpen(true)}>
-          … 还有 {lines.length - shown.length} 行，点击展开
+          {lines.length > shown.length ? `… 还有 ${lines.length - shown.length} 行，点击展开` : "… 点击展开查看原文"}
         </button>
       )}
       {shownRows.length > 0 && <DiffView rows={shownRows} />}

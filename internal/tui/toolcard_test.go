@@ -104,6 +104,39 @@ func TestToolCallShownAsFunctionCall(t *testing.T) {
 	mustContain(t, plain(m), "read(a/b.go)")
 }
 
+func TestGrepPreviewAndExpandLongMatch(t *testing.T) {
+	m := newSized(t, Options{Runner: scriptRunner()}, 76, 30)
+	begin(m, "q")
+	args := `{"pattern":"find  me","literal":true,"ignore_case":true,"glob":"*.go","path":"D:\\repo"}`
+	out := `D:\repo\backend\internal\nested\some_really_long_directory\service.go:54:find  me /a/b:23: ` + strings.Repeat("x", 90) + "END"
+	apply(m, requested("g", "grep", args), event.ToolFinished{ID: "g", Name: "grep", Stdout: out})
+	s := plain(m)
+	mustContain(t, s, `grep(「find  me」 · 字面匹配 · 忽略大小写 · glob=*.go · D:\repo)`, "service.go:54:find  me /a/b:23:", "点击展开查看原文")
+	mustNotContain(t, s, "some_really_long_directory", "END")
+	m.toggleAt(m.spans[len(m.spans)-1].start)
+	s = plain(m)
+	mustContain(t, s, `D:\repo\backend\internal`, "END")
+	mustNotContain(t, s, "点击展开")
+	if m.tools["g"].fin.Stdout != out {
+		t.Fatal("预览不应改动原始结果")
+	}
+}
+
+func TestSearchCardOnlyShortensGrepMatches(t *testing.T) {
+	if got := commandOf("glob", `{"pattern":"**/*.go","path":"src"}`); got != "「**/*.go」 · src" {
+		t.Fatalf("glob 标题: %q", got)
+	}
+	for _, tc := range []struct{ name, out, want string }{
+		{"grep", "src/sub/a.go:12:foo/bar:45:x", "a.go:12:foo/bar:45:x"},
+		{"grep", "没有匹配结果。", "没有匹配结果。"},
+		{"grep", "rg: /src/foo: not found", "rg: /src/foo: not found"},
+		{"bash", "src/sub/a.go:12:x", "src/sub/a.go:12:x"},
+	} {
+		e := entry{name: tc.name, fin: event.ToolFinished{Stdout: tc.out}}
+		mustContain(t, e.drawTool(80), "\n    "+styFaint.Render(tc.want))
+	}
+}
+
 func TestClickExpandsToolCall(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 100, 40)
 	begin(m, "q")
@@ -141,7 +174,7 @@ func TestCommandOfFallsBackToRawArgs(t *testing.T) {
 		`{"command":"  "}`:                   `{"command":"  "}`,
 	}
 	for in, want := range cases {
-		if got := commandOf(in); got != want {
+		if got := commandOf("bash", in); got != want {
 			t.Errorf("commandOf(%q) = %q，期望 %q", in, got, want)
 		}
 	}

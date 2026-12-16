@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -15,10 +16,34 @@ import (
 // 工具卡片折叠时，输出预览最多显示的行数。
 const previewMax = 8
 
-// commandOf 从工具参数里取出用于展示的一行：
-// shell 工具取 command，文件工具取 path（read / write 没有 command 字段），agent 工具取「类型: 标题」，都没有时退回原文。
-// TUI 不依赖具体工具的 schema，这里只是个展示用的启发式。
-func commandOf(args string) string {
+// commandOf 提取工具标题，搜索词放在可能很长的路径之前。
+func commandOf(name, args string) string {
+	if name == "grep" || name == "glob" {
+		var s struct {
+			Pattern, Path, Glob string
+			Literal             bool
+			IgnoreCase          bool `json:"ignore_case"`
+		}
+		if json.Unmarshal([]byte(args), &s) != nil || s.Pattern == "" {
+			return args
+		}
+		parts := []string{"「" + s.Pattern + "」"}
+		if name == "grep" {
+			if s.Literal {
+				parts = append(parts, "字面匹配")
+			}
+			if s.IgnoreCase {
+				parts = append(parts, "忽略大小写")
+			}
+			if s.Glob != "" {
+				parts = append(parts, "glob="+s.Glob)
+			}
+		}
+		if s.Path != "" {
+			parts = append(parts, s.Path)
+		}
+		return strings.Join(parts, " · ")
+	}
 	var a struct {
 		Command     string `json:"command"`
 		Stdin       string `json:"stdin"`
@@ -46,6 +71,9 @@ func commandOf(args string) string {
 	return args
 }
 
+// 只缩短「路径:行号:」中的目录，匹配正文里也可能有斜杠和行号。
+var grepPath = regexp.MustCompile(`^(?:[A-Za-z]:)?[^:]*[\\/]([^:\\/]+:[0-9]+:)`)
+
 // drawTool 把工具调用画成一行函数调用 name(args)，参数放括号里；点击条目展开或收起。
 // 展开时展示完整参数（多行命令按行铺开）和全部输出；收起时参数压成一行并截断，输出只留前几行。
 func (e *entry) drawTool(w int) string {
@@ -64,15 +92,29 @@ func (e *entry) drawTool(w int) string {
 		return b.String()
 	}
 	lines := outputLines(e.fin)
-	limit := len(lines)
-	if !e.open {
-		limit = previewMax
+	width := max(w-4, 1)
+	if e.open {
+		for _, line := range lines {
+			for _, part := range strings.Split(ansi.Hardwrap(line, width, true), "\n") {
+				b.WriteString("\n    " + styFaint.Render(part))
+			}
+		}
+		return b.String()
 	}
-	for i := 0; i < min(limit, len(lines)); i++ {
-		b.WriteString("\n    " + styFaint.Render(ansi.Truncate(lines[i], max(w-4, 1), "…")))
+	shortened := false
+	for _, line := range lines[:min(previewMax, len(lines))] {
+		preview := line
+		if e.name == "grep" {
+			preview = grepPath.ReplaceAllString(line, "$1")
+		}
+		preview = ansi.Truncate(preview, width, "…")
+		shortened = shortened || preview != line
+		b.WriteString("\n    " + styFaint.Render(preview))
 	}
-	if len(lines) > limit {
-		b.WriteString("\n    " + styFaint.Render(fmt.Sprintf("… 还有 %d 行，点击展开", len(lines)-limit)))
+	if len(lines) > previewMax {
+		b.WriteString("\n    " + styFaint.Render(fmt.Sprintf("… 还有 %d 行，点击展开", len(lines)-previewMax)))
+	} else if shortened {
+		b.WriteString("\n    " + styFaint.Render("… 点击展开查看原文"))
 	}
 	return b.String()
 }
@@ -92,11 +134,11 @@ func (e *entry) callHead(w int) string {
 
 	if !e.open || !strings.Contains(arg, "\n") {
 		// 折叠时一律压成一行；展开时单行命令也保持一行，超宽就折行，不丢内容。
-		flat := strings.Join(strings.Fields(arg), " ")
 		room := max(w-leadW-nameW-3, 1) // 留出括号和省略号的位置
 		if e.open {
-			return lead + name + "(" + styFaint.Render(wrap(flat, room)) + ")"
+			return lead + name + "(" + styFaint.Render(ansi.Hardwrap(arg, room, true)) + ")"
 		}
+		flat := strings.ReplaceAll(arg, "\n", " ")
 		return lead + name + "(" + styFaint.Render(ansi.Truncate(flat, room, "…")) + ")"
 	}
 	// 展开的多行命令：括号单独占行，每条命令一行缩进后折行，收尾再补一个右括号。
