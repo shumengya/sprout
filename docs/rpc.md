@@ -77,7 +77,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 - 响应先于本轮的任何事件写出。一轮进行中再调用返回 `-32001`；要排队用 `turn/queue`。
 - 一轮结束以 `turn.finished` 事件为准；收到它之后服务端已经空闲，可以立刻开始下一轮。
 
-`turn/queue`（排队，规则与 TUI 一致）：
+`turn/queue`（排队；TUI 新开一轮时合并连续普通文字的行为不适用于 RPC）：
 
 - 一轮进行中（或 `session/compact` 进行中）排进队列。内核在当前这批工具执行完后、或等待后台任务时取走全部排队输入，每条推一个 `user.queued` 事件，属于当前这一轮。
 - 模型给出最终答案时还没被取走的，在这一轮的 `turn.finished` 之后由服务端按顺序作为新的一轮自动开始，各自有新的轮号和 `turn.started`。客户端恰好在这之前 `turn/start` 了新的一轮时，剩下的由那一轮取走或在它之后再开始。

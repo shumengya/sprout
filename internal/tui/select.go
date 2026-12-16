@@ -67,10 +67,13 @@ func (m *Model) posAt(x, y int) pos {
 }
 
 // inputTop 是输入框第一行在屏幕上的行号，供鼠标坐标换算。
-// 布局见 View：对话区、活动行（可选）、候选列表（可选）、分隔线，然后才是输入框。
+// 布局见 View：对话区、活动行、待发预览、候选列表、分隔线，然后才是输入框。
 func (m *Model) inputTop() int {
 	n := m.vp.Height() + 1 // 对话区 + 输入框上方的分隔线
 	if m.activityLine() != "" {
+		n++
+	}
+	if len(m.outbox) > 0 {
 		n++
 	}
 	if _, overlaid := m.overlay(); !overlaid {

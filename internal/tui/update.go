@@ -2,7 +2,7 @@ package tui
 
 import (
 	"errors"
-	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -324,6 +324,17 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+d":
 		return m, tea.Quit
+	case "alt+up":
+		if len(m.outbox) > 0 && m.in.Value() == "" && len(m.pending) == 0 {
+			if m.queue.undo() {
+				i := len(m.outbox) - 1
+				d := m.outbox[i]
+				m.outbox = slices.Delete(m.outbox, i, i+1)
+				m.in.SetValue(d.raw)
+				m.pending = d.pending
+			}
+			return m, nil
+		}
 	case "ctrl+v", "alt+v":
 		// Windows Terminal 等会把 Ctrl+V 拦下来做文字粘贴，所以另给 Alt+V。
 		if m.opts.ClipboardImage != nil {
@@ -376,6 +387,7 @@ func (m *Model) sendMessage(text string) tea.Cmd {
 	}
 	m.in.Reset()
 	// 输入框里的 [文件名] 是粘贴时换上的显示形式，发出去要恢复成用户粘贴的原始路径。
+	raw := text
 	text, pending := expandPasted(text, m.pending)
 	// 消息里直接写图片路径（贴一条截图路径、从资源管理器拖进来）也要当图片发出去，
 	// 否则模型只看到一段路径文字，只能自己猜或去找 OCR。
@@ -393,28 +405,22 @@ func (m *Model) sendMessage(text string) tea.Cmd {
 		in.Text = invocation
 	}
 	var notes []string
-	marks := imageListMarks(in.Images)
 	m.pending = nil
-	e := m.add(&entry{kind: kindUser, text: text, images: marks})
+	e := &entry{kind: kindUser, text: text, images: imageListMarks(in.Images)}
 	if skillName != "" {
 		notes = append(notes, "已手动触发技能 "+skillName)
 	}
 	if len(skipped) > 0 {
 		notes = append(notes, "有图片没能附加：\n  "+strings.Join(skipped, "\n  "))
 	}
+	if m.running {
+		m.outbox = append(m.outbox, queuedDraft{raw: raw, pending: pending, entry: e, notes: notes})
+		m.queue.push(in)
+		return nil
+	}
+	m.add(e)
 	for _, n := range notes {
 		m.add(&entry{kind: kindNotice, text: n})
-	}
-	// 正在生成时先入队：想补充信息、追加要求，不必等本轮结束再把话重打一遍。
-	// 内容按提交这一刻的样子存好（图片、技能都已展开）。内核在当前这批工具执行完后取走，
-	// 接在工具结果后面交给模型；模型这一步已经在给最终答案时，等本轮结束后作为新的一轮发出。
-	if m.running {
-		e.queued = true
-		e.touch()
-		n := m.queue.push(in)
-		m.status = fmt.Sprintf("已排队（第 %d 条），当前步骤完成后自动发送", n)
-		m.refresh()
-		return nil
 	}
 	if len(in.Images) > 0 && !m.opts.Info.Vision {
 		m.status = "当前模型没有标注 vision，图片会被省略（models.jsonc 里加 \"vision\": true 才不会）"
@@ -424,20 +430,24 @@ func (m *Model) sendMessage(text string) tea.Cmd {
 	return m.startTurn(in)
 }
 
-// inputQueue 是生成中提交、还没交给内核的输入，按提交顺序排列。界面线程追加；
-// agent goroutine 在一批工具执行完后经 Input.Queued 一次取走全部；没被取走的由界面在本轮结束后逐条发出。
-// 两个线程都会碰它，所以加锁。对话区里对应的条目靠 entry.queued 标记，顺序与这里一致。
+// 撤回时用原始输入，不能把展开的技能正文或图片路径塞回输入框。
+type queuedDraft struct {
+	raw     string
+	pending []agent.Image
+	entry   *entry
+	notes   []string
+}
+
+// 界面可追加、撤回；内核在工具结束后并发取走，按同一顺序发出 UserQueued。
 type inputQueue struct {
 	mu    sync.Mutex
 	items []agent.Input
 }
 
-// push 追加一条，返回追加后的条数。
-func (q *inputQueue) push(in agent.Input) int {
+func (q *inputQueue) push(in agent.Input) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.items = append(q.items, in)
-	return len(q.items)
 }
 
 // take 取走全部，供 Input.Queued 使用。
@@ -449,16 +459,23 @@ func (q *inputQueue) take() []agent.Input {
 	return out
 }
 
-// pop 取出队首一条。
-func (q *inputQueue) pop() (agent.Input, bool) {
+// 取走与撤回互斥，不能撤回已经交给内核、但界面尚未收到事件的消息。
+func (q *inputQueue) undo() bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if len(q.items) == 0 {
-		return agent.Input{}, false
+		return false
 	}
+	q.items = slices.Delete(q.items, len(q.items)-1, len(q.items))
+	return true
+}
+
+func (q *inputQueue) pop(n int) agent.Input {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	in := q.items[0]
-	q.items = q.items[1:]
-	return in, true
+	q.items = slices.Delete(q.items, 0, n)
+	return in
 }
 
 func (q *inputQueue) count() int {
@@ -473,33 +490,38 @@ func (q *inputQueue) clear() {
 	q.items = nil
 }
 
-// unqueueFirst 把对话区里最早一条“排队中”的用户消息换回正常样式并返回它。
-// 队列是先进先出的，最早那条就是刚被取走或发出的那条。
-func (m *Model) unqueueFirst() *entry {
-	for _, e := range m.entries {
-		if e.queued {
-			e.queued = false
-			e.touch()
-			return e
-		}
+// 只有实际送出才写进对话区，避免插在上一条回答或工具结果中间。
+func (m *Model) showQueued(n int, midTurn bool) {
+	d := m.outbox[0]
+	m.outbox = slices.Delete(m.outbox, 0, n)
+	d.entry.midTurn = midTurn
+	m.add(d.entry)
+	for _, note := range d.notes {
+		m.add(&entry{kind: kindNotice, text: note})
 	}
-	return nil
 }
 
 // startQueued 在本轮结束后发出队首那条。还在忙或队列为空时返回 nil。
 // 排队内容是用户主动提交的，上一轮被取消也照发：取消的是那一轮的回答，不是这些提问。
 func (m *Model) startQueued() tea.Cmd {
-	if m.busy() {
+	if m.busy() || len(m.outbox) == 0 {
 		return nil
 	}
-	in, ok := m.queue.pop()
-	if !ok {
-		return nil
+	// 仅在新开一轮时合并连续的纯文字，图片和技能保持各自的消息边界。
+	var texts []string
+	for _, d := range m.outbox {
+		if len(d.entry.images) > 0 || len(d.notes) > 0 {
+			break
+		}
+		texts = append(texts, d.entry.text)
 	}
-	m.unqueueFirst()
-	if n := m.queue.count(); n > 0 {
-		m.status = fmt.Sprintf("已发送排队消息，还有 %d 条等待", n)
+	n := max(1, len(texts))
+	in := m.queue.pop(n)
+	if n > 1 {
+		in.Text = strings.Join(texts, "\n\n")
+		m.outbox[0].entry.text = in.Text
 	}
+	m.showQueued(n, false)
 	m.running, m.follow = true, true
 	m.refresh()
 	return m.startTurn(in)

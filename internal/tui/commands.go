@@ -10,7 +10,9 @@ import (
 const welcomeText = `输入问题后按 Enter 发送；PgUp / PgDn 或鼠标滚轮可以翻看历史；/help 查看全部快捷键。`
 
 const helpText = `快捷键
-  Enter           发送
+  Enter           发送；生成中加入待发，工具结束后补充给模型或本轮结束后自动发送
+  Alt+↑           输入框为空时，取回最后一条待发消息重新编辑
+  Esc             有待发消息时，停止当前轮并接着发送
   Ctrl+J          输入框换行
   Ctrl+C          生成中：取消本轮；自动任务等待中：停止任务；空闲：退出（取消和停止也可以按 Esc）
   Ctrl+D          退出

@@ -22,8 +22,8 @@ func (m *Model) stickyPrompt() int {
 	top := m.vp.YOffset()
 	for i := min(len(m.spans), len(m.entries)) - 1; i >= 0; i-- {
 		e := m.entries[i]
-		if e.kind != kindUser || e.queued {
-			continue // 排队中的消息还没发出，顶端的内容不属于它
+		if e.kind != kindUser {
+			continue
 		}
 		switch start := m.spans[i].start; {
 		case start == top:

@@ -41,6 +41,10 @@ func (m *Model) View() tea.View {
 		parts = append(parts, act)
 		above++
 	}
+	if len(m.outbox) > 0 {
+		parts = append(parts, m.queueLine())
+		above++
+	}
 	if !overlaid && len(m.sug.items) > 0 {
 		sv := m.suggestView(m.w)
 		parts = append(parts, sv)
@@ -106,8 +110,38 @@ func (m *Model) activityLine() string {
 		return ansi.Truncate(left, m.w, "…")
 	}
 	right := styFaint.Render("Esc 取消")
+	if len(m.outbox) > 0 && m.running {
+		right = styFaint.Render("Esc 停止本轮并发送")
+	}
 	left = ansi.Truncate(left, max(m.w-ansi.StringWidth(right)-1, 1), "…")
 	return left + strings.Repeat(" ", max(m.w-ansi.StringWidth(left)-ansi.StringWidth(right), 1)) + right
+}
+
+// 待发预览固定一行，不随回复滚走，也不占用等待时间和重试进度所在的活动行。
+func (m *Model) queueLine() string {
+	n := len(m.outbox)
+	label := fmt.Sprintf("待发 %d 条", n)
+	if n == 1 {
+		label = "待发"
+	}
+	hint := ""
+	if m.in.Value() == "" && len(m.pending) == 0 && m.w >= 40 {
+		hint = styFaint.Render("  Alt+↑ 取回编辑")
+	}
+	width := max(1, m.w-ansi.StringWidth(hint))
+	preview := label + " · "
+	if n > 2 {
+		preview += "… "
+	}
+	drafts := m.outbox[max(0, n-2):]
+	for i, d := range drafts {
+		text := strings.Join(strings.Fields(sanitize(d.raw)), " ")
+		if i == 0 && len(drafts) == 2 {
+			text = ansi.Truncate(text, max(1, (width-ansi.StringWidth(preview)-3)/2), "…") + " · "
+		}
+		preview += text
+	}
+	return styQueued.Render(ansi.Truncate(preview, width, "…")) + hint
 }
 
 // overlayHint 把翻看历史的提示叠在对话区最后一行的右端，挡住那里的文字（复制时取的仍是原文）。

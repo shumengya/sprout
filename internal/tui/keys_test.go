@@ -125,10 +125,13 @@ func TestEnterSubmitsAndClearsInput(t *testing.T) {
 	}
 }
 
-// 生成中提交的消息进队列：输入框清空，对话区标出“排队中”，本轮结束后才发出。
+// 待发内容只出现在输入框上方，活动行仍显示模型进度。
 func TestSubmitWhileRunningQueuesTheMessage(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 80, 24)
 	m.running = true
+	m.callStart = m.now().Add(-12 * time.Second)
+	m.fit()
+	height := m.vp.Height()
 	m.in.SetValue("第二条")
 	_, cmd := m.Update(keyEnter)
 	if cmd != nil {
@@ -140,7 +143,11 @@ func TestSubmitWhileRunningQueuesTheMessage(t *testing.T) {
 	if len(m.queue.items) != 1 || m.queue.items[0].Text != "第二条" {
 		t.Fatalf("队列 = %+v", m.queue.items)
 	}
-	mustContain(t, plain(m), "第二条", "排队中", "已排队（第 1 条）")
+	s := plain(m)
+	mustContain(t, s, "待发 · 第二条", "等待模型响应 12s", "Alt+↑ 取回编辑", "Esc 停止本轮并发送")
+	if strings.Count(s, "第二条") != 1 || countKind(m, kindUser) != 0 || m.vp.Height() != height-1 || m.View().Cursor.Y != m.inputTop() {
+		t.Fatalf("待发消息应只占输入框上方一行：%s", s)
+	}
 	if n := m.turns(); n != 0 {
 		t.Errorf("排队的那条不算一轮，turns = %d", n)
 	}
@@ -150,10 +157,67 @@ func TestSubmitWhileRunningQueuesTheMessage(t *testing.T) {
 	if len(m.queue.items) != 2 || m.queue.items[1].Text != "第三条" {
 		t.Fatalf("第二条排队失败: %+v", m.queue.items)
 	}
-	mustContain(t, plain(m), "已排队（第 2 条）")
+	mustContain(t, plain(m), "待发 2 条 · 第二条 · 第三条")
 }
 
-// 本轮结束后队首自动发出，排队标记换回普通用户消息样式。
+func TestUndoQueuedDraftWithImage(t *testing.T) {
+	m := newSized(t, Options{Runner: scriptRunner()}, 90, 30)
+	begin(m, "第一条")
+	submit(m, "保留")
+	img := agent.Image{Name: "a.png", Source: `D:\pics\a.png`, Data: "data"}
+	m.pending = []agent.Image{img}
+	submit(m, "看看 [a.png]")
+	undo := press(tea.KeyUp, tea.ModAlt)
+	m.in.SetValue("草稿")
+	m.Update(undo)
+	if m.in.Value() != "草稿" || m.queue.count() != 2 {
+		t.Fatal("取回不应覆盖当前输入")
+	}
+	m.in.Reset()
+	m.Update(undo)
+	if m.in.Value() != "看看 [a.png]" || len(m.pending) != 1 || m.pending[0] != img || m.queue.count() != 1 {
+		t.Fatalf("取回图片和原文失败：%q %+v", m.in.Value(), m.pending)
+	}
+	m.Update(keyEnter)
+	if len(m.queue.items[1].Images) != 1 || m.queue.items[1].Text != `看看 D:\pics\a.png` {
+		t.Fatalf("重新提交不应丢失或重复图片：%+v", m.queue.items)
+	}
+	apply(m, event.TurnFinished{Reason: event.ReasonStop})
+	if m.queue.count() != 1 || m.queue.items[0].Images[0] != img || m.entries[len(m.entries)-1].text != "保留" {
+		t.Fatal("不能把带图消息合并到前一条纯文字中")
+	}
+}
+
+func TestCancelSendsQueuedTextTogetherAfterAnswer(t *testing.T) {
+	got := make(chan string, 1)
+	m := newSized(t, Options{Runner: fakeRunner{run: func(_ context.Context, in agent.Input, _ event.Sink) error {
+		got <- in.Text
+		return nil
+	}}}, 90, 30)
+	begin(m, "第一条")
+	cancelled := false
+	m.cancel = func() { cancelled = true }
+	submit(m, "搜索一下")
+	submit(m, "只看今天")
+	m.Update(keyEsc)
+	if !cancelled || m.queue.count() != 2 || m.turn != 1 {
+		t.Fatal("停止本轮前不能抢先发送")
+	}
+	apply(m, event.Interrupted{Content: "[对话中断：用户取消]"})
+	_, cmd := m.Update(eventMsg{turn: m.turn, ev: event.TurnFinished{Reason: event.ReasonCancelled}})
+	runCmds(cmd)
+	select {
+	case text := <-got:
+		if text != "搜索一下\n\n只看今天" || m.entries[len(m.entries)-1].text != text || m.queue.count() != 0 || m.turns() != 2 {
+			t.Fatalf("待发文字应按顺序合并为下一轮：%q", text)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("停止后未发送")
+	}
+	mustNotContain(t, plain(m), "待发", "取回编辑")
+}
+
+// 本轮结束后队首自动发出。
 func TestQueuedMessageStartsAfterTurnFinishes(t *testing.T) {
 	got := make(chan string, 4)
 	m := newSized(t, Options{Runner: fakeRunner{run: func(_ context.Context, in agent.Input, sink event.Sink) error {
@@ -173,9 +237,7 @@ func TestQueuedMessageStartsAfterTurnFinishes(t *testing.T) {
 		t.Fatalf("队首应已发出：queue=%d running=%v cmd=%v", m.queue.count(), m.running, cmd != nil)
 	}
 	mustContain(t, plain(m), "第二条")
-	if strings.Contains(plain(m), "排队中") {
-		t.Error("发出后不应再显示“排队中”")
-	}
+	mustNotContain(t, plain(m), "待发", "取回编辑")
 	// Runner 在 Cmd 里启动（Bubble Tea 在 Update 之外执行），这里手动跑一遍批量 Cmd。
 	runCmds(cmd)
 	select {
@@ -188,7 +250,7 @@ func TestQueuedMessageStartsAfterTurnFinishes(t *testing.T) {
 	}
 }
 
-// 排队的消息由内核在一批工具执行完后取走：对话区里那条换回普通样式并挪到工具卡片之后，
+// 排队的消息由内核在一批工具执行完后取走：消息出现在工具卡片之后，
 // 仍算同一轮；本轮结束时队列已空，不再另起一轮。
 func TestQueuedMessageJoinsMidTurnAfterTools(t *testing.T) {
 	got := make(chan agent.Input, 1)
@@ -210,7 +272,7 @@ func TestQueuedMessageJoinsMidTurnAfterTools(t *testing.T) {
 	}
 
 	turn := m.turn
-	// 在工具卡片出现之前提交：它在对话区里先排在卡片前面，送达后要挪到后面。
+	// 在工具卡片出现之前提交，送达前不进入对话区。
 	m.in.SetValue("第二条")
 	m.Update(keyEnter)
 	m.Update(eventMsg{turn: turn, ev: event.ToolRequested{Call: event.ToolCall{ID: "c1", Name: "bash", Arguments: `{"command":"ls"}`}}})
@@ -221,15 +283,17 @@ func TestQueuedMessageJoinsMidTurnAfterTools(t *testing.T) {
 	if len(taken) != 1 || taken[0].Text != "第二条" {
 		t.Fatalf("内核取到 %+v", taken)
 	}
+	m.Update(press(tea.KeyUp, tea.ModAlt))
+	if m.in.Value() != "" || countKind(m, kindUser) != 1 {
+		t.Fatal("已被内核取走，不能再取回编辑")
+	}
 	m.Update(eventMsg{turn: turn, ev: event.UserQueued{Prompt: "第二条"}})
 	last := m.entries[len(m.entries)-1]
-	if last.kind != kindUser || last.text != "第二条" || last.queued {
+	if last.kind != kindUser || last.text != "第二条" || !last.midTurn {
 		t.Fatalf("排队消息应换回普通样式并排在工具卡片之后，末尾是 %+v", last)
 	}
-	if s := plain(m); strings.Contains(s, "排队中") || strings.Contains(s, "已排队") {
-		t.Error("送达后不应再显示“排队中”或“已排队”")
-	}
-	mustContain(t, plain(m), "排队消息已送达模型")
+	mustNotContain(t, plain(m), "待发", "取回编辑")
+	mustContain(t, plain(m), "等待模型响应")
 
 	m.Update(eventMsg{turn: turn, ev: event.TurnFinished{Reason: event.ReasonStop}})
 	if m.running || m.turn != turn {

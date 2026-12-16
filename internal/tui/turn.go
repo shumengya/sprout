@@ -215,7 +215,7 @@ func (m *Model) onEvent(e event.Event) {
 	case event.Error:
 		m.add(&entry{kind: kindError, text: e.Message})
 	case event.UserQueued:
-		m.onQueuedSent()
+		m.showQueued(1, true)
 	case event.Subagent:
 		m.onSubagent(e)
 	case event.TurnFinished:
@@ -239,36 +239,6 @@ func (m *Model) onBackgroundFinished(e event.BackgroundFinished) {
 		what += "(" + strings.Join(strings.Fields(t.command), " ") + ")"
 	}
 	m.add(&entry{kind: kindNotice, text: "后台任务已结束：" + ansi.Truncate(what, 80, "…") + " · " + ansi.Strip(t.statusLine())})
-}
-
-// onQueuedSent 处理内核接走了一条排队消息：把最早那条“排队中”的条目换回正常样式，
-// 并挪到对话区末尾。它是在提交那一刻加进对话区的，后面可能已经跟了几个工具卡片；
-// 挪到这里，显示顺序才和模型实际看到的顺序一致。
-func (m *Model) onQueuedSent() {
-	e := m.unqueueFirst()
-	if e == nil {
-		return
-	}
-	e.midTurn = true
-	for i, x := range m.entries {
-		if x == e {
-			m.entries = append(m.entries[:i], m.entries[i+1:]...)
-			break
-		}
-	}
-	m.entries = append(m.entries, e)
-	// 提交时写的“已排队”提示要跟着改：它只在按键或本轮结束时才清掉，留着会让人以为消息一直没发出去。
-	waiting := 0
-	for _, x := range m.entries {
-		if x.queued {
-			waiting++
-		}
-	}
-	if waiting > 0 {
-		m.status, m.statusOK = fmt.Sprintf("已送达 1 条排队消息，还有 %d 条等待", waiting), false
-	} else {
-		m.status, m.statusOK = "排队消息已送达模型", true
-	}
 }
 
 // addUsage 把一次模型调用的用量记进状态栏和本轮的统计。

@@ -58,8 +58,6 @@ type entry struct {
 
 	// images 是用户消息附带的图片，见 entryImage。
 	images []entryImage
-	// queued 表示这条用户消息还在队列里：生成中提交的，等当前步骤完成后才会真正发出。
-	queued bool
 	// midTurn 表示这条用户消息是在一轮进行中接进去的（排队消息在一批工具执行完后送达），
 	// 它属于那一轮，不单独算一轮。
 	midTurn bool
@@ -116,13 +114,6 @@ func (e *entry) draw(w int) string {
 			b.WriteString(styImg.Render(wrap("["+sanitize(img.name)+"]", w)))
 			b.WriteString(styFaint.Render("  " + img.size))
 			b.WriteString("\n")
-		}
-		if e.queued {
-			// 排队中的消息不走图片原位替换：发出前的样子尽量简单，发出后再按正常样式重绘。
-			b.WriteString(styQueued.Render(wrap(sanitize(e.text), w)))
-			b.WriteString("\n")
-			b.WriteString(styFaint.Render("排队中，当前步骤完成后发送"))
-			return b.String()
 		}
 		b.WriteString(drawUserText(e.text, e.images, w))
 		return b.String()

@@ -255,6 +255,8 @@ type Model struct {
 	clipSeq int
 	// queue 是生成中提交、还没交给内核的输入，见 inputQueue。
 	queue *inputQueue
+	// 界面保留原始草稿，直到收到 UserQueued；内核取走的可能已经不在 queue 中。
+	outbox []queuedDraft
 
 	// 对话区的拖选。选区用内容坐标记录；content 是当前送进 viewport 的完整文本，
 	// plain 是它去掉样式后的逐行文本（按需计算，plainSrc 记录算的是哪一版）。
@@ -437,6 +439,9 @@ func (m *Model) layout() {
 // 状态栏行数按当前布局算（默认三行）；空闲时通常是 6 行（输入框一行）。
 func (m *Model) footerRows() int {
 	n := 1 + m.inputRows() + 1 + len(m.infoLines()) + m.suggestRows()
+	if len(m.outbox) > 0 {
+		n++
+	}
 	if m.activityLine() != "" {
 		n++
 	}
