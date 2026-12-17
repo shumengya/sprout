@@ -86,7 +86,8 @@ type toolRec struct {
 	// Images 是结果里附带的图片，和 user 记录一样落盘到 <会话名>.images/。
 	Images []imageRec `json:"images,omitempty"`
 	// Background 表示这次调用转入了后台：Content 是占位说明，真正的结果在之后同一 tool_call_id 的 background 记录里。
-	Background bool `json:"background,omitempty"`
+	Background         bool   `json:"background,omitempty"`
+	EffectiveArguments string `json:"effective_arguments,omitempty"`
 	// Change 是 edit、write 对文件做的改动（行级 diff），只给界面展示；恢复会话时还原到 ToolFinished.Change。
 	Change *event.FileChange `json:"change,omitempty"`
 }
@@ -191,7 +192,7 @@ type retryRec struct {
 }
 
 // toRecord 把内核事件转成会话记录。不需要落盘的事件返回 false：
-// MessageDelta 只是增量（完整内容在 MessageCompleted 里），ToolRequested 的信息已含在 assistant 记录的 tool_calls 里。
+// MessageDelta 只是增量（完整内容在 MessageCompleted 里），ToolRequested 由 assistant 原调用和 tool 的改写参数还原。
 func toRecord(e event.Event, now time.Time) (any, bool) {
 	h := func(t string) header { return header{Type: t, Time: now} }
 	switch e := e.(type) {
@@ -211,7 +212,7 @@ func toRecord(e event.Event, now time.Time) (any, bool) {
 			Stdout: e.Stdout, Stderr: e.Stderr, ExitCode: e.ExitCode,
 			Truncated: e.Truncated, TimedOut: e.TimedOut, Cancelled: e.Cancelled,
 			DurationMS: e.Duration.Milliseconds(), Error: e.Err, Content: e.Content, Images: imageRecs(e.Images),
-			Background: e.Background, Change: e.Change,
+			Background: e.Background, Change: e.Change, EffectiveArguments: e.EffectiveArguments,
 		}, true
 	case event.BackgroundFinished:
 		r := e.Result

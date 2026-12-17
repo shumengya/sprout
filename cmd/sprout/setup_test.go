@@ -435,3 +435,42 @@ func TestMissingBuiltinEntryIsReportedWithHowToAdd(t *testing.T) {
 		t.Error("edit 写了 enable: false，不应注册")
 	}
 }
+
+func TestAppHookConfigOnlyFromDataDir(t *testing.T) {
+	dir := t.TempDir()
+	srv := newEchoServer(t)
+	writeServerConfig(t, dir, srv.URL)
+	e := testEnv(nil, shellSet(true, true))
+	e.cwd = t.TempDir()
+	project := filepath.Join(e.cwd, ".sprout")
+	if err := os.MkdirAll(project, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.HookPath(project), []byte(`{"hooks":{"BeforeModelRequest":[{"command":"must-not-run-project-command"}]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := buildApp(dir, e, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.hooks) != 0 {
+		t.Fatal("不应自动启用项目里的命令")
+	}
+	a.close()
+	if err := os.WriteFile(config.HookPath(dir), []byte(`{"hooks":{"BeforeModelRequest":[{"command":"./missing-hook"}]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, err = buildApp(dir, e, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	if err := a.ag.Run(t.Context(), agent.Input{Text: "不要发送"}, nil); err == nil || !strings.Contains(err.Error(), "BeforeModelRequest[0]") {
+		t.Fatal(err)
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if len(srv.bodies) != 0 {
+		t.Fatal("被拦截后仍访问模型")
+	}
+}

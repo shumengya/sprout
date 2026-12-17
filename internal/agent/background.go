@@ -131,7 +131,7 @@ func (t *turn) startBackground(call ToolCall) string {
 		if ready != nil {
 			defer ready() // 参数错误或装配失败时也要放行
 		}
-		fin, content := t.execTool(tool.WithCall(b.ctx, tool.Call{ID: call.ID, Emit: b.emit, SavePath: t.a.savePath(call.ID)}), call, ready)
+		fin, content := t.execTool(tool.WithCall(b.ctx, tool.Call{ID: call.ID, Emit: b.emit, SavePath: t.a.savePath(call.ID)}), call, true, ready)
 		// 结果作为用户消息送达，不附图：目前能转入后台的工具（agent、shell、外部命令）都不产出图片。
 		fin.Images = nil
 		b.mu.Lock()

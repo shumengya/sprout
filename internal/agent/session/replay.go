@@ -179,12 +179,16 @@ func (r *replayer) tool(rec rawRec) {
 		images = append(images, event.ImageInfo{Name: filepath.Base(img.File), MediaType: img.MediaType, Bytes: img.Bytes, Path: img.File})
 	}
 	r.results[call.ID] = tm
-	r.emit(event.ToolRequested{Call: event.ToolCall{ID: call.ID, Name: call.Name, Arguments: call.Arguments}})
+	args := call.Arguments
+	if rec.EffectiveArguments != "" {
+		args = rec.EffectiveArguments
+	}
+	r.emit(event.ToolRequested{Call: event.ToolCall{ID: call.ID, Name: call.Name, Arguments: args}})
 	r.emit(event.ToolFinished{
 		ID: call.ID, Name: rec.Name, Command: rec.Command, Stdout: rec.Stdout, Stderr: rec.Stderr,
 		ExitCode: rec.ExitCode, Truncated: rec.Truncated, TimedOut: rec.TimedOut, Cancelled: rec.Cancelled,
 		Duration: time.Duration(rec.DurationMS) * time.Millisecond, Err: rec.Error, Content: content, Images: images,
-		Background: rec.Background, TokensEst: agent.EstimateTokens(content), Change: rec.Change,
+		EffectiveArguments: rec.EffectiveArguments, Background: rec.Background, TokensEst: agent.EstimateTokens(content), Change: rec.Change,
 	})
 }
 

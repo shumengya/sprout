@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/agent/hook"
 )
 
 // turn 是一次 Run 的运行状态。
@@ -17,6 +18,7 @@ type turn struct {
 	out         event.Sink
 	base        int // 本轮开始前的历史长度，不含本轮的用户消息
 	planContext string
+	hookMeta    hook.Meta
 	reason      string
 	// partial 是最近一次模型调用里已经流式收到的文本与思维链。
 	// 调用被取消或中途失败时，它连同中断原因一起补进历史：中断的那段话仍是用户看到过的内容，
@@ -35,8 +37,16 @@ type turn struct {
 // stream 向模型发一次请求并把增量转成事件。
 func (t *turn) stream() (Response, error) {
 	t.partial, t.think = "", ""
+	extra, err := t.beforeModel()
+	if err != nil {
+		return Response{}, err
+	}
 	return t.retrying(func(started func()) (Response, error) {
-		return t.a.cfg.Provider.Stream(t.ctx, t.request(), func(c Chunk) error {
+		req := t.request()
+		if extra != "" {
+			req.System += "\n\n" + extra
+		}
+		return t.a.cfg.Provider.Stream(t.ctx, req, func(c Chunk) error {
 			// 后台调用的进度趁每个增量转发一次：流式接收期间主 goroutine 没有别的空当。
 			// 它们不是这次调用的输出，不调用 started，不影响重试判断。
 			t.bg.flushEvents(t.out)

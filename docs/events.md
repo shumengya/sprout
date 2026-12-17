@@ -23,8 +23,8 @@
 | `message.delta` | `MessageDelta` | `Text` | 不落盘 |
 | `reasoning.delta` | `ReasoningDelta` | `Text` | 不落盘 |
 | `message.completed` | `MessageCompleted` | `Content`、`Reasoning`、`ToolCalls`、`StopReason`、`ReasoningTokensEst`、`Native` | `assistant` |
-| `tool.requested` | `ToolRequested` | `Call{ID, Name, Arguments}` | 不落盘（信息已在 `assistant.tool_calls` 里） |
-| `tool.finished` | `ToolFinished` | `ID`、`Name`、`Command`、`Stdout`、`Stderr`、`ExitCode`、`Truncated`、`TimedOut`、`Cancelled`、`Duration`、`Content`、`Err`、`Images`、`Background`、`TokensEst`、`Change` | `tool` |
+| `tool.requested` | `ToolRequested` | `Call{ID, Name, Arguments}` | 由 `assistant.tool_calls` 和可选的 `tool.effective_arguments` 重放 |
+| `tool.finished` | `ToolFinished` | `ID`、`Name`、`Command`、`Stdout`、`Stderr`、`ExitCode`、`Truncated`、`TimedOut`、`Cancelled`、`Duration`、`Content`、`Err`、`Images`、`Background`、`TokensEst`、`Change`、`EffectiveArguments` | `tool` |
 | `background.finished` | `BackgroundFinished` | `Result`（字段同 `ToolFinished`）、`Message` | `background` |
 | `usage` | `Usage` | `InputTokens`、`OutputTokens`、`TotalTokens`、`ReasoningTokens`、`CacheReadTokens`、`CacheWriteTokens`、`ContextTokens` | `usage` |
 | `retrying` | `Retrying` | `Attempt`、`Max`、`Delay`、`Reason` | `retry`（仅审计） |
@@ -33,6 +33,8 @@
 | `error` | `Error` | `Message`、`Retryable` | `error` |
 | `turn.finished` | `TurnFinished` | `Reason` | `turn` |
 | `subagent` | `Subagent` | `CallID`、`Agent`、`Model`、`Price`（子模型单价快照）、`Event`（子代理的一个事件） | 内层是 `Usage` 时为 `subagent_usage`，其余不落盘 |
+
+[Agent Hook](hooks.md) 在派发前决定是否拒绝或改写。`MessageCompleted.ToolCalls` 保留原始调用；`ToolRequested.Call.Arguments` 展示实际参数，改写时同步保存在 `ToolFinished.EffectiveArguments`。拒绝也有配对的工具结果，不会启动后台任务。Hook 不是额外的界面事件。
 
 `TurnFinished.Reason` 取值：`stop`（模型给出最终答案）、`cancelled`（用户取消）、`error`（出错）、`max_steps`（超过 `Config.MaxSteps`）、`length`（输出被长度上限截断）。
 

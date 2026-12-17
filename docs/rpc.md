@@ -126,7 +126,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `user.queued` | 同 `turn.started`。`turn/queue` 排进去的输入被内核取走时推送；`session/resume` 重放排队过的会话时也会有 |
 | `message.delta` / `reasoning.delta` | `text` |
 | `message.completed` | `content`、`reasoning`、`toolCalls: [{id, name, arguments}]`、`stopReason`、`reasoningTokensEst` |
-| `tool.requested` | `id`、`name`、`arguments`（原始 JSON 字符串） |
+| `tool.requested` | `id`、`name`、`arguments`（JSON 字符串；[Hook](hooks.md) 改写时显示改写后的参数，`message.completed` 仍是模型原始调用） |
 | `tool.finished` | `id`、`name`、`command`、`stdout`、`stderr`、`exitCode`、`truncated`、`timedOut`、`cancelled`、`durationMs`、`content`、`error`、`images: [{name, mediaType, bytes, path?}]`（不含 base64；`path` 相对会话目录）、`tokensEst`：内核对 `content` 的 token 估算（这次结果占进上下文的大致长度）、`change?`：只在 `edit`、`write` 成功时出现，`{path, created, added, removed, hunks: [{oldStart, newStart, lines}], truncated}`，`lines` 每行以 `+` / `-` / 空格开头（删除行按原文行号计，其余按新文件）、`background`：为 true 表示调用转入了后台，`content` 是占位说明，结果之后以同一 `id` 的 `background.finished` 推送 |
 | `background.finished` | 字段同 `tool.finished`（没有 `background`，`images` 总为空），另有 `message`：作为用户消息写进历史的完整文本。后台子代理可能在发起轮结束后才送达；按 `id` 匹配，不能仅按轮号匹配 |
 | `usage` | `inputTokens`、`outputTokens`、`totalTokens`、`reasoningTokens`、`cacheReadTokens`、`cacheWriteTokens`、`contextTokens`（内核认定的上下文占用，见 `docs/events.md`；旧会话为 0） |

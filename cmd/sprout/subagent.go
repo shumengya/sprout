@@ -86,7 +86,7 @@ func (a *app) spawnSubagent(req subagent.Request) (*subagent.Child, error) {
 			}, a.log)
 		}
 	}
-	ag, err := a.newAgent(sel, key, tools, system, th, rec, a.env, a.log)
+	ag, err := a.newAgent(sel, key, tools, system, th, rec, a.env, a.log, req.CallID)
 	if err != nil {
 		if rec != nil {
 			rec.Close()

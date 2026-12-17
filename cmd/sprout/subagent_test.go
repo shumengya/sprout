@@ -192,3 +192,50 @@ func TestSubagentWithUnknownModelFailsAsToolResult(t *testing.T) {
 		t.Errorf("失败原因应回给主代理: kids=%d", len(srv.kids))
 	}
 }
+
+func TestHookSessionProcess(t *testing.T) {
+	if os.Args[len(os.Args)-1] != "sprout-test-session-hook" {
+		return
+	}
+	var in struct {
+		Agent   string `json:"agent_id"`
+		Session string `json:"session_id"`
+		Turn    string `json:"turn_id"`
+		Cwd     string `json:"cwd"`
+	}
+	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil || in.Cwd == "" || in.Turn == "" || in.Session == "" {
+		os.Exit(2)
+	}
+	data, _ := json.Marshal(map[string]string{"appendSystem": "session-hook:" + in.Session + ":" + in.Agent + ":" + in.Turn})
+	os.Stdout.Write(data)
+	os.Exit(0)
+}
+
+func TestHookForRealSubagentAndParent(t *testing.T) {
+	srv := newSubagentServer(t, `{"description":"找标记","prompt":"找标记","agent":"explore"}`)
+	dir := t.TempDir()
+	writeServerConfig(t, dir, srv.URL)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	quoted, _ := json.Marshal(exe)
+	cfg := `{"hooks":{"BeforeModelRequest":[{"command":` + string(quoted) + `,"args":["-test.run=^TestHookSessionProcess$","--","sprout-test-session-hook"]}]}}`
+	if err := os.WriteFile(config.HookPath(dir), []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := run("--data-dir", dir, "run", "帮我找标记")
+	if code != 0 {
+		t.Fatal(errOut)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "sessions", "*", "*.jsonl"))
+	if len(files) != 1 {
+		t.Fatal(files)
+	}
+	id := readJSONL(t, files[0])[0]["id"].(string)
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if len(srv.kids) != 1 || len(srv.main) != 2 || !strings.Contains(srv.kids[0], "session-hook:"+id+":call_1:") || !strings.Contains(srv.main[0], "session-hook:"+id+"::") {
+		t.Fatal("主代理与子代理未共享会话标识或未区分调用编号")
+	}
+}

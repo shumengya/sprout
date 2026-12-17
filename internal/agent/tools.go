@@ -23,8 +23,24 @@ const cancelledToolReply = "未执行：用户取消了本轮对话。"
 //
 // 它不发事件、不碰历史，所以可以在多个 goroutine 里并发调用；事件和历史由 runTools 在主 goroutine 里统一处理。
 // ctx 是本轮的 ctx（后台调用是从它派生的后台 ctx）加上这次调用的 tool.Call。
-func (t *turn) execTool(ctx context.Context, call ToolCall, ready func()) (fin event.ToolFinished, content string) {
+func (t *turn) execTool(ctx context.Context, call ToolCall, background bool, ready func()) (fin event.ToolFinished, content string) {
 	fin = event.ToolFinished{ID: call.ID, Name: call.Name}
+	tl, ok := t.lookup(call.Name)
+	if !ok {
+		fin.Err = fmt.Sprintf("未知工具 %q，可用工具: %s", call.Name, t.toolNames())
+		content = "错误: " + fin.Err
+		return fin, content
+	}
+
+	if t.subs != nil && call.Name == "agent" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		child := &childTask{SubagentInfo: SubagentInfo{ID: call.ID, Background: ready != nil}, owner: t.subs, ready: ready, cancel: cancel}
+		defer child.finish()
+		ctx = context.WithValue(ctx, childKey{}, child)
+	}
+	// 先把工具 panic 转为结果，再通知观察者，最后释放子任务的取消句柄。
+	defer func() { t.afterTool(ctx, call, fin, content, background) }()
 	defer func() {
 		if r := recover(); r != nil {
 			// 工具实现的 bug 不能拖垮整个进程，也不该作废整轮：当作一次工具失败告诉模型。
@@ -34,47 +50,34 @@ func (t *turn) execTool(ctx context.Context, call ToolCall, ready func()) (fin e
 		}
 	}()
 
-	tl, ok := t.lookup(call.Name)
-	if !ok {
-		fin.Err = fmt.Sprintf("未知工具 %q，可用工具: %s", call.Name, t.toolNames())
-		content = "错误: " + fin.Err
-	} else {
-		if t.subs != nil && call.Name == "agent" {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithCancel(ctx)
-			j := &childTask{SubagentInfo: SubagentInfo{ID: call.ID, Background: ready != nil}, owner: t.subs, ready: ready, cancel: cancel}
-			defer j.finish()
-			ctx = context.WithValue(ctx, childKey{}, j)
+	start := time.Now()
+	res, err := tl.Run(ctx, json.RawMessage(call.Arguments))
+	fillFinished(&fin, res, time.Since(start))
+	switch {
+	case err != nil && ctx.Err() != nil:
+		fin.Cancelled, fin.Err = true, "已取消"
+		content = "工具执行被用户取消。"
+		partial := "以下是取消前已收集的输出：\n"
+		if ready != nil {
+			content = "后台子代理已取消。"
+		} else if t.ctx.Err() == nil {
+			// 本轮没被取消、调用的 ctx 却取消了：只有后台调用会这样，本轮出错或超过步数时内核终止了它。
+			content = "工具执行被终止：这一轮对话因出错或超过步数提前结束。"
+			partial = "以下是终止前已收集的输出：\n"
 		}
-		start := time.Now()
-		res, err := tl.Run(ctx, json.RawMessage(call.Arguments))
-		fillFinished(&fin, res, time.Since(start))
-		switch {
-		case err != nil && ctx.Err() != nil:
-			fin.Cancelled, fin.Err = true, "已取消"
-			content = "工具执行被用户取消。"
-			partial := "以下是取消前已收集的输出：\n"
-			if ready != nil {
-				content = "后台子代理已取消。"
-			} else if t.ctx.Err() == nil {
-				// 本轮没被取消、调用的 ctx 却取消了：只有后台调用会这样，本轮出错或超过步数时内核终止了它。
-				content = "工具执行被终止：这一轮对话因出错或超过步数提前结束。"
-				partial = "以下是终止前已收集的输出：\n"
-			}
-			if res.Command != "" {
-				content += partial + res.ForModel()
-			}
-		case err != nil:
-			fin.Err = err.Error()
-			content = "工具执行失败: " + err.Error()
-		default:
-			content = res.ForModel()
-			fin.Images = resultImages(res.Images)
-			fin.Change = res.Change
+		if res.Command != "" {
+			content += partial + res.ForModel()
 		}
-		t.a.log.Info("tool", "name", call.Name, "command", clip(res.Command, maxLoggedCommand),
-			"exit_code", res.ExitCode, "timed_out", res.TimedOut, "duration", fin.Duration, "error", fin.Err)
+	case err != nil:
+		fin.Err = err.Error()
+		content = "工具执行失败: " + err.Error()
+	default:
+		content = res.ForModel()
+		fin.Images = resultImages(res.Images)
+		fin.Change = res.Change
 	}
+	t.a.log.Info("tool", "name", call.Name, "command", clip(res.Command, maxLoggedCommand),
+		"exit_code", res.ExitCode, "timed_out", res.TimedOut, "duration", fin.Duration, "error", fin.Err)
 
 	return fin, content
 }

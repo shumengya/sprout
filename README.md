@@ -60,6 +60,7 @@ internal/
       file/              read / write / edit / delete 文件工具
       external/          tools.jsonc 里用 exec 声明的外部命令工具
     skills/              Agent Skills 发现、frontmatter 解析与目录渲染
+    hook/                Agent Hook 命令与决策协议（hook.jsonc）
     mcp/                 MCP 客户端（stdio / Streamable HTTP）与工具适配
   provider/              模型渠道商
     openai/              Chat Completions + Responses
@@ -131,7 +132,7 @@ TUI、WebUI、CLI、JSON-RPC 都只是这套协议的适配器。
 - **M2 识图**（已完成）：四种协议的图片输入、会话保存图片、不支持视觉的模型自动降级，见 `docs/m2-vision.md`。
 - **M3 JSON-RPC**（已完成）：会话管理、流式事件、取消，见 `docs/rpc.md`。
 - **M4 WebUI**（已完成）：前端经 JSON-RPC 接入同一个内核，见 `docs/m4-webui.md`。
-- **M5 扩展**：MCP、skills、子代理（均已实现，见 `docs/mcp.md`、`docs/skills.md`、`docs/subagents.md`）、搜索与 web 等更多工具。
+- **M5 扩展**：[Agent Hook](docs/hooks.md)（`hook.jsonc`，支持请求上下文注入、工具拦截与改写、执行和轮次通知）、MCP、skills、子代理（均已实现，见 `docs/mcp.md`、`docs/skills.md`、`docs/subagents.md`）、搜索与 web 等更多工具。
 
 M1 与 M2 之间还陆续补入了 Anthropic Messages、Gemini、`read` / `write` / `edit` / `delete`、外部命令工具、会话恢复与上下文压缩，它们不单独占里程碑编号。
 

@@ -129,6 +129,9 @@ type ToolRequested struct {
 // ToolFinished 在工具执行结束后发出，Stdout/Stderr 是未经预览截断的完整内容
 // （但已受工具自身 50KB 上限约束）。
 type ToolFinished struct {
+	// EffectiveArguments 只在 Hook 改写时保存；原始调用和厂商签名不得跟着修改。
+	EffectiveArguments string
+
 	ID        string
 	Name      string
 	Command   string

@@ -17,46 +17,29 @@ const DefaultMaxParallelTools = 4
 // 转入后台的调用只有一条 started（background 为 true），由主 goroutine 收到后启动并当场给出占位结果。
 type toolMsg struct {
 	idx        int
-	started    bool // true：开始执行；false：终态（fin/content 有效）
-	background bool // started 时：这次调用转入后台
+	started    bool     // true：开始执行；false：终态（fin/content 有效）
+	background bool     // started 时：这次调用转入后台
+	exec       ToolCall // 后台实际收到的调用
+	rewritten  string   // 改写后的完整参数，保留后台开关
 	fin        event.ToolFinished
 	content    string
 	skipped    bool        // 终态里表示“根本没执行”（本轮在它开始前就被取消了）
 	progress   event.Event // 非 nil：工具执行中转发的事件，原样发给 sink
 }
 
-// plannedCall 是派发前对一次调用的安排。
-type plannedCall struct {
-	exec       ToolCall // 交给工具执行的调用：可后台工具的参数里去掉了 BackgroundParam
-	slots      int      // 占几个并行名额
-	background bool
-}
-
-// plan 决定每个调用怎么执行。未知工具按可并行处理（execTool 只会回错误）。
-func (t *turn) plan(calls []ToolCall, limit int) []plannedCall {
-	out := make([]plannedCall, len(calls))
-	for i, call := range calls {
-		p := plannedCall{exec: call, slots: 1}
-		if tl, ok := t.lookup(call.Name); ok {
-			if !tool.Parallel(tl) {
-				p.slots = limit
-			}
-			if tool.Background(tl) {
-				// 没要求后台时也去掉开关：它是内核加的参数，工具不认识它。
-				p.exec.Arguments, p.background = splitBackground(call.Arguments)
-				if p.background && call.Name == "agent" {
-					var arg struct {
-						Action string `json:"action"`
-					}
-					if json.Unmarshal([]byte(p.exec.Arguments), &arg) == nil && arg.Action != "" && arg.Action != "start" {
-						p.background = false
-					}
-				}
-			}
+// planBackground 只看经过 Hook 改写的参数，避免被拒绝的调用已经派到后台。
+func planBackground(call ToolCall) (ToolCall, bool) {
+	var background bool
+	call.Arguments, background = splitBackground(call.Arguments)
+	if background && call.Name == "agent" {
+		var arg struct {
+			Action string `json:"action"`
 		}
-		out[i] = p
+		if json.Unmarshal([]byte(call.Arguments), &arg) == nil && arg.Action != "" && arg.Action != "start" {
+			background = false
+		}
 	}
-	return out
+	return call, background
 }
 
 // runTools 并发执行一批 tool call，把结果按调用顺序追加到历史。
@@ -73,7 +56,7 @@ func (t *turn) runTools(calls []ToolCall) error {
 	if limit <= 0 {
 		limit = DefaultMaxParallelTools
 	}
-	plan := t.plan(calls, limit)
+
 	// 每个调用最多发 2 条状态消息，缓冲区装得下；progress 可能更多，worker 发它时会等主 goroutine 取走，
 	// 主 goroutine 一直在读，所以只是短暂阻塞，不会死锁。
 	msgs := make(chan toolMsg, 2*len(calls))
@@ -81,34 +64,63 @@ func (t *turn) runTools(calls []ToolCall) error {
 	go func() {
 		sem := make(chan struct{}, limit)
 		var wg sync.WaitGroup
-		for i, p := range plan {
+		for i, call := range calls {
+			slots := 1
+			tl, known := t.lookup(call.Name)
+			if known && !tool.Parallel(tl) {
+				slots = limit
+			}
 			// 在派发循环里按顺序占位：limit=1 时调用严格按顺序一个接一个开始，事件顺序也就稳定。
 			// 声明不可并行的工具占满全部名额：要等前面的调用都结束才拿得齐，
 			// 拿齐之后后面的调用也抢不到，于是它独占执行。
-			if !t.acquire(sem, p.slots) {
+			if !t.acquire(sem, slots) {
 				msgs <- toolMsg{idx: i, skipped: true}
 				continue
 			}
-			if p.background {
-				// 后台调用只在派发顺序里占一下位，让排在前面的独占调用照样把它挡在后面；启动它的是主 goroutine。
-				<-sem
-				msgs <- toolMsg{idx: i, started: true, background: true}
+			release := func() {
+				for range slots {
+					<-sem
+				}
+			}
+			// 独占调用必须等前一项（含 AfterTool）结束后，才能检查当前的工作区。
+			start := toolMsg{idx: i, started: true, exec: call}
+			if known {
+				effective, err := t.beforeTool(call)
+				if t.ctx.Err() != nil {
+					release()
+					msgs <- toolMsg{idx: i, skipped: true}
+					continue
+				}
+				if err != nil {
+					release()
+					msgs <- start
+					msgs <- toolMsg{idx: i, fin: event.ToolFinished{ID: call.ID, Name: call.Name, Err: err.Error()}, content: "工具未执行：" + err.Error()}
+					continue
+				}
+				if effective.Arguments != call.Arguments {
+					start.rewritten = effective.Arguments
+				}
+				start.exec = effective
+				if tool.Background(tl) {
+					start.exec, start.background = planBackground(effective)
+				}
+			}
+			msgs <- start
+			if start.background {
+				release()
 				continue
 			}
-			msgs <- toolMsg{idx: i, started: true}
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				defer func() {
-					for range p.slots {
-						<-sem
-					}
-				}()
+				defer release()
+				exec := start.exec
 				fin, content := t.execTool(tool.WithCall(t.ctx, tool.Call{
-					ID:       p.exec.ID,
+					ID:       exec.ID,
 					Emit:     func(e event.Event) { msgs <- toolMsg{idx: i, progress: e} },
-					SavePath: t.a.savePath(p.exec.ID),
-				}), p.exec, nil)
+					SavePath: t.a.savePath(exec.ID),
+				}), exec, false, nil)
+				fin.EffectiveArguments = start.rewritten
 				msgs <- toolMsg{idx: i, fin: fin, content: content}
 			}()
 		}
@@ -146,10 +158,16 @@ func (t *turn) runTools(calls []ToolCall) error {
 		case m.progress != nil:
 			t.out.Emit(m.progress)
 		case m.started:
+			if m.rewritten != "" {
+				call.Arguments = m.rewritten
+			}
 			t.out.Emit(event.ToolRequested{Call: event.ToolCall{ID: call.ID, Name: call.Name, Arguments: call.Arguments}})
 			if m.background {
-				reply := t.startBackground(plan[m.idx].exec)
-				t.out.Emit(event.ToolFinished{ID: call.ID, Name: call.Name, Content: reply, Background: true, TokensEst: EstimateTokens(reply)})
+				reply := t.startBackground(m.exec)
+				if m.rewritten != "" {
+					reply = rewrittenNotice + reply
+				}
+				t.out.Emit(event.ToolFinished{ID: call.ID, Name: call.Name, Content: reply, EffectiveArguments: m.rewritten, Background: true, TokensEst: EstimateTokens(reply)})
 				results[m.idx] = toolMessage(call.ID, reply)
 			}
 		case m.skipped:
@@ -157,6 +175,9 @@ func (t *turn) runTools(calls []ToolCall) error {
 				TokensEst: EstimateTokens(cancelledToolReply)})
 			results[m.idx] = toolMessage(call.ID, cancelledToolReply)
 		default:
+			if m.fin.EffectiveArguments != "" {
+				m.content = rewrittenNotice + m.content
+			}
 			m.fin.Content, m.fin.TokensEst = m.content, EstimateTokens(m.content)
 			t.out.Emit(m.fin)
 			results[m.idx] = toolResultMessage(call.ID, m.content, m.fin.Images)

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/config"
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/agent/hook"
 	"github.com/shumengya/sprout/internal/agent/mcp"
 	"github.com/shumengya/sprout/internal/agent/platform"
 	"github.com/shumengya/sprout/internal/agent/session"
@@ -55,6 +57,7 @@ type app struct {
 	cfg     *config.File
 	tools   *config.ToolsFile // /tools 面板会在后台换掉它，由 mu 保护；读用 toolsFile
 	mcpCfg  *config.MCPFile
+	hooks   hook.Set
 	prompt  *agent.PromptTemplate // SYSTEMPROMPT.md；切模型、/new 时按同一份模板重新渲染
 	instr   []agent.Instruction   // AGENTS.md：启动时读一次，切模型时按同一份重新拼接
 	skills  []skills.Skill        // 注册表里已加载的技能；/skills 重新扫描时整体替换
@@ -159,6 +162,11 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 		return nil, err
 	}
 
+	hooks, err := config.LoadHooks(config.HookPath(dataDir))
+	if err != nil {
+		return nil, err
+	}
+
 	// SYSTEMPROMPT.md 是系统提示词模板；缺失或为空时补上内置模板。
 	prompt, err := loadSystemPrompt(config.SystemPromptPath(dataDir))
 	if err != nil {
@@ -248,7 +256,7 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 	}
 
 	a := &app{
-		dataDir: dataDir, cwd: e.cwd, cfg: cfg, tools: toolsCfg, mcpCfg: mcpCfg,
+		dataDir: dataDir, cwd: e.cwd, cfg: cfg, tools: toolsCfg, mcpCfg: mcpCfg, hooks: hooks,
 		mcpTools: mcp.LoadTools(config.MCPToolsPath(dataDir)), mcpChanged: make(chan struct{}, 1),
 		mcpAuth: mcp.NewAuthStore(config.MCPAuthPath(dataDir)),
 		prompt:  prompt, instr: instr, skills: skillList, skillCfg: skillCfg, env: e, log: log, sel: sel, effort: effort,
@@ -473,7 +481,7 @@ func (a *app) buildAgent(sel config.Selection, key string, reg *tool.Registry, r
 	if err != nil {
 		return nil, err
 	}
-	return a.newAgent(sel, key, reg, system, thinkingFor(sel, a.effort), rec, e, log)
+	return a.newAgent(sel, key, reg, system, thinkingFor(sel, a.effort), rec, e, log, "")
 }
 
 // systemPrompt 按 SYSTEMPROMPT.md、AGENTS.md 和技能目录拼出系统提示词。子代理也用它，只是工具表不同。
@@ -500,7 +508,7 @@ func (a *app) systemParts(sel config.Selection, reg *tool.Registry, e env) (base
 }
 
 // newAgent 用拼好的系统提示词构造 agent。rec 为 nil 表示不落盘。
-func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, system string, th agent.Thinking, rec *session.Recorder, e env, log *slog.Logger) (*agent.Agent, error) {
+func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, system string, th agent.Thinking, rec *session.Recorder, e env, log *slog.Logger, agentID string) (*agent.Agent, error) {
 	prov, err := newProvider(sel, key, e, log)
 	if err != nil {
 		return nil, err
@@ -518,7 +526,19 @@ func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, sys
 			planRead = file.NewPlanRead(e.cwd)
 		}
 	}
+	// 子代理关联父会话。主记录器可能因 /new 或恢复而换文件，只在本轮开始时读取一次。
+	parent := rec
+	if agentID != "" {
+		parent = a.rec
+	}
 	return agent.New(agent.Config{
+		Hooks: a.hooks, HookMeta: func() hook.Meta {
+			meta := hook.Meta{Cwd: e.cwd, AgentID: agentID}
+			if parent != nil {
+				_, meta.SessionID, _ = strings.Cut(strings.TrimSuffix(filepath.Base(parent.Path()), ".jsonl"), "_")
+			}
+			return meta
+		},
 		Provider: prov, Model: sel.ModelName, Tools: reg, PlanRead: planRead, System: system,
 		MaxOutputTokens: sel.Model.MaxOutput, ContextWindow: a.contextWindow(sel),
 		MaxTokensParam: sel.Model.MaxTokensParam,

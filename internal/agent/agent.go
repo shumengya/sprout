@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/agent/hook"
 	"github.com/shumengya/sprout/internal/agent/tool"
 )
 
@@ -19,6 +20,8 @@ var ErrMaxSteps = errors.New("超过最大工具调用轮数")
 // Config 是装配 Agent 所需的依赖，全部通过接口注入。
 type Config struct {
 	Provider        Provider
+	Hooks           hook.Set
+	HookMeta        func() hook.Meta
 	Model           string
 	System          string
 	Tools           *tool.Registry // 可为 nil，表示没有工具
@@ -237,9 +240,11 @@ func (a *Agent) Run(ctx context.Context, in Input, sink event.Sink) (err error) 
 			a.log.Error("agent panic", "panic", r, "stack", string(debug.Stack()))
 			t.out.Emit(event.Error{Message: err.Error()})
 		}
+		t.finishHooks()
 		t.out.Emit(event.TurnFinished{Reason: t.reason})
 	}()
 
 	a.history = append(a.history, in.Message())
+	t.initHooks()
 	return t.loop()
 }

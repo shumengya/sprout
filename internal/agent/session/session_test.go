@@ -313,3 +313,27 @@ func TestCompactionAndToolContentAreRecorded(t *testing.T) {
 		t.Errorf("prune 压缩记录 = %v", prune)
 	}
 }
+
+func TestHookReplayUsesEffectiveToolArgsWithoutChangingModelHistory(t *testing.T) {
+	r, _ := newRec(t)
+	call := event.ToolCall{ID: "c", Name: "read", Arguments: `{"path":"before"}`}
+	const effective = `{"path":"after"}`
+	r.Emit(event.TurnStarted{Prompt: "read"})
+	r.Emit(event.MessageCompleted{ToolCalls: []event.ToolCall{call}})
+	r.Emit(event.ToolFinished{ID: call.ID, Name: call.Name, EffectiveArguments: effective, Content: "ok"})
+	r.Emit(event.MessageCompleted{Content: "done"})
+	r.Emit(event.TurnFinished{Reason: event.ReasonStop})
+	st, err := Load(r.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := st.History[1].ToolCalls[0]; got.Arguments != call.Arguments {
+		t.Fatalf("原调用被改变: %+v", got)
+	}
+	for _, ev := range st.Events {
+		if req, ok := ev.(event.ToolRequested); ok && req.Call.Arguments == effective {
+			return
+		}
+	}
+	t.Fatal("重放未显示真实执行参数")
+}
