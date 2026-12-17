@@ -135,12 +135,14 @@ func usageOf(e event.Usage) usageFields {
 	return usageFields{e.InputTokens, e.OutputTokens, e.TotalTokens, e.ReasoningTokens, e.CacheReadTokens, e.CacheWriteTokens, e.ContextTokens}
 }
 
-// subagentUsageRec 是子代理一次模型调用的用量，写在启动它的 agent 工具调用的 tool 记录之前。
+// subagentUsageRec 是子代理一次模型调用的用量与启动时的价格。
 // 单独成一类而不是复用 usage：恢复时要计入花费，但不能当成主对话的上下文占用。
 type subagentUsageRec struct {
 	header
-	ToolCallID string `json:"tool_call_id"`
-	Agent      string `json:"agent"`
+	ToolCallID string       `json:"tool_call_id"`
+	Agent      string       `json:"agent"`
+	Model      string       `json:"model,omitempty"`
+	Price      *event.Price `json:"price,omitempty"`
 	usageFields
 }
 
@@ -226,7 +228,7 @@ func toRecord(e event.Event, now time.Time) (any, bool) {
 	case event.Subagent:
 		// 子代理的过程在它自己的记录文件里，这里只留用量，恢复后花费才对得上。
 		if u, ok := e.Event.(event.Usage); ok {
-			return subagentUsageRec{h("subagent_usage"), e.CallID, e.Agent, usageOf(u)}, true
+			return subagentUsageRec{h("subagent_usage"), e.CallID, e.Agent, e.Model, e.Price, usageOf(u)}, true
 		}
 		return nil, false
 	case event.Interrupted:

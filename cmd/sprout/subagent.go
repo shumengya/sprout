@@ -94,7 +94,7 @@ func (a *app) spawnSubagent(req subagent.Request) (*subagent.Child, error) {
 		return nil, err
 	}
 	a.log.Info("subagent spawned", "agent", d.Name, "model", sel.Ref(), "tools", len(tools.Names()), "call", req.CallID)
-	return &subagent.Child{Agent: ag, Close: func() {
+	return &subagent.Child{Agent: ag, Model: sel.Ref(), Price: tuiPrice(sel.Model.Price), Close: func() {
 		if rec != nil {
 			rec.Close()
 		}

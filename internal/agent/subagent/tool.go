@@ -36,6 +36,8 @@ type Request struct {
 
 // Child 是派生出来的子代理。Close 在这一轮结束后调用（关闭记录文件等），可以为 nil。
 type Child struct {
+	Model string
+	Price event.Price
 	Agent Runner
 	Close func()
 }
@@ -191,7 +193,7 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 			return // 增量太多，界面只需要看到子代理在做哪些事
 		}
 		if call.Emit != nil {
-			call.Emit(event.Subagent{CallID: call.ID, Agent: def.Name, Event: e})
+			call.Emit(event.Subagent{CallID: call.ID, Agent: def.Name, Model: child.Model, Price: &child.Price, Event: e})
 		}
 	})
 	start := time.Now()

@@ -31,7 +31,7 @@
 | `interrupted` | `Interrupted` | `Reason`、`Content`、`Reasoning`、`Partial` | `interrupted` |
 | `error` | `Error` | `Message`、`Retryable` | `error` |
 | `turn.finished` | `TurnFinished` | `Reason` | `turn` |
-| `subagent` | `Subagent` | `CallID`、`Agent`、`Event`（子代理的一个事件） | 内层是 `Usage` 时为 `subagent_usage`，其余不落盘 |
+| `subagent` | `Subagent` | `CallID`、`Agent`、`Model`、`Price`（子模型单价快照）、`Event`（子代理的一个事件） | 内层是 `Usage` 时为 `subagent_usage`，其余不落盘 |
 
 `TurnFinished.Reason` 取值：`stop`（模型给出最终答案）、`cancelled`（用户取消）、`error`（出错）、`max_steps`（超过 `Config.MaxSteps`）、`length`（输出被长度上限截断）。
 

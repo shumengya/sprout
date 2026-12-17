@@ -18,7 +18,7 @@ func TestSubagentUsageRecordedAndReplayed(t *testing.T) {
 	r.Emit(event.ToolRequested{Call: event.ToolCall{ID: "call_1", Name: "agent"}})
 	r.Emit(event.Subagent{CallID: "call_1", Agent: "explore", Event: event.TurnStarted{Prompt: "p"}})
 	r.Emit(event.Subagent{CallID: "call_1", Agent: "explore", Event: event.ToolFinished{ID: "x", Name: "read", Stdout: "子代理读到的内容"}})
-	r.Emit(event.Subagent{CallID: "call_1", Agent: "explore", Event: event.Usage{InputTokens: 100, OutputTokens: 7, TotalTokens: 107, CacheReadTokens: 40}})
+	r.Emit(event.Subagent{CallID: "call_1", Agent: "explore", Model: "other/fast", Price: &event.Price{Known: true, Input: 5}, Event: event.Usage{InputTokens: 100, OutputTokens: 7, TotalTokens: 107, CacheReadTokens: 40}})
 	r.Emit(event.ToolFinished{ID: "call_1", Name: "agent", Stdout: "报告", Content: "报告"})
 	r.Emit(event.MessageCompleted{Content: "好了"})
 	r.Emit(event.TurnFinished{Reason: event.ReasonStop})
@@ -48,7 +48,7 @@ func TestSubagentUsageRecordedAndReplayed(t *testing.T) {
 			sub = append(sub, s)
 		}
 	}
-	if len(sub) != 1 || sub[0].CallID != "call_1" || sub[0].Agent != "explore" || sub[0].Event.(event.Usage).OutputTokens != 7 {
+	if len(sub) != 1 || sub[0].CallID != "call_1" || sub[0].Agent != "explore" || sub[0].Event.(event.Usage).OutputTokens != 7 || sub[0].Model != "other/fast" || sub[0].Price == nil || sub[0].Price.Input != 5 || !sub[0].Price.Known {
 		t.Fatalf("重放出的子代理用量 = %+v", sub)
 	}
 	if len(st.History) != 4 || st.History[2].Text() != "报告" {

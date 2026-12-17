@@ -245,7 +245,7 @@ func (m *Model) onBackgroundFinished(e event.BackgroundFinished) {
 // 上下文占用取最近一次请求的输入：它就是下一次请求大致要带的历史长度；服务端没报告时保持原值。
 // 优先用内核认定的值（ContextTokens）：有的网关报的是整轮累计，原样显示会远超实际；旧会话没有它，退回 InputTokens。
 func (m *Model) addUsage(e event.Usage) {
-	m.countUsage(e)
+	m.countUsage(e, m.opts.Info.Price)
 	m.stats.add(e)
 	if ctx := cmp.Or(e.ContextTokens, e.InputTokens); ctx > 0 {
 		m.ctxTokens = ctx
@@ -255,10 +255,9 @@ func (m *Model) addUsage(e event.Usage) {
 
 // countUsage 只累计用量与花费。子代理的用量走这里：它要算钱，但不是主对话的上下文占用，也不参与输出速度。
 // 服务端报告的输入 token 含缓存读写，“输入”一项只算没命中缓存的部分，和“缓存”加起来才是全部输入。
-// 子代理换了模型时仍按主模型的单价折算（界面只知道当前模型的价格）。
-func (m *Model) countUsage(e event.Usage) {
+func (m *Model) countUsage(e event.Usage, price Price) {
 	input := max(e.InputTokens-e.CacheReadTokens-e.CacheWriteTokens, 0)
-	m.cost.add(m.opts.Info.Price, input, e.OutputTokens, e.CacheReadTokens, e.CacheWriteTokens)
+	m.cost.add(price, input, e.OutputTokens, e.CacheReadTokens, e.CacheWriteTokens)
 	m.usage.Input += input
 	m.usage.Output += e.OutputTokens
 	m.usage.CacheRead += e.CacheReadTokens

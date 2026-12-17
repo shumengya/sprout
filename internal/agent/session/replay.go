@@ -105,7 +105,7 @@ func (r *replayer) handle(rec rawRec) {
 		r.emit(rec.usage())
 	case "subagent_usage":
 		// 不动历史、不 flush：它夹在 agent 工具调用的 assistant 与 tool 记录之间。
-		r.emit(event.Subagent{CallID: rec.ToolCallID, Agent: rec.Agent, Event: rec.usage()})
+		r.emit(event.Subagent{CallID: rec.ToolCallID, Agent: rec.Agent, Model: rec.Model, Price: rec.Price, Event: rec.usage()})
 	case "compact":
 		r.compact(rec)
 	case "error":

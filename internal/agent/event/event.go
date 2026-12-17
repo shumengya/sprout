@@ -272,9 +272,20 @@ func (Interrupted) Kind() Kind { return KindInterrupted }
 // 内层的 Usage 要计入花费，但不是主对话的上下文占用。会话记录只保存内层的 Usage（subagent_usage），
 // 子代理的完整过程另存一个文件（见 docs/session-format.md）。
 type Subagent struct {
+	Model  string // provider/model
+	Price  *Price // 派出时的单价快照；旧记录没有此字段
 	CallID string // 启动它的 agent 工具调用的 ID
 	Agent  string // 子代理类型名，如 explore
 	Event  Event
+}
+
+// Price 是每百万 token 的美元单价。未知价格与零缓存价不能混用。
+type Price struct {
+	Input      float64 `json:"input"`
+	Output     float64 `json:"output"`
+	CacheRead  float64 `json:"cacheRead"`
+	CacheWrite float64 `json:"cacheWrite"`
+	Known      bool    `json:"known"`
 }
 
 func (Subagent) Kind() Kind { return KindSubagent }

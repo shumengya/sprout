@@ -10,6 +10,20 @@ func sub(e event.Event) event.Subagent {
 	return event.Subagent{CallID: "call_1", Agent: "explore", Event: e}
 }
 
+func TestSubagentPriceSnapshot(t *testing.T) {
+	m := newSized(t, Options{Info: Info{Model: "main", Price: Price{Known: true, Input: 100}}}, 100, 40)
+	u := event.Usage{InputTokens: 1000000, OutputTokens: 1000000, CacheReadTokens: 250000, CacheWriteTokens: 250000}
+	m.onSubagent(event.Subagent{Price: &Price{Known: true, Input: 2, Output: 3, CacheRead: 4, CacheWrite: 8}, Event: u})
+	m.onSubagent(event.Subagent{Price: &Price{}, Event: u})
+	if m.cost.USD != 7 || !m.cost.partial || m.ctxTokens != 0 {
+		t.Fatalf("子代理费用: %+v", m.cost)
+	}
+	m.onSubagent(sub(u))
+	if m.cost.USD != 57 {
+		t.Fatalf("旧记录回退: %+v", m.cost)
+	}
+}
+
 func TestSubagentProgressShowsOnAgentCard(t *testing.T) {
 	m := newSized(t, Options{Runner: scriptRunner()}, 100, 40)
 	begin(m, "查一下")

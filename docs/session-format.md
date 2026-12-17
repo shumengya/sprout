@@ -47,7 +47,7 @@
 | `tool` | `tool.finished` | `tool_call_id`、`name`、`command`、`stdout`、`stderr`、`exit_code`、`truncated`、`timed_out`、`cancelled`、`duration_ms`、`error`、`content`、`images`、`background`、`change`；除 `tool_call_id`、`name`、`exit_code`、`duration_ms` 外都省略零值。`change` 只在 `edit`、`write` 成功时出现：`{path, created?, added, removed, hunks: [{old_start, new_start, lines}], truncated?}`，`lines` 每行以 `+` / `-` / 空格开头，只用于恢复后的界面展示，不参与重放历史；旧版本程序读到它会忽略。`background` 为 true 表示这次调用转入了后台，`content` 是占位说明，结果在之后的 `background` 记录里 |
 | `background` | `background.finished` | 同 `tool`（没有 `images`、`background`），另有 `message`：作为用户消息写进历史的完整文本。写在送达的那一刻：一批工具的 `tool` 记录之后、模型给出答案之后，或一轮收尾的 `interrupted` / `error` 之前 |
 | `usage` | `usage` | `input_tokens`、`output_tokens`、`total_tokens`、`reasoning_tokens`（省略）、`cache_read_tokens`（省略）、`cache_write_tokens`（省略）、`context_tokens`（省略） |
-| `subagent_usage` | 内层为 `usage` 的 `subagent` | `tool_call_id`、`agent`，其余字段同 `usage`；写在那次 `agent` 调用的 `tool` 记录之前（转入后台的调用写在占位 `tool` 记录与 `background` 记录之间，可能夹在别的记录中间） |
+| `subagent_usage` | 内层为 `usage` 的 `subagent` | `tool_call_id`、`agent`、`model`（provider/model）、`price`（派出时美元/百万 token 单价，含 `known`、`input`、`output`、`cacheRead`、`cacheWrite`；旧记录缺省时按主模型价估算），其余字段同 `usage`；写在那次 `agent` 调用的 `tool` 记录之前（转入后台的调用写在占位 `tool` 记录与 `background` 记录之间，可能夹在别的记录中间） |
 | `compact` | `compacted` | `mode`、`tokens_before`、`tokens_after`、`dropped`、`summary`（省略）、`error`（省略）、`manual`（省略）、`prune_version`（省略）、`split_turn`（省略） |
 | `interrupted` | `interrupted` | `reason`、`content`、`reasoning`（省略） |
 | `error` | `error` | `message`、`retryable`（省略） |

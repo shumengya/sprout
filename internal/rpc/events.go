@@ -115,6 +115,12 @@ func wireEvent(turn int, e event.Event) map[string]any {
 		}
 		delete(inner, "turn") // 内层是子代理自己的一轮，turn 只在外层有意义
 		m["id"], m["agent"], m["event"] = e.CallID, e.Agent, inner
+		if e.Model != "" {
+			m["model"] = e.Model
+		}
+		if _, ok := e.Event.(event.Usage); ok && e.Price != nil {
+			m["price"] = e.Price
+		}
 	default:
 		return nil
 	}

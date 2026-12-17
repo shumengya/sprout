@@ -30,13 +30,14 @@ type rawRec struct {
 	// Time 按字符串读：只有会话树显示提问时间时才用到，格式不对不该让整行被当作坏行跳过。
 	Time string `json:"time"`
 
-	ID       string   `json:"id"`
-	Cwd      string   `json:"cwd"`
-	Provider string   `json:"provider"`
-	Model    string   `json:"model"`
-	Tools    []string `json:"tools"`
-	Version  string   `json:"version"`
-	Agent    string   `json:"agent"` // session 头（子代理记录）与 subagent_usage
+	ID       string       `json:"id"`
+	Cwd      string       `json:"cwd"`
+	Price    *event.Price `json:"price"`
+	Provider string       `json:"provider"`
+	Model    string       `json:"model"`
+	Tools    []string     `json:"tools"`
+	Version  string       `json:"version"`
+	Agent    string       `json:"agent"` // session 头（子代理记录）与 subagent_usage
 
 	Content    string        `json:"content"`
 	PlanID     string        `json:"plan_id"`

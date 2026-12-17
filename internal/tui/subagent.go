@@ -33,7 +33,11 @@ type subStep struct {
 // onSubagent 处理子代理转发上来的事件：用量计入花费，工具调用挂到对应的 agent 卡片上。
 func (m *Model) onSubagent(e event.Subagent) {
 	if u, ok := e.Event.(event.Usage); ok {
-		m.countUsage(u)
+		price := m.opts.Info.Price // 旧记录没有快照，沿用原来的折算方式
+		if e.Price != nil {
+			price = *e.Price
+		}
+		m.countUsage(u, price)
 	}
 	t := m.tools[e.CallID]
 	if t == nil { // 恢复会话时用量记录排在工具卡片之前，只记花费

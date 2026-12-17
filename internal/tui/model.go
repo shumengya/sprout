@@ -90,15 +90,7 @@ type Info struct {
 	Price Price
 }
 
-// Price 是一个模型各项 token 的单价，单位美元 / 百万 token。
-// 单独定义而不是复用 config.ModelPrice：tui 不能 import 内核的配置包。
-type Price struct {
-	Input      float64 // 没命中缓存的输入
-	Output     float64
-	CacheRead  float64
-	CacheWrite float64
-	Known      bool // 有价格数据；缓存价为 0 是正常的（该模型不计缓存费），不能拿来判断有没有价格
-}
+type Price = event.Price
 
 // Options 是构造 Model 所需的全部输入。
 type Options struct {
