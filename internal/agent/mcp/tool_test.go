@@ -25,6 +25,31 @@ func pngBase64(t *testing.T) string {
 	return base64.StdEncoding.EncodeToString(buf.Bytes())
 }
 
+func TestResourceAndAudioContent(t *testing.T) {
+	prefix := filepath.Join(t.TempDir(), "outputs", "call")
+	var blocks []Content
+	err := json.Unmarshal([]byte(`[{"type":"resource","resource":{"uri":"file:///a","text":"内容"}},{"type":"resource_link","name":"报告","description":"摘要","uri":"doc://1","size":83},{"type":"audio","mimeType":"audio/wav","data":"YWJj"},{"type":"resource","resource":{"uri":"../../escape","blob":"YWJj","mimeType":"application/octet-stream"}},{"type":"audio","data":"!"}]`), &blocks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks = append(blocks, Content{Type: "resource", Resource: &ResourceContent{URI: "pic", Blob: pngBase64(t)}})
+	text, imgs := renderContent(blocks, prefix)
+	for _, s := range []string{"file:///a", "内容", "报告", "摘要", "doc://1", "83 字节", "base64 无效"} {
+		if !strings.Contains(text, s) {
+			t.Error(s, text)
+		}
+	}
+	if len(imgs) != 1 || strings.Contains(text, "YWJj") {
+		t.Fatal(text)
+	}
+	for _, p := range []string{prefix + ".3.wav", prefix + ".4.bin"} {
+		data, err := os.ReadFile(p)
+		if err != nil || string(data) != "abc" || !strings.Contains(text, p) {
+			t.Fatal(p, err, text)
+		}
+	}
+}
+
 func TestRenderContentAttachesValidImages(t *testing.T) {
 	good := pngBase64(t)
 	text, imgs := renderContent([]Content{
@@ -34,7 +59,7 @@ func TestRenderContentAttachesValidImages(t *testing.T) {
 		{Type: "image", MimeType: "image/png", Data: "不是 base64"},
 		{Type: "image", MimeType: "image/png", Data: base64.StdEncoding.EncodeToString([]byte("plain text"))},
 		{Type: "image", MimeType: "image/png", Data: base64.StdEncoding.EncodeToString(make([]byte, maxImageBytes+1))},
-	})
+	}, "")
 	if len(imgs) != 1 || imgs[0].MediaType != "image/png" || imgs[0].Data != good {
 		t.Fatalf("只有合格的那张应附上，类型取嗅探结果: %+v", imgs)
 	}

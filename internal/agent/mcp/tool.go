@@ -58,7 +58,7 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 		return tool.Result{Command: "mcp " + t.client.spec.Name + "/" + t.remote, Duration: dur}, err
 	}
 
-	text, images := renderContent(res.Content)
+	text, images := renderContent(res.Content, tool.SavePathFrom(ctx))
 	var out strings.Builder
 	out.WriteString(text)
 	// 规范要求返回 structuredContent 的服务端同时在 text 里放一份序列化 JSON，
@@ -130,19 +130,38 @@ func clip(s, savePath string) (string, bool) {
 }
 
 // renderContent 把结果内容转成给模型的文本和图片；不合格的图片只在文本里说明原因。
-func renderContent(content []Content) (string, []tool.Image) {
+func renderContent(content []Content, savePath string) (string, []tool.Image) {
 	var out strings.Builder
 	var images []tool.Image
-	for _, c := range content {
+	for i, c := range content {
+		if c.Type == "resource" && c.Resource != nil {
+			r := c.Resource
+			if r.URI != "" {
+				fmt.Fprintf(&out, "--- %s ---\n", r.URI)
+			}
+			switch {
+			case r.Blob != "":
+				c = Content{Type: "blob", Data: r.Blob, MimeType: r.MimeType}
+			case r.Text != "":
+				c = Content{Type: "text", Text: r.Text}
+			default:
+				fmt.Fprintf(&out, "[空内容：%s]\n", orUnknown(r.URI))
+				continue
+			}
+		}
 		switch c.Type {
 		case "text":
 			out.WriteString(c.Text)
 			if !strings.HasSuffix(c.Text, "\n") {
 				out.WriteByte('\n')
 			}
-		case "image":
+		case "image", "blob":
 			img, err := toolImage(c)
 			if err != nil {
+				if c.Type == "blob" {
+					writeAttachment(&out, savePath, i+1, c, err)
+					continue
+				}
 				fmt.Fprintf(&out, "[图片内容：%s，未附上：%v]\n", orUnknown(c.MimeType), err)
 				continue
 			}
@@ -150,16 +169,64 @@ func renderContent(content []Content) (string, []tool.Image) {
 			// 文本里留一行标记：界面的工具输出里看得到有图，模型也知道第几张图对应哪里。
 			fmt.Fprintf(&out, "[图片 %d：%s，已附在结果后]\n", len(images), img.MediaType)
 		case "audio":
-			fmt.Fprintf(&out, "[音频内容：%s]\n", orUnknown(c.MimeType))
+			writeAttachment(&out, savePath, i+1, c, nil)
 		case "resource":
 			fmt.Fprintf(&out, "[资源：%s]\n", orUnknown(c.URI))
 		case "resource_link":
-			fmt.Fprintf(&out, "[资源链接：%s]\n", orUnknown(c.URI))
+			fmt.Fprintf(&out, "[资源链接：%s", orUnknown(c.URI))
+			for _, v := range []string{c.Name, c.Title, c.MimeType, c.Description} {
+				if v != "" {
+					fmt.Fprintf(&out, "，%s", oneLine(v))
+				}
+			}
+			if c.Size > 0 {
+				fmt.Fprintf(&out, "，%d 字节", c.Size)
+			}
+			out.WriteString("]\n")
 		default:
 			fmt.Fprintf(&out, "[%s 内容]\n", orUnknown(c.Type))
 		}
 	}
 	return out.String(), images
+}
+
+// 文件名只取自会话的调用编号和块序号，不使用服务端传入的路径或扩展名。
+func writeAttachment(out *strings.Builder, prefix string, index int, c Content, imageErr error) {
+	data, err := base64.StdEncoding.DecodeString(c.Data)
+	if err != nil || len(data) == 0 {
+		fmt.Fprintf(out, "[附件：%s，base64 无效或数据为空]\n", orUnknown(c.MimeType))
+		return
+	}
+	mt := strings.ToLower(strings.TrimSpace(strings.SplitN(c.MimeType, ";", 2)[0]))
+	if strings.HasPrefix(mt, "text/") && utf8.Valid(data) {
+		fmt.Fprintln(out, string(data))
+		return
+	}
+	kind := "二进制内容"
+	if c.Type == "audio" || strings.HasPrefix(mt, "audio/") {
+		kind = "音频"
+	}
+	fmt.Fprintf(out, "[%s：%s，%d 字节", kind, orUnknown(mt), len(data))
+	if prefix == "" {
+		if imageErr != nil {
+			fmt.Fprintf(out, "，%v", imageErr)
+		}
+		out.WriteString("，没有会话输出目录，未保存]\n")
+		return
+	}
+	ext := map[string]string{"audio/wav": "wav", "audio/x-wav": "wav", "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/ogg": "ogg", "audio/flac": "flac", "audio/mp4": "m4a", "audio/webm": "webm", "application/pdf": "pdf"}[mt]
+	if ext == "" {
+		ext = "bin"
+	}
+	path := fmt.Sprintf("%s.%d.%s", prefix, index, ext)
+	if err = os.MkdirAll(filepath.Dir(path), 0o700); err == nil {
+		err = os.WriteFile(path, data, 0o600)
+	}
+	if err != nil {
+		fmt.Fprintf(out, "，保存失败：%v]\n", err)
+		return
+	}
+	fmt.Fprintf(out, "，已保存到 %s]\n", path)
 }
 
 // maxImageBytes 与用户输入图片的上限（media.MaxImageBytes）一致：多数服务商限制 base64 后 5MB 左右。

@@ -195,14 +195,14 @@ func TestRenderResourceMultipleContents(t *testing.T) {
 	text, imgs := renderResource([]ResourceContent{
 		{URI: "file:///a", Text: "甲"},
 		{URI: "file:///b", Text: "乙"},
-	})
+	}, "")
 	if !strings.Contains(text, "--- file:///a ---\n甲\n") || !strings.Contains(text, "--- file:///b ---\n乙\n") {
 		t.Errorf("多段内容应分段标注: %q", text)
 	}
 	if len(imgs) != 0 {
 		t.Errorf("纯文本不应产生图片")
 	}
-	if text, _ := renderResource(nil); text != "（资源没有内容）\n" {
+	if text, _ := renderResource(nil, ""); text != "（资源没有内容）\n" {
 		t.Errorf("空内容 = %q", text)
 	}
 }

@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -10,7 +9,7 @@ import (
 	"github.com/shumengya/sprout/internal/agent/tool"
 )
 
-// 每个声明了 resources 能力的服务端注册两个工具：列出资源、按 URI 读取。
+// 每个声明了 resources 能力的服务端注册列出、读取工具；订阅按能力启用。
 // 不声明能力的服务端不注册，免得模型白调一次才知道没有。
 const (
 	listResourcesTool = "list_resources"
@@ -22,7 +21,11 @@ func ResourceTools(c *Client) []tool.Tool {
 	if !c.HasResources() {
 		return nil
 	}
-	return []tool.Tool{&listResources{client: c}, &readResource{client: c}}
+	tools := []tool.Tool{&listResources{client: c}, &readResource{client: c}}
+	if c.watch.subscribe || c.watch.listChanged {
+		tools = append(tools, &watchResources{client: c})
+	}
+	return tools
 }
 
 type listResources struct{ client *Client }
@@ -116,49 +119,21 @@ func (r *readResource) Run(ctx context.Context, raw json.RawMessage) (tool.Resul
 	if err != nil {
 		return tool.Result{Command: cmd}, err
 	}
-	text, images := renderResource(contents)
+	text, images := renderResource(contents, tool.SavePathFrom(ctx))
 	text, truncated := clip(text, tool.SavePathFrom(ctx))
 	return tool.Result{Command: cmd, Stdout: text, Truncated: truncated, Images: images}, nil
 }
 
-// renderResource 把资源内容转成文本和图片。图片按与工具结果图片相同的规则校验，
-// 不合格或不是图片的二进制内容只在文本里说明，不把 base64 原文塞给模型。
-func renderResource(contents []ResourceContent) (string, []tool.Image) {
-	var out strings.Builder
-	var images []tool.Image
-	for _, c := range contents {
-		if len(contents) > 1 {
-			fmt.Fprintf(&out, "--- %s ---\n", orUnknown(c.URI))
+func renderResource(contents []ResourceContent, savePath string) (string, []tool.Image) {
+	if len(contents) == 0 {
+		return "（资源没有内容）\n", nil
+	}
+	blocks := make([]Content, 0, len(contents))
+	for _, r := range contents {
+		if len(contents) == 1 && (r.Text != "" || r.Blob != "") {
+			r.URI = ""
 		}
-		switch {
-		case c.Text != "":
-			out.WriteString(c.Text)
-			if !strings.HasSuffix(c.Text, "\n") {
-				out.WriteByte('\n')
-			}
-		case c.Blob != "":
-			img, err := toolImage(Content{Data: c.Blob})
-			if err == nil {
-				images = append(images, img)
-				fmt.Fprintf(&out, "[图片 %d：%s，已附在结果后]\n", len(images), img.MediaType)
-				continue
-			}
-			fmt.Fprintf(&out, "[二进制内容：%s，%d 字节，未附上：%v]\n", orUnknown(c.MimeType), blobSize(c.Blob), err)
-		default:
-			fmt.Fprintf(&out, "[空内容：%s]\n", orUnknown(c.URI))
-		}
+		blocks = append(blocks, Content{Type: "resource", Resource: &r})
 	}
-	if out.Len() == 0 {
-		out.WriteString("（资源没有内容）\n")
-	}
-	return out.String(), images
-}
-
-// blobSize 报告 base64 解码后的大致字节数；解不开时返回 0。
-func blobSize(b64 string) int {
-	n := base64.StdEncoding.DecodedLen(len(b64))
-	if raw, err := base64.StdEncoding.DecodeString(b64); err == nil {
-		return len(raw)
-	}
-	return n
+	return renderContent(blocks, savePath)
 }

@@ -114,11 +114,11 @@ stdio 的读循环按 id 分发响应到等待者，所以同一批工具调用�
 
 `tools` 里写了服务端上不存在的工具，在 `/tools` 里提示没有生效（多半是写错了名字）。
 
-`tools/call` 的结果按内容类型转换：`text` 直接拼接；`image` 校验后作为图片块跟在 tool 消息的文本后面交给模型，文本里留一行 `[图片 1：image/png，已附在结果后]`。校验要求 base64 能解开、解码后不超过 3 MB、内容嗅探是 png / jpeg / gif / webp（类型以嗅探为准，不信 `mimeType`），不合格的只写 `[图片内容：image/png，未附上：原因]`。模型不支持识图时，图片块和用户输入的图片一样换成占位文本。音频、资源、资源链接仍写成占位；`structuredContent` 只在结果里没有 `text` 内容时才附在后面（规范要求返回它的服务端同时在 `text` 里放一份序列化 JSON，两份都发等于重复）；`isError: true` 映射成退出码 1，让模型看到失败但不会中断 agent。转换后的文本和 shell 工具一样以 50KB 为上限，超出时保留头尾各一半、中间换成截断标记，并标记 `truncated: true`，完整文本写进会话的 `.outputs/<call id>.txt`、标记里给出路径（见 `docs/session-format.md`）；`resources/read` 的结果同样处理。搜索、抓取类服务端单条结果可达数十万字符，不设上限时一批并行调用就能占掉十几万 token。
+`tools/call` 的结果按内容类型转换：`text` 直接拼接；`image` 校验后作为图片块跟在 tool 消息的文本后面交给模型，文本里留一行 `[图片 1：image/png，已附在结果后]`。校验要求 base64 能解开、解码后不超过 3 MB、内容嗅探是 png / jpeg / gif / webp（类型以嗅探为准，不信 `mimeType`），不合格的只写 `[图片内容：image/png，未附上：原因]`。模型不支持识图时，图片块和用户输入的图片一样换成占位文本。嵌入资源按 `resources/read` 同样处理；`resource_link` 展示 URI、名称、标题、描述、类型和大小，不自动访问。音频和二进制附件按会话保存；`structuredContent` 只在结果里没有 `text` 内容时才附在后面（规范要求返回它的服务端同时在 `text` 里放一份序列化 JSON，两份都发等于重复）；`isError: true` 映射成退出码 1，让模型看到失败但不会中断 agent。转换后的文本和 shell 工具一样以 50KB 为上限，超出时保留头尾各一半、中间换成截断标记，并标记 `truncated: true`，完整文本写进会话的 `.outputs/<call id>.txt`、标记里给出路径（见 `docs/session-format.md`）；`resources/read` 的结果同样处理。搜索、抓取类服务端单条结果可达数十万字符，不设上限时一批并行调用就能占掉十几万 token。
 
 ### 资源
 
-服务端在握手时声明了 `resources` 能力，才会注册两个资源工具（`mcp.ResourceTools`）；没声明的不注册，模型不会白调一次才知道没有。每个服务端各有一套，所以名字固定带服务端（`mcp.QualifiedName`），不能在 `tools` 里改：
+服务端在握手时声明了 `resources` 能力，才会注册基础资源工具（`mcp.ResourceTools`）；没声明的不注册，模型不会白调一次才知道没有。每个服务端各有一套，所以名字固定带服务端（`mcp.QualifiedName`），不能在 `tools` 里改：
 
 | 工具 | 作用 |
 | --- | --- |
@@ -127,9 +127,11 @@ stdio 的读循环按 id 分发响应到等待者，所以同一批工具调用�
 
 两个方法都跟着 `nextCursor` 翻页（最多 20 页）。服务端只实现了其中一个（另一个回 `-32601` 方法不存在）时，那一半当作空列表。
 
-`resources/read` 可能返回多段内容：文本原样输出，多段时每段前加 `--- uri ---`；二进制内容（`blob`，base64）按与工具结果图片相同的规则校验（格式、大小），合格的图片作为图片块附在结果后，不合格或不是图片的只在文本里说明字节数和原因，不把 base64 原文塞给模型。
+`resources/read` 可能返回多段内容：文本原样输出，多段时每段前加 `--- uri ---`；二进制内容（`blob`，base64）按与工具结果图片相同的规则校验（格式、大小），合格的图片作为图片块附在结果后，UTF-8 的 text/* 直接显示，其余二进制和音频保存为 `.outputs/<call id>.<序号>.<扩展名>`，没有会话目录或写入失败会注明原因，不把 base64 原文塞给模型。
 
-这两个工具不进 `excludeTools`：服务端的工具列表里没有这两个名字，面板里也就看不到它们。不支持 `resources/subscribe`，资源列表的变更通知也不处理。
+服务端声明 `resources.subscribe` 或 `resources.listChanged` 时，额外注册 `<服务端>_watch_resources`。用 `{"action":"subscribe","uri":"file:///a"}` 订阅，`unsubscribe` 退订，`changes` 查询当前订阅并取走最近 100 条去重通知。仅支持列表通知时只有 `changes`。变更不会自动读取文件、发起模型请求或写入会话。资源工具不进 `excludeTools`。
+
+旧协议走 `resources/subscribe` 和 `resources/unsubscribe`，HTTP 另开带会话与鉴权头的 GET SSE；无独立流时仍可接收 POST 内通知。无状态协议每项使用独立的 `subscriptions/listen`，按订阅 ID 关联确认和变更，退订时取消长请求。列表变更按能力自动监听。连接断开后不自动重试，HTTP 会话重建后需重新订阅。
 
 ### 提示词（Prompts）
 
@@ -280,8 +282,7 @@ MCP 服务端                                                    已启用 1/2
 - 开关只有 TUI 的 `/mcp` 面板；没有 WebUI 管理面板（WebUI 是 M4）。面板不做配置编辑（加服务端、改地址），这些仍要手改 `mcp.jsonc`。开关写回服务端所在的那份（项目里有就写项目的）。
 - 项目 `mcp.jsonc` 里 `enable: true` 的服务端启动即连接，stdio 服务端会运行它写的命令，没有信任确认（项目暂不做权限模块）。在不信任的仓库里启动 sprout 前先看一眼 `.sprout/mcp.jsonc`。
 - OAuth 令牌按服务端名存。项目与全局有同名但地址不同的服务端时，令牌只对登录时的地址有效：在项目里登录后，回到别的目录要重新登录全局那个，反之亦然。`sprout mcp login` 读的是当前目录下合并后的配置。
-- 没有 `resources/subscribe`；`notifications/tools/list_changed` 已处理：收到后客户端在后台重新 `tools/list`，TUI 在空闲时重建 agent，工具变化不需要重启。
-- 通知只在已有请求的 SSE 流里接收（Streamable HTTP 没有单独开长连接），stdio 服务端则直接读 stdin/stdout。HTTP 服务端如果只在独立的 GET 流里发通知，改动要等到下一次工具调用后才生效。
+- 工具列表的 `notifications/tools/list_changed` 仍在收到时后台更新，TUI 在空闲时重建 agent。没有资源订阅或列表通知能力的旧版 HTTP 服务端不单独开 GET 流。
 
 ## 代码位置
 

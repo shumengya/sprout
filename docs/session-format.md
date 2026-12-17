@@ -10,12 +10,13 @@
     <yyyymmdd-hhmmss>_<id>.jsonl      一个会话
     <yyyymmdd-hhmmss>_<id>.images/    该会话的图片：用户输入和工具结果里的（有图片时才有）
     <yyyymmdd-hhmmss>_<id>.agents/    该会话派出的子代理的记录，每次 agent 调用一个 <call id>.jsonl（有子代理时才有）
-    <yyyymmdd-hhmmss>_<id>.outputs/   被截断的工具输出的完整内容（有输出超过上限时才有）
+    <yyyymmdd-hhmmss>_<id>.outputs/   被截断的完整工具输出、MCP 音频与二进制附件
 ```
 
 - **slug**（`session.Slug`）：去掉开头的 `/`、`\`，把 `/`、`\`、`:` 换成 `-`，前后加 `--`。例：`D:\SmyProjects\sprout` → `--D--SmyProjects-sprout--`，`/home/a/b` → `--home-a-b--`。
 - **文件名**：会话开始时刻（本地时间，`20060102-150405`）加 8 位十六进制随机 id。恢复后继续追加不改文件名，所以会话列表按文件修改时间排序。
 - **权限**：JSONL 和图片文件为 0600，目录为 0755。会话里有命令输出，可能含敏感内容。
+- **MCP 附件**：音频和不能内联的二进制资源写入 `.outputs/<call id>.<块序号>.<扩展名>`，序号从 1 开始，扩展名按 MIME 白名单选择，未知类型为 `bin`。结果文本标明保存路径，文件随会话归档和清理。
 - **子代理记录**（`session.NewChildRecorder` / `session.ChildPath`）：与普通会话格式相同，`session` 头里多一个 `agent`（子代理类型名）。文件名是启动它的 tool call id，只保留字母、数字、`-`、`_`，其余换成 `_`；同名文件已存在时不覆盖，只停止记录。放在会话的 `.agents/` 目录里，不在分组目录下，所以不出现在会话列表里；子代理的图片放在 `.agents/<call id>.images/`，被截断的工具输出放在 `.agents/<call id>.outputs/`。删除会话时 `.images/`、`.agents/` 与 `.outputs/` 一起删除。
 - **完整工具输出**（`session.OutputPath`）：工具输出超过 50KB 被截断时，完整内容写进 `.outputs/<call id>.txt`（shell 工具的 stderr 另写 `<call id>.stderr.txt`），文件名规则与子代理记录相同，单个文件最多 64MB。模型看到的截断标记里写着文件的绝对路径，需要时用 `read` 或 `grep` 查看；会话记录里只有截断后的输出，不引用这些文件，所以文件丢了不影响恢复。会话还没落盘时不保存。
 

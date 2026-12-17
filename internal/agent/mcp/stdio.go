@@ -42,7 +42,7 @@ type stdioTransport struct {
 	readErr atomic.Value  // error：读循环结束的原因
 	wait    chan struct{} // 子进程退出后关闭
 	// notifyHook 是服务端通知的处理函数，由 Client 在握手后注册。
-	notifyHook atomic.Pointer[func(string)]
+	notifyHook atomic.Pointer[notifyFunc]
 	// reqHandler 处理服务端发来的请求（elicitation、sampling 等），由 Client 在 Dial 时注册。
 	reqHandler atomic.Pointer[requestHandler]
 }
@@ -165,7 +165,11 @@ func (t *stdioTransport) handleServerMessage(line []byte, method string, id json
 	if len(id) == 0 || string(id) == "null" {
 		// 通知，无需回应；工具列表变更等由钩子处理。
 		if h := t.notifyHook.Load(); h != nil {
-			go (*h)(method)
+			var env struct {
+				Params json.RawMessage `json:"params"`
+			}
+			_ = json.Unmarshal(line, &env)
+			(*h)(method, env.Params)
 		}
 		return
 	}
@@ -196,8 +200,13 @@ func (t *stdioTransport) handleServerMessage(line []byte, method string, id json
 	_ = t.writeMessage(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
 }
 
-func (t *stdioTransport) request(ctx context.Context, method, _ string, params any) (json.RawMessage, error) {
-	id := t.nextID.Add(1)
+func (t *stdioTransport) reserveID() uint64 { return t.nextID.Add(1) }
+
+func (t *stdioTransport) request(ctx context.Context, method, name string, params any) (json.RawMessage, error) {
+	return t.requestID(ctx, t.reserveID(), method, name, params)
+}
+
+func (t *stdioTransport) requestID(ctx context.Context, id uint64, method, _ string, params any) (json.RawMessage, error) {
 	ch := make(chan rpcResponse, 1)
 	t.pending.Store(id, ch)
 	defer t.pending.Delete(id)
@@ -226,7 +235,7 @@ func (t *stdioTransport) request(ctx context.Context, method, _ string, params a
 // setVersion 对 stdio 没有影响：版本只在 initialize 里声明一次。
 func (t *stdioTransport) setVersion(string) {}
 
-func (t *stdioTransport) setNotifyHook(fn func(string)) {
+func (t *stdioTransport) setNotifyHook(fn notifyFunc) {
 	if fn == nil {
 		return
 	}

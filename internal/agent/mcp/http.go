@@ -29,7 +29,7 @@ type httpTransport struct {
 	version   string // 协商出的协议版本，作为 MCP-Protocol-Version 头
 	nextID    atomic.Uint64
 	// notifyHook 是服务端通知的处理函数。通知随任意一次请求的 SSE 流一起到达。
-	notifyHook atomic.Pointer[func(string)]
+	notifyHook atomic.Pointer[notifyFunc]
 	// reqHandler 处理服务端在 SSE 流里发来的请求（旧版协议的 elicitation、sampling 等）。
 	reqHandler atomic.Pointer[requestHandler]
 }
@@ -43,7 +43,7 @@ func (t *httpTransport) setRequestHandler(fn requestHandler) {
 
 // sseHandlers 是读 SSE 流时用到的两个回调：通知与服务端请求。
 type sseHandlers struct {
-	notify  func(method string)
+	notify  notifyFunc
 	request func(msg rpcResponse)
 }
 
@@ -77,7 +77,7 @@ func (t *httpTransport) answerServerRequest(handle requestHandler, msg rpcRespon
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 }
 
-func (t *httpTransport) setNotifyHook(fn func(string)) {
+func (t *httpTransport) setNotifyHook(fn notifyFunc) {
 	if fn == nil {
 		return
 	}
@@ -85,7 +85,7 @@ func (t *httpTransport) setNotifyHook(fn func(string)) {
 }
 
 // hook 返回当前的通知钩子；没有注册时返回 nil。
-func (t *httpTransport) hook() func(string) {
+func (t *httpTransport) hook() notifyFunc {
 	if p := t.notifyHook.Load(); p != nil {
 		return *p
 	}
@@ -103,8 +103,13 @@ func (t *httpTransport) setVersion(v string) {
 	t.version = v
 }
 
+func (t *httpTransport) reserveID() uint64 { return t.nextID.Add(1) }
+
 func (t *httpTransport) request(ctx context.Context, method, name string, params any) (json.RawMessage, error) {
-	id := t.nextID.Add(1)
+	return t.requestID(ctx, t.reserveID(), method, name, params)
+}
+
+func (t *httpTransport) requestID(ctx context.Context, id uint64, method, name string, params any) (json.RawMessage, error) {
 	body := map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": paramsOrEmpty(params)}
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -143,8 +148,12 @@ func (t *httpTransport) post(ctx context.Context, data []byte, method, name stri
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
+	return t.do(req, method, name)
+}
+
+func (t *httpTransport) do(req *http.Request, method, name string) (*http.Response, error) {
 	if t.spec.Auth != nil {
-		token, err := t.spec.Auth.Token(ctx)
+		token, err := t.spec.Auth.Token(req.Context())
 		if err != nil {
 			return nil, err
 		}
@@ -321,7 +330,7 @@ func matchEvent(payload string, id uint64, method string, hook sseHandlers) (jso
 	if resp.Method != "" {
 		if len(resp.ID) == 0 || string(resp.ID) == "null" {
 			if hook.notify != nil {
-				go hook.notify(resp.Method)
+				hook.notify(resp.Method, resp.Params)
 			}
 		} else if hook.request != nil {
 			hook.request(resp)

@@ -92,6 +92,7 @@ type Client struct {
 	tools    []ToolInfo
 	// resources、prompts 在握手时确定，之后只读。
 	resources bool
+	watch     resourceWatch
 	prompts   bool
 
 	// life 在 Close 时取消：旧版协议里服务端发来的请求（等用户回答）跟着连接的生命周期走，
@@ -116,11 +117,16 @@ type ToolInfo struct {
 
 // Content 是工具结果里的一段内容。
 type Content struct {
-	Type     string `json:"type"`
-	Text     string `json:"text"`
-	Data     string `json:"data"`
-	MimeType string `json:"mimeType"`
-	URI      string `json:"uri"`
+	Resource    *ResourceContent `json:"resource,omitempty"`
+	Name        string           `json:"name,omitempty"`
+	Title       string           `json:"title,omitempty"`
+	Description string           `json:"description,omitempty"`
+	Size        int64            `json:"size,omitempty"`
+	Type        string           `json:"type"`
+	Text        string           `json:"text"`
+	Data        string           `json:"data"`
+	MimeType    string           `json:"mimeType"`
+	URI         string           `json:"uri"`
 }
 
 // CallResult 是 tools/call 的结果。
@@ -176,9 +182,8 @@ func Dial(ctx context.Context, spec Spec, hc *http.Client, log *slog.Logger) (*C
 		c.tools = tools
 		c.rememberTools(ttl)
 	}
-	if spec.OnToolsChanged != nil {
-		c.tr.setNotifyHook(c.onServerNotification)
-	}
+	c.tr.setNotifyHook(c.onServerNotification)
+	c.startResourceEvents(c.tr)
 	return c, nil
 }
 
@@ -194,13 +199,17 @@ func (c *Client) rememberTools(ttl time.Duration) {
 	c.spec.Cache.Record(c.spec, c.Tools(), ttl)
 }
 
-// onServerNotification 在后台 goroutine 里处理服务端通知。目前只关心工具列表变了：
-// 重新列一遍并回调，让上层重建 agent（工具 schema 烘在请求里，不重建就看不到新工具）。
-func (c *Client) onServerNotification(method string) {
-	if method != "notifications/tools/list_changed" {
+// 读循环按顺序分发通知，只有重新请求工具列表需要离开读循环。
+func (c *Client) onServerNotification(method string, params json.RawMessage) {
+	if method != "notifications/tools/list_changed" || c.spec.OnToolsChanged == nil {
+		c.resourceNotification(method, params)
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), c.spec.timeout())
+	go c.refreshTools()
+}
+
+func (c *Client) refreshTools() {
+	ctx, cancel := context.WithTimeout(c.life, c.spec.timeout())
 	defer cancel()
 	tools, ttl, err := c.listTools(ctx)
 	if err != nil {
@@ -248,7 +257,7 @@ func (c *Client) handshake(ctx context.Context) error {
 		if jsonErr := json.Unmarshal(raw, &res); jsonErr == nil && supportsVersion(res.SupportedVersions, ProtocolStateless) {
 			c.version, c.stateless = ProtocolStateless, true
 			c.info = res.ServerInfo
-			c.resources = hasCapability(res.Capabilities, "resources")
+			c.setResources(res.Capabilities)
 			c.prompts = hasCapability(res.Capabilities, "prompts")
 			return nil
 		}
@@ -292,7 +301,7 @@ func (c *Client) handshakeKnown(ctx context.Context, v string) error {
 			return fmt.Errorf("服务端不再支持 %s", ProtocolStateless)
 		}
 		c.version, c.stateless, c.info = ProtocolStateless, true, res.ServerInfo
-		c.resources = hasCapability(res.Capabilities, "resources")
+		c.setResources(res.Capabilities)
 		c.prompts = hasCapability(res.Capabilities, "prompts")
 		return nil
 	}
@@ -324,7 +333,7 @@ func (c *Client) initialize(ctx context.Context, declared string) error {
 		c.version = declared
 	}
 	c.info = res.ServerInfo
-	c.resources = hasCapability(res.Capabilities, "resources")
+	c.setResources(res.Capabilities)
 	c.prompts = hasCapability(res.Capabilities, "prompts")
 	// 谈定的版本要立刻用于后续请求的 MCP-Protocol-Version 头。
 	c.tr.setVersion(c.version)
@@ -514,6 +523,7 @@ func (c *Client) renew(ctx context.Context, old *httpTransport) error {
 	}
 	if r.err == nil {
 		c.tr = next
+		c.startResourceEvents(next)
 	}
 	c.renewing = nil
 	close(r.done)
@@ -542,7 +552,9 @@ type transport interface {
 	// setVersion 记下协商出的协议版本；空串表示按旧版处理，不再发版本头。
 	setVersion(v string)
 	// setNotifyHook 注册服务端通知的处理函数：传输层收到带 method、不带 id 的消息时调用它。
-	setNotifyHook(fn func(method string))
+	setNotifyHook(fn notifyFunc)
+	reserveID() uint64
+	requestID(ctx context.Context, id uint64, method, name string, params any) (json.RawMessage, error)
 	// setRequestHandler 注册服务端请求（elicitation/create、sampling/createMessage 等）的处理函数。
 	// 传输层负责在后台调用它并把结果或错误回给服务端，读循环不能被它阻塞。
 	setRequestHandler(fn requestHandler)
@@ -551,6 +563,8 @@ type transport interface {
 
 // requestHandler 处理一条服务端发来的请求，返回 result 或 JSON-RPC 错误。
 type requestHandler func(method string, params json.RawMessage) (any, *rpcError)
+
+type notifyFunc func(method string, params json.RawMessage)
 
 // ToolName 是 MCP 工具注册给模型的名字：服务端上的原始名字按模型的工具名约束清洗，不带服务端前缀，
 // 和内置工具一样短。几个服务端同名、或和内置 / tools.jsonc 里的名字撞上时，注册方改用 QualifiedName。
