@@ -169,10 +169,10 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
     - [x] `/goal`：TUI 目标模式，持续推进并要求模型核验，达成、受阻或满 10 轮停止；
     - [x] `/loop`：TUI 循环模式，立即执行，按间隔重复，可指定停止条件；两种模式均支持 `status` / `stop`，仅当前会话有效，见 `docs/slash-commands.md`。已用测试替身验证，未接真实模型实测；
     - [x] `/plan`：TUI 只读调研，围绕 `<数据目录>/plans/<id>.md` 多轮修订，允许外部编辑，恢复会话可继续讨论，确认后执行。见 `docs/slash-commands.md`。已用测试替身验证，未接真实模型实测；
-  - [ ] 插件机制（轻量与重量并存，适配不同玩家；内核统一 Hook 总线，支持观察 / 拦截取消 / 链式改写，通过结构化协议兼容 TUI / WebUI / CLI / RPC 四种外壳）：
-    - [ ] **默认底座（声明式插件包）**：`plugin.jsonc` 统一打包 skills / agents / mcp / 外部命令工具 / Prompt 斜杠命令 / hooks，支持 `<数据目录>/plugins` 与 `<工作目录>/.sprout/plugins`、`plugins.jsonc` 注册表、`/plugins` 管理面板与状态栏 `插件` 计数（可兼容 Claude Code / Codex 目录与路径变量）；
-    - [ ] **轻量扩展（Hooks）**：支持短命 `command` 子进程 Hook（stdin/stdout JSON）、常驻 stdio JSON-RPC 插件（跨语言、有状态），以及纯 Go 嵌入式轻量脚本（如 `goja` / `gopher-lua`，免编译热加载与微秒级同步拦截）；
-    - [ ] **重量扩展（Wasm 插件）**：基于纯 Go `wazero`（可结合 `Extism`，零 CGO、支持全平台与 Termux）加载 `.wasm` 插件（如 Rust / TinyGo 编译的单文件 `.wasm`），面向需要强类型、高性能或沙箱隔离的重度插件场景。
+  - [ ] 插件机制：只支持 **轻量包** 和 **Wasm 插件** 两种形式，见 [插件系统规划](docs/plugins.md)。
+    - [ ] **共用基础**：全局与项目插件发现、`plugin.jsonc` 清单、`plugins.jsonc` 注册表、`/plugins` 管理与状态栏计数；统一 Hook 事件、顺序、取消与错误处理，四种入口复用。
+    - [ ] **轻量包**：按需组合 Hook / MCP / Prompt / Skill；Hook 通过短命命令收发 JSON，提供观察、拦截和链式改写；启停不改写用户已有配置。
+    - [ ] **Wasm 插件**：Rust 与标准 Go 分别编译为 `.wasm`，通过同一套版本化接口加载；先用两种语言验证同一示例，再开放自定义工具、上下文处理、跨轮状态、子代理编排和结构化界面扩展。
 
 ### M1 范围内有意没做
 - [x] 会话树：所有分支存在同一个会话文件里（`branch` 记录），TUI `/tree` 树形面板切换或改问某一轮，RPC `session/tree` / `session/navigate`（见 `docs/session-format.md`「分支与会话树」）。
