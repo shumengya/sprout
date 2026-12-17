@@ -54,7 +54,39 @@ func TestClientCapabilities(t *testing.T) {
 	}
 }
 
-// input 的各个分支：未启用的能力回 -32601，url 模式回 -32602，用户拒绝采样回 -1。
+func TestElicitURL(t *testing.T) {
+	var seen int
+	c := &Client{spec: Spec{Elicit: func(_ context.Context, _ string, r ElicitRequest) (ElicitResult, error) {
+		seen++
+		if r.URL != "https://login.example.com/authorize?x=1" {
+			t.Error(r.URL)
+		}
+		return ElicitResult{Action: ElicitAccept, Content: map[string]any{"secret": "x"}}, nil
+	}}}
+	for _, u := range []string{"javascript:alert(1)", "file:///C:/test", "http://example.org/", "https://x@evil.test/", "https://a\\@evil.test/", "https://example.org/\u202e"} {
+		p, _ := json.Marshal(map[string]string{"mode": "url", "url": u, "elicitationId": "x"})
+		if _, e := c.input(t.Context(), "elicitation/create", p); e == nil || e.Code != -32602 {
+			t.Errorf("未拒绝 %q", u)
+		}
+	}
+	for _, modern := range []bool{false, true} {
+		c.stateless = modern
+		p := map[string]string{"mode": "url", "url": "https://login.example.com/authorize?x=1"}
+		if !modern {
+			p["elicitationId"] = "x"
+		}
+		raw, _ := json.Marshal(p)
+		res, e := c.input(t.Context(), "elicitation/create", raw)
+		if e != nil || res.(ElicitResult).Content != nil {
+			t.Fatal(res, e)
+		}
+	}
+	if seen != 2 {
+		t.Fatal(seen)
+	}
+}
+
+// 未启用的能力回 -32601，无效请求回 -32602，用户拒绝采样回 -1。
 func TestInputErrors(t *testing.T) {
 	c := &Client{spec: Spec{Name: "s"}, life: context.Background()}
 	if _, rerr := c.input(context.Background(), "elicitation/create", json.RawMessage(`{}`)); rerr == nil || rerr.Code != -32601 {
@@ -77,7 +109,7 @@ func TestInputErrors(t *testing.T) {
 		t.Error("未知动作应报错")
 	}
 	if _, rerr := c.input(context.Background(), "elicitation/create", json.RawMessage(`{"mode":"url","message":"m"}`)); rerr == nil || rerr.Code != -32602 {
-		t.Errorf("url 模式应回 -32602：%+v", rerr)
+		t.Errorf("缺地址的 URL 请求应回 -32602：%+v", rerr)
 	}
 
 	c.spec.Sample = func(context.Context, string, SampleRequest) (SampleResult, error) {

@@ -7,7 +7,7 @@
 // SDK 会破坏单二进制、少依赖的约束。
 //
 // 协议版本：先调 server/discover 试 2026-07-28 的无状态协议；调不通就退回
-// 2025-06-18 的 initialize 握手。现网绝大多数服务端只认后者，而新规范要求服务端
+// 2025-11-25 的 initialize 握手。现网绝大多数服务端只认后者，而新规范要求服务端
 // 至少保留 12 个月的向后兼容，所以两条路都是通的。
 package mcp
 
@@ -27,8 +27,9 @@ import (
 const (
 	// ProtocolStateless 是无状态协议版本：没有 initialize 握手，每个请求自带 _meta。
 	ProtocolStateless = "2026-07-28"
-	// ProtocolLegacy 是退回 initialize 握手时声明的版本。
-	ProtocolLegacy = "2025-06-18"
+	// ProtocolLegacy 是早期只支持表单的旧版本。
+	ProtocolLegacy      = "2025-06-18"
+	protocolInteractive = "2025-11-25"
 )
 
 // DefaultTimeout 是单次请求的默认超时。
@@ -266,7 +267,7 @@ func (c *Client) handshake(ctx context.Context) error {
 	// 退回旧版握手。先试的 server/discover 已经把 2026-07-28 留在 HTTP 版本头里，
 	// 退回前必须清掉，否则旧版服务端会因为不认识的版本号拒掉 initialize。
 	c.tr.setVersion("")
-	if err := c.initialize(ctx, ProtocolLegacy); err != nil {
+	if err := c.initialize(ctx, protocolInteractive); err != nil {
 		return fmt.Errorf("握手失败（server/discover 与 initialize 都不通）: %w", err)
 	}
 	return nil
@@ -306,7 +307,7 @@ func (c *Client) handshakeKnown(ctx context.Context, v string) error {
 		return nil
 	}
 	c.tr.setVersion("")
-	return c.initialize(ctx, v)
+	return c.initialize(ctx, max(v, protocolInteractive))
 }
 
 // initialize 走旧版握手：声明版本、接受服务端谈成的版本，再发 initialized 通知。

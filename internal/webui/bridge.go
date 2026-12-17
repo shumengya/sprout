@@ -88,7 +88,7 @@ var resetMethods = map[string]bool{
 var infoMethods = map[string]bool{"model/switch": true, "effort/set": true, "initialize": true}
 
 // capabilities 是 bridge 代表浏览器声明的能力：表单和确认框都由页面来答。
-var capabilities = json.RawMessage(`{"elicitation":true,"sampling":true}`)
+var capabilities = json.RawMessage(`{"elicitation":true,"elicitationUrl":true,"sampling":true}`)
 
 func newBridge(w io.Writer, log *slog.Logger) *bridge {
 	if log == nil {

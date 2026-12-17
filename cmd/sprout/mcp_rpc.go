@@ -37,6 +37,12 @@ func rpcForward(srv *rpc.Server) func(context.Context, *tui.Ask) (tui.AskAnswer,
 		params := map[string]any{"server": a.Server, "message": a.Message}
 		if a.Kind == tui.AskKindSample {
 			method, capability = "mcp/sample", rpc.CapSampling
+		} else if a.Kind == tui.AskKindURL {
+			method, capability = "mcp/elicitUrl", rpc.CapElicitationURL
+			params["url"] = a.URL
+			if a.ElicitationID != "" {
+				params["elicitationId"] = a.ElicitationID
+			}
 		} else {
 			fields := make([]askField, len(a.Fields))
 			for i, f := range a.Fields {
@@ -68,7 +74,7 @@ func rpcForward(srv *rpc.Server) func(context.Context, *tui.Ask) (tui.AskAnswer,
 		default:
 			return tui.AskAnswer{}, fmt.Errorf("客户端的回答里 action=%q 不合法，需要 accept、decline 或 cancel", res.Action)
 		}
-		if res.Action != tui.AskAccept || a.Kind == tui.AskKindSample {
+		if res.Action != tui.AskAccept || a.Kind != "" {
 			return tui.AskAnswer{Action: res.Action}, nil
 		}
 		values, err := checkValues(a.Fields, res.Values)

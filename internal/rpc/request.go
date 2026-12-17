@@ -14,8 +14,9 @@ import (
 
 // Client 能力名，对应 initialize 参数 capabilities 里的字段。
 const (
-	CapElicitation = "elicitation"
-	CapSampling    = "sampling"
+	CapElicitation    = "elicitation"
+	CapElicitationURL = "elicitationUrl"
+	CapSampling       = "sampling"
 )
 
 // ErrClientGone 表示等待客户端回答期间连接结束了。

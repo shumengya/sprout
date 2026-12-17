@@ -7,6 +7,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
+
+	"github.com/shumengya/sprout/internal/agent/platform"
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/mcp"
@@ -102,6 +105,24 @@ func (a *app) specTweak() func(*mcp.Spec) {
 
 // elicit 把服务端的表单转成界面认识的字段，等用户填完再转回。
 func (a *app) elicit(ctx context.Context, server string, req mcp.ElicitRequest) (mcp.ElicitResult, error) {
+	if req.Mode == "url" {
+		msg := strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+				return ' '
+			}
+			return r
+		}, req.Message)
+		ans, err := a.input.ask(ctx, &tui.Ask{Server: server, Kind: tui.AskKindURL, Title: "请求打开外部网页", Message: msg, URL: req.URL, ElicitationID: req.ID})
+		if err != nil {
+			return mcp.ElicitResult{}, err
+		}
+		if ans.Action == tui.AskAccept && a.input.asks != nil {
+			if err := platform.OpenURL(req.URL); err != nil {
+				return mcp.ElicitResult{}, fmt.Errorf("无法启动浏览器")
+			}
+		}
+		return mcp.ElicitResult{Action: ans.Action}, nil
+	}
 	fields, err := parseElicitSchema(req.Schema)
 	if err != nil {
 		return mcp.ElicitResult{}, err

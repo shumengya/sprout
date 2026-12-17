@@ -184,7 +184,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
   - [x] 工具结果里的图片转成图片块发给模型；
   - [x] Resources：`resources/list`、`resources/templates/list`、`resources/read`；
   - [x] Prompts：`prompts/list`、`prompts/get`，注册为 `list_prompts` / `get_prompt` 工具；
-  - [x] Elicitation：服务端发起的 `elicitation/create`（只支持 form 模式），TUI 弹表单，`sprout serve` 转发给声明了能力的 RPC 客户端（`mcp/elicit`）；
+  - [x] Elicitation：支持表单与 URL 确认，TUI 和 WebUI 均需用户同意，`sprout serve` 按能力转发 `mcp/elicit` 和 `mcp/elicitUrl`；
   - [x] MRTR：`tools/call`、`resources/read`、`prompts/get` 的 `input_required` 补充输入后重发，最多 8 轮；
   - [x] Sampling：服务端发起的 `sampling/createMessage`，用户确认后用当前模型生成，`sprout serve` 转发（`mcp/sample`）；
   - [x] OAuth：`sprout mcp login/logout`，PKCE、受保护资源与授权服务器元数据发现、CIMD、动态注册、浏览器授权与回环回调、令牌存储（`mcp-auth.json`，可用系统钥匙串保护）与刷新。**未验证**：真实 OAuth 服务商、浏览器授权、各平台系统钥匙串。

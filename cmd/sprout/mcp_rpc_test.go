@@ -178,6 +178,26 @@ func TestRPCForwardDeclineAndOptional(t *testing.T) {
 	}
 }
 
+func TestRPCForwardURL(t *testing.T) {
+	p := newRPCPeer(t)
+	a := &tui.Ask{Kind: tui.AskKindURL, Server: "fs", URL: "https://example.org/", ElicitationID: "req1"}
+	p.initialize(`{"elicitation":true}`)
+	if r := waitAsk(t, p.forwardAsync(a)); r.err == nil {
+		t.Fatal("表单能力不包含 URL")
+	}
+	p.initialize(`{"elicitationUrl":true}`)
+	ch := p.forwardAsync(a)
+	req := p.next()
+	params := req["params"].(map[string]any)
+	if req["method"] != "mcp/elicitUrl" || params["url"] != a.URL || params["elicitationId"] != "req1" {
+		t.Fatal(req)
+	}
+	p.send(`{"jsonrpc":"2.0","id":"` + req["id"].(string) + `","result":{"action":"accept","values":{"x":1}}}`)
+	if r := waitAsk(t, ch); r.err != nil || r.ans.Values != nil || r.ans.Action != tui.AskAccept {
+		t.Fatal(r)
+	}
+}
+
 func TestRPCForwardSample(t *testing.T) {
 	p := newRPCPeer(t)
 	p.initialize(`{"sampling":true}`)

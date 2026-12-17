@@ -63,7 +63,7 @@ Sprout 内置一个最小化的 MCP（Model Context Protocol）客户端，把�
 
 `sprout` 先按新规范调 `server/discover`，`_meta` 里带 `io.modelcontextprotocol/protocolVersion: "2026-07-28"`、`clientInfo`、`clientCapabilities`。服务端支持的版本里包含 `2026-07-28` 就进入**无状态模式**：后续每个请求都在 `_meta` 里重复这三项，HTTP 请求另外带 `Mcp-Method`、`Mcp-Name`、`MCP-Protocol-Version` 头。
 
-否则（大多数现网服务端）退回旧版：`initialize` 声明 `2025-06-18`，接受服务端谈成的任何版本，再发 `notifications/initialized`。此时 HTTP 请求带 `Mcp-Session-Id`（服务端下发时）与协商出的 `MCP-Protocol-Version`。
+否则退回 `initialize`，声明 `2025-11-25`，接受服务端协商的旧版本，再发 `notifications/initialized`。此时 HTTP 请求带 `Mcp-Session-Id`（服务端下发时）与协商出的 `MCP-Protocol-Version`。
 
 退回前会清掉刚才试 `server/discover` 时留下的版本头——旧版服务端会因为不认识的版本号直接拒掉 `initialize`。
 
@@ -154,7 +154,7 @@ stdio 的读循环按 id 分发响应到等待者，所以同一批工具调用�
 | `sprout serve` | 客户端在 `initialize` 声明了才转发（`mcp/elicit`，见 `docs/rpc.md`） | 同左（`mcp/sample`） |
 | `sprout run` | 不声明 | 不声明 |
 
-- **Elicitation**（`elicitation/create`）：只支持 `form` 模式，`url` 模式回 `-32602`。`requestedSchema` 必须是扁平对象，属性只能是 `string`、`number`、`integer`、`boolean` 与枚举，嵌套或未知类型直接拒绝；字段按 JSON 里的顺序排列（服务端有意安排的先后）。用户的回答是 `accept`（带内容）、`decline` 或 `cancel`。
+- **Elicitation**（`elicitation/create`）：`form` 的 `requestedSchema` 必须是扁平对象，属性支持 `string`、`number`、`integer`、`boolean` 与枚举。`url` 模式仅支持 HTTPS 或回环 HTTP，旧协议必须带 `elicitationId`。终端和 WebUI 展示地址，用户同意才打开，只回传动作，不回传浏览器内容。RPC 需要独立声明 `elicitationUrl`。`-32042` 需要网页操作的错误同样请求确认，不自动重放原调用。
 - **Sampling**（`sampling/createMessage`）：服务端借用的是用户的模型和额度，不能静默发生。确认框显示是哪个服务端、最多生成多少 token、服务端建议的模型，以及系统提示和每条消息的首行；拒绝时回错误码 `-1`。同意后用**当前模型**生成，服务端的 `modelPreferences` 只做展示，不切换模型。图片、音频等非文本内容换成占位文字。
 - 等用户回答的时间不计入请求超时：输入期间暂停该客户端所有进行中请求的计时。
 - 界面已退出、等待队列已满或上下文取消时立即拒绝，不堵住 MCP 的读循环。
@@ -276,7 +276,7 @@ MCP 服务端                                                    已启用 1/2
 
 ## 已知限制
 
-- Elicitation 只支持 `form` 模式，不支持 `url` 模式；Sampling 不支持工具调用（`tools` / `toolChoice`），图片、音频等非文本输入换成占位文字，只生成文本。
+- URL 确认只表示同意访问，不代表网页操作已经完成；客户端不自动重试原调用。
 - 工具列表有缓存（`<数据目录>/mcp-tools.json`）：服务端返回的 `ttlMs` 决定有效期，没给时按 10 分钟；`ttlMs: 0` 表示不缓存。指纹按连接目标计算，改地址或命令后旧缓存自动失效。`/mcp` 面板的 `r` 会先清缓存再重连。`ttlMs` 与 `cacheScope` 里只用了 `ttlMs`，`cacheScope`（`public` / `private`）忽略——缓存只在本机、单用户。
 - OAuth 只做公开客户端（PKCE，无 client secret）；登录只能在终端用 `sprout mcp login`，TUI 与 `sprout serve` 里不触发浏览器授权。
 - 开关只有 TUI 的 `/mcp` 面板；没有 WebUI 管理面板（WebUI 是 M4）。面板不做配置编辑（加服务端、改地址），这些仍要手改 `mcp.jsonc`。开关写回服务端所在的那份（项目里有就写项目的）。

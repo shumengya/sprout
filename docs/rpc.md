@@ -21,7 +21,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 
 | 方法 | 参数 | 结果 |
 | --- | --- | --- |
-| `initialize` | `{capabilities?: {elicitation?, sampling?}}` | 见下 |
+| `initialize` | `{capabilities?: {elicitation?, elicitationUrl?, sampling?}}` | 见下 |
 | `turn/start` | `{text, images?: [{path} \| {data, name?}]}` | `{turn}`：本轮编号，从 1 递增 |
 | `turn/queue` | 同 `turn/start` | 一轮进行中：`{queued}`，排进队列后队列里共有几条；空闲时等同 `turn/start`，结果是 `{turn}` |
 | `turn/unqueue` | 无 | `{removed}`：清空排队、还没交给模型的输入 |
@@ -164,6 +164,8 @@ MCP 服务端可以在工具调用中途向用户要输入（elicitation）或�
 - `action` 取 `accept`、`decline`（明确拒绝）或 `cancel`（没有表态就放弃）。只有 `accept` 带 `values`，其他情况的 `values` 被忽略。
 - `accept` 时 sprout 会校验 `values`：必填字段必须有值，类型要对（`integer` 必须是整数，`enum` 必须是 `choices` 之一），
   不能出现表单里没有的字段。校验不通过当作这次请求失败，值不会交给 MCP 服务端。非必填字段可以不填。
+
+**`mcp/elicitUrl`**：仅发给声明 `elicitationUrl: true` 的客户端。参数 `{server, message, url, elicitationId?}`。客户端先展示来源和目标 URL，明确同意后在客户端打开，返回 `{action: "accept"}`、`{action: "decline"}` 或 `{action: "cancel"}`。不回传网页内容或凭证，不复用表单能力。
 
 **`mcp/sample`**：MCP 服务端请求用当前模型生成一段回复。
 

@@ -3,22 +3,28 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // 服务端向客户端要输入的两种请求：elicitation（向用户收集信息）与 sampling（借用客户端的模型生成）。
 // 旧版协议里它们是服务端发来的真正的 JSON-RPC 请求；2026-07-28 里改成工具调用结果里的 input_required
 // （MRTR），客户端补全后带着答案重发原请求。两条路最终都落到 Client.input。
 
-// ElicitRequest 是服务端要用户填的一份表单（form 模式）。
+// ElicitRequest 的 URL 非空时只确认打开外部页面，不收集表单内容。
 type ElicitRequest struct {
-	Message string
+	Mode    string `json:"mode"`
+	URL     string `json:"url"`
+	ID      string `json:"elicitationId"`
+	Message string `json:"message"`
 	// Schema 是 requestedSchema：扁平对象，属性只有 string / number / integer / boolean 与枚举。
-	Schema json.RawMessage
+	Schema json.RawMessage `json:"requestedSchema"`
 }
 
 // ElicitResult 是用户的回答。Action 取 accept、decline、cancel；只有 accept 带 Content。
@@ -68,7 +74,7 @@ type (
 func (s Spec) clientCapabilities() map[string]any {
 	caps := map[string]any{}
 	if s.Elicit != nil {
-		caps["elicitation"] = map[string]any{"form": map[string]any{}}
+		caps["elicitation"] = map[string]any{"form": map[string]any{}, "url": map[string]any{}}
 	}
 	if s.Sample != nil {
 		caps["sampling"] = map[string]any{}
@@ -91,18 +97,24 @@ func (c *Client) input(ctx context.Context, method string, params json.RawMessag
 		if c.spec.Elicit == nil {
 			return nil, &rpcError{Code: -32601, Message: "客户端没有启用 elicitation"}
 		}
-		var p struct {
-			Mode    string          `json:"mode"`
-			Message string          `json:"message"`
-			Schema  json.RawMessage `json:"requestedSchema"`
-		}
+		var p ElicitRequest
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, &rpcError{Code: -32602, Message: "elicitation/create 参数无效: " + err.Error()}
 		}
-		if p.Mode != "" && p.Mode != "form" {
-			return nil, &rpcError{Code: -32602, Message: fmt.Sprintf("不支持 %s 模式的 elicitation，只支持 form", p.Mode)}
+		switch p.Mode {
+		case "url":
+			u, err := url.Parse(p.URL)
+			if err != nil || u.Hostname() == "" || u.User != nil || checkEndpoint(p.URL) != nil || strings.ContainsAny(p.URL, "\\\" ") || strings.IndexFunc(p.URL, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) >= 0 || len(p.Schema) > 0 || (!c.stateless && p.ID == "") {
+				return nil, &rpcError{Code: -32602, Message: "URL 请求无效：需要安全的 HTTPS 或回环 HTTP 地址及协议要求的标识"}
+			}
+		case "", "form":
+			if p.URL != "" {
+				return nil, &rpcError{Code: -32602, Message: "表单不能带 URL"}
+			}
+		default:
+			return nil, &rpcError{Code: -32602, Message: "不支持的 elicitation 模式"}
 		}
-		res, err := c.spec.Elicit(ctx, c.spec.Name, ElicitRequest{Message: p.Message, Schema: p.Schema})
+		res, err := c.spec.Elicit(ctx, c.spec.Name, p)
 		if err != nil {
 			return nil, &rpcError{Code: -32603, Message: "elicitation 失败: " + err.Error()}
 		}
@@ -111,7 +123,7 @@ func (c *Client) input(ctx context.Context, method string, params json.RawMessag
 		default:
 			return nil, &rpcError{Code: -32603, Message: "elicitation 返回了未知动作 " + res.Action}
 		}
-		if res.Action != ElicitAccept {
+		if res.Action != ElicitAccept || p.Mode == "url" {
 			res.Content = nil
 		}
 		return res, nil
@@ -250,6 +262,29 @@ func (c *Client) rpc(ctx context.Context, method, name string, params map[string
 		}
 		raw, err := c.send(ctx, method, name, attempt)
 		if err != nil {
+			var re *rpcError
+			if errors.As(err, &re) && re.Code == -32042 {
+				var data struct {
+					Elicitations []json.RawMessage `json:"elicitations"`
+				}
+				if json.Unmarshal(re.Data, &data) != nil || len(data.Elicitations) == 0 {
+					return nil, fmt.Errorf("服务端要求网页操作，但没有提供有效请求")
+				}
+				for _, p := range data.Elicitations {
+					var req ElicitRequest
+					if json.Unmarshal(p, &req) != nil || req.Mode != "url" {
+						return nil, fmt.Errorf("无效的网页操作请求")
+					}
+					answer, rerr := c.input(ctx, "elicitation/create", p)
+					if rerr != nil {
+						return nil, rerr
+					}
+					if answer.(ElicitResult).Action != ElicitAccept {
+						return nil, fmt.Errorf("用户未同意网页操作，不要重试")
+					}
+				}
+				return nil, fmt.Errorf("需用户在网页完成操作，等待用户确认后再重试")
+			}
 			return nil, err
 		}
 		req, isInput, err := parseInputRequired(raw)

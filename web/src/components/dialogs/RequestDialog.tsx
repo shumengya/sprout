@@ -8,18 +8,24 @@ import styles from "./Dialog.module.css";
 export function RequestDialog({ req, onError }: { req: ServerRequest; onError: (msg: string) => void }) {
   const answer = (result: unknown) => respond(req.id, result).catch((e) => onError(e.message));
 
-  if (req.method === "mcp/sample") {
+  if (req.method === "mcp/sample" || req.method === "mcp/elicitUrl") {
+    const url = req.method === "mcp/elicitUrl" ? req.params.url : undefined;
+    const accept = () => {
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+      void answer({ action: "accept" });
+    };
     return (
       <div className={styles.backdrop}>
         <div className={styles.dialog} role="dialog" aria-modal="true">
-          <div className={styles.title}>MCP 服务端 {req.params.server} 请求借用当前模型</div>
+          <div className={styles.title}>MCP 服务端 {req.params.server} {url ? "请求打开外部网页" : "请求借用当前模型"}</div>
           <pre className={styles.message}>{req.params.message}</pre>
+          {url && <pre dir="ltr" className={styles.message}>{url}</pre>}
           <div className={styles.buttons}>
             <button type="button" onClick={() => answer({ action: "decline" })}>
               拒绝
             </button>
-            <button type="button" className={styles.primary} onClick={() => answer({ action: "accept" })}>
-              允许
+            <button type="button" className={styles.primary} onClick={accept}>
+              {url ? "打开网页" : "允许"}
             </button>
           </div>
         </div>

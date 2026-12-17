@@ -170,6 +170,7 @@ export interface ElicitField {
 
 export type ServerRequest =
   | { jsonrpc: "2.0"; id: string; method: "mcp/elicit"; params: { server: string; message: string; fields: ElicitField[] } }
+  | { jsonrpc: "2.0"; id: string; method: "mcp/elicitUrl"; params: { server: string; message: string; url: string; elicitationId?: string } }
   | { jsonrpc: "2.0"; id: string; method: "mcp/sample"; params: { server: string; message: string } };
 
 export interface Snapshot {

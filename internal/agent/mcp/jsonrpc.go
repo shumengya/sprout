@@ -18,8 +18,9 @@ type rpcResponse struct {
 
 // rpcError 是 JSON-RPC 错误对象。
 type rpcError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data,omitempty"`
 }
 
 func (e *rpcError) Error() string { return e.Message }
