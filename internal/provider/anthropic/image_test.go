@@ -8,6 +8,14 @@ import (
 	"github.com/shumengya/sprout/internal/agent"
 )
 
+func TestSamplingToolChoice(t *testing.T) {
+	for mode, want := range map[string]string{"auto": "auto", "required": "any", "none": "none"} {
+		if got := buildRequest(agent.Request{ToolChoice: mode}).ToolChoice["type"]; got != want {
+			t.Error(mode, got)
+		}
+	}
+}
+
 func TestRequestSendsBase64ImageBlock(t *testing.T) {
 	req := agent.Request{Model: "m", Messages: []agent.Message{{Role: agent.RoleUser, Content: []agent.Block{
 		agent.TextBlock("看图"), agent.ImageBlock("image/png", "QUJD"),

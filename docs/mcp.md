@@ -155,7 +155,8 @@ stdio 的读循环按 id 分发响应到等待者，所以同一批工具调用�
 | `sprout run` | 不声明 | 不声明 |
 
 - **Elicitation**（`elicitation/create`）：`form` 的 `requestedSchema` 必须是扁平对象，属性支持 `string`、`number`、`integer`、`boolean` 与枚举。`url` 模式仅支持 HTTPS 或回环 HTTP，旧协议必须带 `elicitationId`。终端和 WebUI 展示地址，用户同意才打开，只回传动作，不回传浏览器内容。RPC 需要独立声明 `elicitationUrl`。`-32042` 需要网页操作的错误同样请求确认，不自动重放原调用。
-- **Sampling**（`sampling/createMessage`）：服务端借用的是用户的模型和额度，不能静默发生。确认框显示是哪个服务端、最多生成多少 token、服务端建议的模型，以及系统提示和每条消息的首行；拒绝时回错误码 `-1`。同意后用**当前模型**生成，服务端的 `modelPreferences` 只做展示，不切换模型。图片、音频等非文本内容换成占位文字。
+- **Sampling**（`sampling/createMessage`）：每次先确认，展示服务端、输出上限、工具名、模型建议与消息摘要；拒绝时回 `-1`。使用当前模型，`modelPreferences` 只展示，不切换模型。只转发本次请求的 `tools`，支持 `toolChoice.mode` 的 `auto`、`none`、`required`。模型返回的 `tool_use` 交由服务端执行，Sprout 不替服务端执行任何本地工具。下一次采样用 `user` 消息的 `tool_result` 逐一匹配前一条 `assistant` 的调用 ID。
+- 采样的用户输入和工具结果支持图片（模型需启用视觉）；Chat 支持 WAV、MP3，Gemini 使用 `inlineData` 发送音频，实际还需模型支持。其他协议的音频输入、助手历史里的媒体会报错。采样只生成文本和工具调用。普通 `tools/call` 返回的音频保存为附件，不做转写。
 - 等用户回答的时间不计入请求超时：输入期间暂停该客户端所有进行中请求的计时。
 - 界面已退出、等待队列已满或上下文取消时立即拒绝，不堵住 MCP 的读循环。
 

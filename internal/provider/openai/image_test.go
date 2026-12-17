@@ -17,6 +17,15 @@ func imageReq(text, mediaType, b64 string) agent.Request {
 	}
 }
 
+func TestSamplingToolChoice(t *testing.T) {
+	for _, mode := range []string{"auto", "required", "none"} {
+		r := agent.Request{ToolChoice: mode}
+		if buildChatRequest(r).ToolChoice != mode || buildResponsesRequest(r).ToolChoice != mode {
+			t.Fatal(mode)
+		}
+	}
+}
+
 func TestChatRequestSendsImagesAsParts(t *testing.T) {
 	req := imageReq("看图", "image/png", "QUJD")
 	out := buildChatRequest(req)

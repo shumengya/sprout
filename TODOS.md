@@ -186,7 +186,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
   - [x] Prompts：`prompts/list`、`prompts/get`，注册为 `list_prompts` / `get_prompt` 工具；
   - [x] Elicitation：支持表单与 URL 确认，TUI 和 WebUI 均需用户同意，`sprout serve` 按能力转发 `mcp/elicit` 和 `mcp/elicitUrl`；
   - [x] MRTR：`tools/call`、`resources/read`、`prompts/get` 的 `input_required` 补充输入后重发，最多 8 轮；
-  - [x] Sampling：服务端发起的 `sampling/createMessage`，用户确认后用当前模型生成，`sprout serve` 转发（`mcp/sample`）；
+  - [x] Sampling：用户确认后用当前模型生成，支持服务端提供的工具、`toolChoice`、调用历史、图片与部分协议的音频输入，`sprout serve` 转发（`mcp/sample`）；
   - [x] OAuth：`sprout mcp login/logout`，PKCE、受保护资源与授权服务器元数据发现、CIMD、动态注册、浏览器授权与回环回调、令牌存储（`mcp-auth.json`，可用系统钥匙串保护）与刷新。**未验证**：真实 OAuth 服务商、浏览器授权、各平台系统钥匙串。
 - [x] MCP 工具列表缓存：`<数据目录>/mcp-tools.json`，有效期取服务端的 `ttlMs`（缺省 10 分钟，`0` 表示不缓存），按连接目标指纹失效；`notifications/tools/list_changed` 收到后后台重新列工具，TUI 空闲时重建 agent。
 - [x] 技能正文的裁剪保护：`read` 读取 `SKILL.md` 的工具结果不参与旧输出裁剪（按历史里的调用参数判断，会话恢复重放结果一致）。

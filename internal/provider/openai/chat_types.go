@@ -2,6 +2,7 @@ package openai
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/shumengya/sprout/internal/agent"
 )
@@ -9,6 +10,7 @@ import (
 // Chat Completions 的线格式。只含本项目用到的字段。
 
 type chatRequest struct {
+	ToolChoice    string          `json:"tool_choice,omitempty"`
 	Model         string          `json:"model"`
 	Messages      []chatMessage   `json:"messages"`
 	Tools         []chatTool      `json:"tools,omitempty"`
@@ -62,6 +64,7 @@ type chatToolDefFunc struct {
 // 工具结果作为 role:"tool" 消息，assistant 的 tool call 放在 tool_calls。
 func buildChatRequest(req agent.Request) chatRequest {
 	out := chatRequest{
+		ToolChoice:    req.ToolChoice,
 		Model:         req.Model,
 		Stream:        true,
 		StreamOptions: &chatStreamOpts{IncludeUsage: true},
@@ -118,9 +121,10 @@ func buildChatRequest(req agent.Request) chatRequest {
 }
 
 type chatPart struct {
-	Type     string        `json:"type"` // text | image_url
-	Text     string        `json:"text,omitempty"`
-	ImageURL *chatImageURL `json:"image_url,omitempty"`
+	InputAudio map[string]string `json:"input_audio,omitempty"`
+	Type       string            `json:"type"` // text | image_url
+	Text       string            `json:"text,omitempty"`
+	ImageURL   *chatImageURL     `json:"image_url,omitempty"`
 }
 
 type chatImageURL struct {
@@ -130,11 +134,19 @@ type chatImageURL struct {
 // chatContent 把内部内容块转成 Chat 的 content。纯文本直接发字符串（兼容性最好，不含图片时
 // 不引入 parts 数组，避免部分兼容服务不认）；带图片时按原顺序发 parts 数组。
 func chatContent(m agent.Message) any {
-	if !m.HasImages() {
+	if !m.HasImages() && !slices.ContainsFunc(m.Content, func(b agent.Block) bool { return b.Type == agent.BlockAudio }) {
 		return m.Text()
 	}
 	parts := make([]chatPart, 0, len(m.Content))
 	for _, blk := range m.Content {
+		if blk.Type == agent.BlockAudio {
+			format := "wav"
+			if blk.MediaType == "audio/mpeg" || blk.MediaType == "audio/mp3" {
+				format = "mp3"
+			}
+			parts = append(parts, chatPart{Type: "input_audio", InputAudio: map[string]string{"data": blk.Data, "format": format}})
+			continue
+		}
 		if blk.Type == agent.BlockImage {
 			parts = append(parts, chatPart{Type: "image_url", ImageURL: &chatImageURL{URL: dataURL(blk)}})
 			continue
@@ -151,7 +163,7 @@ const toolImagesNote = "（以上工具结果附带的图片）"
 func imageBlocks(m agent.Message) []agent.Block {
 	var out []agent.Block
 	for _, blk := range m.Content {
-		if blk.Type == agent.BlockImage {
+		if blk.Type == agent.BlockImage || blk.Type == agent.BlockAudio {
 			out = append(out, blk)
 		}
 	}

@@ -11,9 +11,10 @@ import (
 // Gemini 协议的线格式。只含本项目用到的字段。
 
 type request struct {
-	SystemInstruction *content  `json:"systemInstruction,omitempty"`
-	Contents          []content `json:"contents"`
-	Tools             []tool    `json:"tools,omitempty"`
+	ToolConfig        map[string]map[string]string `json:"toolConfig,omitempty"`
+	SystemInstruction *content                     `json:"systemInstruction,omitempty"`
+	Contents          []content                    `json:"contents"`
+	Tools             []tool                       `json:"tools,omitempty"`
 	// MaxOutputTokens 不传时由模型默认；配置里为 0 就省略，避免传 0 被拒。
 	GenerationConfig *generationConfig `json:"generationConfig,omitempty"`
 }
@@ -59,7 +60,7 @@ type inlineData struct {
 func contentParts(m agent.Message) []part {
 	parts := make([]part, 0, len(m.Content))
 	for _, blk := range m.Content {
-		if blk.Type == agent.BlockImage {
+		if blk.Type == agent.BlockImage || blk.Type == agent.BlockAudio {
 			parts = append(parts, part{InlineData: &inlineData{MimeType: blk.MediaType, Data: blk.Data}})
 			continue
 		}
@@ -126,6 +127,10 @@ type functionDecl struct {
 //     functionResponse 只有 name，没有 id，所以按调用 id 反查函数名的映射必须由本次请求的历史自行建立。
 func buildRequest(req agent.Request) request {
 	out := request{Contents: []content{}}
+	if req.ToolChoice != "" {
+		mode := map[string]string{"auto": "AUTO", "none": "NONE", "required": "ANY"}[req.ToolChoice]
+		out.ToolConfig = map[string]map[string]string{"functionCallingConfig": {"mode": mode}}
+	}
 	if req.System != "" {
 		out.SystemInstruction = &content{Parts: []part{{Text: req.System}}}
 	}
@@ -239,7 +244,7 @@ func imageNote(m agent.Message) string {
 func imageBlocks(m agent.Message) []agent.Block {
 	var out []agent.Block
 	for _, blk := range m.Content {
-		if blk.Type == agent.BlockImage {
+		if blk.Type == agent.BlockImage || blk.Type == agent.BlockAudio {
 			out = append(out, blk)
 		}
 	}

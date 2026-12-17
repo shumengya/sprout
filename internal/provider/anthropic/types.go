@@ -10,12 +10,13 @@ import (
 // Messages 协议的线格式。只含本项目用到的字段。
 
 type request struct {
-	Model     string    `json:"model"`
-	System    string    `json:"system,omitempty"`
-	Messages  []message `json:"messages"`
-	Tools     []tool    `json:"tools,omitempty"`
-	Stream    bool      `json:"stream"`
-	MaxTokens int       `json:"max_tokens"`
+	ToolChoice map[string]string `json:"tool_choice,omitempty"`
+	Model      string            `json:"model"`
+	System     string            `json:"system,omitempty"`
+	Messages   []message         `json:"messages"`
+	Tools      []tool            `json:"tools,omitempty"`
+	Stream     bool              `json:"stream"`
+	MaxTokens  int               `json:"max_tokens"`
 	// Thinking 是 adaptiveThinking 或 budgetThinking，只在 models.jsonc 为当前档位声明了取值时才发。
 	Thinking     any           `json:"thinking,omitempty"`
 	OutputConfig *outputConfig `json:"output_config,omitempty"`
@@ -117,6 +118,12 @@ func buildRequest(req agent.Request) request {
 		Messages: []message{},
 	}
 	applyThinking(&out, req.Thinking)
+	if mode := req.ToolChoice; mode != "" {
+		if mode == "required" {
+			mode = "any"
+		}
+		out.ToolChoice = map[string]string{"type": mode}
+	}
 	// 已发出的 tool_use id。原始内容回传的 assistant 消息里的 tool_use 也要登记，否则后面的结果会被当成孤儿。
 	toolUses := map[string]bool{}
 	for _, m := range req.Messages {

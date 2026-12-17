@@ -9,7 +9,7 @@ import (
 )
 
 func TestParseSampleRequest(t *testing.T) {
-	// content 可以是数组；非文本内容换成占位文字，不丢整条消息。
+	// 确认摘要不含 base64，原始内容交给模型适配层。
 	req, err := parseSampleRequest(json.RawMessage(`{
 		"messages":[
 			{"role":"user","content":[{"type":"text","text":"看图："},{"type":"image","data":"xx","mimeType":"image/png"}]},
@@ -21,7 +21,7 @@ func TestParseSampleRequest(t *testing.T) {
 	if len(req.Messages) != 2 || req.Messages[0].Role != "user" || req.Messages[1].Role != "assistant" {
 		t.Fatalf("消息 = %+v", req.Messages)
 	}
-	if !strings.HasPrefix(req.Messages[0].Text, "看图：") || !strings.Contains(req.Messages[0].Text, "image") {
+	if !strings.HasPrefix(req.Messages[0].Text, "看图：") || !strings.Contains(req.Messages[0].Text, "image") || req.Messages[0].Blocks[1].Data != "xx" {
 		t.Errorf("图片应有占位文字：%q", req.Messages[0].Text)
 	}
 
@@ -34,6 +34,34 @@ func TestParseSampleRequest(t *testing.T) {
 	for name, in := range bad {
 		if _, err := parseSampleRequest(json.RawMessage(in)); err == nil {
 			t.Errorf("%s 应报错", name)
+		}
+	}
+}
+
+func TestSamplingToolRoundTrip(t *testing.T) {
+	const raw = `{"messages":[{"role":"assistant","content":{"type":"tool_use","name":"find","id":"id1","input":{"q":"x"}}},{"role":"user","content":[{"type":"tool_result","toolUseId":"id1","content":[{"type":"text","text":"结果"}]}]}],"tools":[{"name":"find","inputSchema":{"type":"object"}}],"toolChoice":{"mode":"required"},"maxTokens":64}`
+	name := "find"
+	c := Client{spec: Spec{Sample: func(_ context.Context, _ string, req SampleRequest) (SampleResult, error) {
+		if req.ToolChoice != "required" || req.Tools[0].Name != "find" || req.Messages[1].Blocks[0].Result[0].Text != "结果" {
+			t.Fatalf("请求不完整：%+v", req)
+		}
+		return SampleResult{Text: "继续", Calls: []SampleCall{{ID: "id2", Name: name, Input: json.RawMessage(`{"q":"y"}`)}}}, nil
+	}}}
+	res, e := c.input(t.Context(), "sampling/createMessage", json.RawMessage(raw))
+	if e != nil {
+		t.Fatal(e)
+	}
+	data, err := json.Marshal(res)
+	if err != nil || !strings.Contains(string(data), `"stopReason":"toolUse"`) || !strings.Contains(string(data), `"input":{"q":"y"}`) {
+		t.Fatal(string(data), err)
+	}
+	name = "bash"
+	if _, e := c.input(t.Context(), "sampling/createMessage", json.RawMessage(raw)); e == nil {
+		t.Fatal("返回了未声明的工具")
+	}
+	for _, bad := range []string{strings.Replace(raw, `"toolUseId":"id1"`, `"toolUseId":"other"`, 1), strings.Replace(raw, "required", "bad", 1), strings.Replace(raw, "tool_result", "text", 1)} {
+		if _, err := parseSampleRequest(json.RawMessage(bad)); err == nil {
+			t.Error(bad)
 		}
 	}
 }

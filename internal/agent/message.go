@@ -34,6 +34,7 @@ type ToolCall struct {
 const (
 	BlockText  = "text"
 	BlockImage = "image"
+	BlockAudio = "audio" // 仅用于临时的 MCP 采样请求，不写入会话。
 )
 
 // Block 是消息内容里的一个块：text 用 Text，image 用 MediaType + Data（base64）。

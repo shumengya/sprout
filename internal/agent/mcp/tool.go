@@ -156,7 +156,7 @@ func renderContent(content []Content, savePath string) (string, []tool.Image) {
 				out.WriteByte('\n')
 			}
 		case "image", "blob":
-			img, err := toolImage(c)
+			img, err := c.Image()
 			if err != nil {
 				if c.Type == "blob" {
 					writeAttachment(&out, savePath, i+1, c, err)
@@ -233,9 +233,9 @@ func writeAttachment(out *strings.Builder, prefix string, index int, c Content, 
 // 不 import media，免得 mcp 包为一个常量多依赖一层。
 const maxImageBytes = 3 << 20
 
-// toolImage 校验服务端给的图片：base64 要能解开、不超过上限、内容是四种支持的格式之一。
+// Image 校验服务端给的图片：base64 要能解开、不超过上限、内容是四种支持的格式之一。
 // 类型以内容嗅探为准，mimeType 只是声明，服务端写错时照样能发对。
-func toolImage(c Content) (tool.Image, error) {
+func (c Content) Image() (tool.Image, error) {
 	raw, err := base64.StdEncoding.DecodeString(c.Data)
 	if err != nil {
 		return tool.Image{}, fmt.Errorf("base64 无效")

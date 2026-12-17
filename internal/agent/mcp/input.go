@@ -40,14 +40,32 @@ const (
 	ElicitCancel  = "cancel"
 )
 
-// SampleMessage 是采样请求里的一条消息。非文本内容（图片、音频）在解析时换成占位文字。
+// Text 用于确认摘要，原始块保留给模型。
 type SampleMessage struct {
-	Role string
-	Text string
+	Role   string
+	Text   string
+	Blocks []SampleBlock
+}
+
+type SampleBlock struct {
+	Content
+	ID         string          `json:"id"`
+	Input      json.RawMessage `json:"input"`
+	ToolUseID  string          `json:"toolUseId"`
+	Result     []Content       `json:"content"`
+	Structured json.RawMessage `json:"structuredContent"`
+	IsError    bool            `json:"isError"`
+}
+
+type SampleCall struct {
+	ID, Name string
+	Input    json.RawMessage
 }
 
 // SampleRequest 是服务端请求客户端用模型生成一段回复。
 type SampleRequest struct {
+	Tools        []ToolInfo
+	ToolChoice   string
 	SystemPrompt string
 	Messages     []SampleMessage
 	MaxTokens    int
@@ -57,6 +75,7 @@ type SampleRequest struct {
 
 // SampleResult 是生成的回复。
 type SampleResult struct {
+	Calls      []SampleCall
 	Text       string
 	Model      string
 	StopReason string
@@ -77,7 +96,7 @@ func (s Spec) clientCapabilities() map[string]any {
 		caps["elicitation"] = map[string]any{"form": map[string]any{}, "url": map[string]any{}}
 	}
 	if s.Sample != nil {
-		caps["sampling"] = map[string]any{}
+		caps["sampling"] = map[string]any{"tools": map[string]any{}}
 	}
 	return caps
 }
@@ -147,9 +166,32 @@ func (c *Client) input(ctx context.Context, method string, params json.RawMessag
 		if model == "" {
 			model = "unknown"
 		}
+		var content any = map[string]any{"type": "text", "text": res.Text}
+		if len(res.Calls) > 0 {
+			var blocks []any
+			if res.Text != "" {
+				blocks = append(blocks, content)
+			}
+			allowed := map[string]bool{}
+			for _, t := range req.Tools {
+				allowed[t.Name] = true
+			}
+			ids := map[string]bool{}
+			for _, call := range res.Calls {
+				var obj map[string]json.RawMessage
+				if req.ToolChoice == "none" || !allowed[call.Name] || call.ID == "" || ids[call.ID] || json.Unmarshal(call.Input, &obj) != nil || obj == nil {
+					return nil, &rpcError{Code: -32603, Message: "模型返回了无效或未声明的工具调用"}
+				}
+				ids[call.ID] = true
+				blocks = append(blocks, map[string]any{"type": "tool_use", "id": call.ID, "name": call.Name, "input": call.Input})
+			}
+			content, stop = blocks, "toolUse"
+		} else if req.ToolChoice == "required" && stop != "maxTokens" {
+			return nil, &rpcError{Code: -32603, Message: "模型未按要求返回工具调用"}
+		}
 		return map[string]any{
 			"role":       "assistant",
-			"content":    map[string]any{"type": "text", "text": res.Text},
+			"content":    content,
 			"model":      model,
 			"stopReason": stop,
 		}, nil
@@ -164,8 +206,12 @@ func parseSampleRequest(params json.RawMessage) (SampleRequest, error) {
 			Role    string          `json:"role"`
 			Content json.RawMessage `json:"content"`
 		} `json:"messages"`
-		SystemPrompt     string `json:"systemPrompt"`
-		MaxTokens        int    `json:"maxTokens"`
+		SystemPrompt string     `json:"systemPrompt"`
+		Tools        []ToolInfo `json:"tools"`
+		ToolChoice   struct {
+			Mode string `json:"mode"`
+		} `json:"toolChoice"`
+		MaxTokens        int `json:"maxTokens"`
 		ModelPreferences struct {
 			Hints []struct {
 				Name string `json:"name"`
@@ -178,7 +224,25 @@ func parseSampleRequest(params json.RawMessage) (SampleRequest, error) {
 	if len(p.Messages) == 0 {
 		return SampleRequest{}, fmt.Errorf("messages 为空")
 	}
-	req := SampleRequest{SystemPrompt: p.SystemPrompt, MaxTokens: p.MaxTokens}
+	req := SampleRequest{SystemPrompt: p.SystemPrompt, MaxTokens: p.MaxTokens, Tools: p.Tools, ToolChoice: p.ToolChoice.Mode}
+	switch req.ToolChoice {
+	case "", "none", "auto":
+	case "required":
+		if len(req.Tools) == 0 {
+			return SampleRequest{}, fmt.Errorf("required 需要 tools")
+		}
+	default:
+		return SampleRequest{}, fmt.Errorf("未知的 toolChoice.mode")
+	}
+	names := map[string]bool{}
+	for _, t := range req.Tools {
+		var schema struct{ Type string }
+		if t.Name == "" || names[t.Name] || json.Unmarshal(t.InputSchema, &schema) != nil || schema.Type != "object" {
+			return SampleRequest{}, fmt.Errorf("采样工具名重复或 inputSchema 无效")
+		}
+		names[t.Name] = true
+	}
+	pending := map[string]bool{}
 	for _, h := range p.ModelPreferences.Hints {
 		if h.Name != "" {
 			req.ModelHints = append(req.ModelHints, h.Name)
@@ -188,7 +252,7 @@ func parseSampleRequest(params json.RawMessage) (SampleRequest, error) {
 		if m.Role != "user" && m.Role != "assistant" {
 			return SampleRequest{}, fmt.Errorf("不认识的角色 %q", m.Role)
 		}
-		blocks := []Content{}
+		blocks := []SampleBlock{}
 		raw := strings.TrimSpace(string(m.Content))
 		switch {
 		case raw == "" || raw == "null":
@@ -197,25 +261,49 @@ func parseSampleRequest(params json.RawMessage) (SampleRequest, error) {
 				return SampleRequest{}, err
 			}
 		default:
-			var one Content
+			var one SampleBlock
 			if err := json.Unmarshal(m.Content, &one); err != nil {
 				return SampleRequest{}, err
 			}
 			blocks = append(blocks, one)
 		}
 		var text strings.Builder
+		if len(blocks) == 0 {
+			return SampleRequest{}, fmt.Errorf("采样内容为空")
+		}
+		results := len(pending) > 0
 		for _, b := range blocks {
+			if results != (b.Type == "tool_result") {
+				return SampleRequest{}, fmt.Errorf("工具结果必须紧跟工具调用并单独成组")
+			}
 			switch b.Type {
 			case "text":
 				text.WriteString(b.Text)
-			case "tool_use", "tool_result":
-				// 带工具往返的采样需要工具循环，这里不支持；明说比悄悄丢掉更安全。
-				return SampleRequest{}, fmt.Errorf("暂不支持带 %s 的采样消息", b.Type)
+			case "tool_use":
+				if m.Role != "assistant" || b.Name == "" || b.ID == "" || pending[b.ID] || !strings.HasPrefix(strings.TrimSpace(string(b.Input)), "{") {
+					return SampleRequest{}, fmt.Errorf("tool_use 的角色、名称、ID 或参数无效")
+				}
+				pending[b.ID] = true
+				fmt.Fprintf(&text, "[调用 %s]", b.Name)
+			case "tool_result":
+				if m.Role != "user" || !pending[b.ToolUseID] {
+					return SampleRequest{}, fmt.Errorf("tool_result 无匹配调用")
+				}
+				delete(pending, b.ToolUseID)
+				fmt.Fprintf(&text, "[工具结果 %s]", b.ToolUseID)
+			case "image", "audio":
+				fmt.Fprintf(&text, "[%s：%s]", b.Type, b.MimeType)
 			default:
-				fmt.Fprintf(&text, "[%s 内容，已省略]", orUnknown(b.Type))
+				return SampleRequest{}, fmt.Errorf("不支持的采样内容类型 %q", b.Type)
 			}
 		}
-		req.Messages = append(req.Messages, SampleMessage{Role: m.Role, Text: text.String()})
+		if results && len(pending) > 0 {
+			return SampleRequest{}, fmt.Errorf("缺少工具结果")
+		}
+		req.Messages = append(req.Messages, SampleMessage{Role: m.Role, Text: text.String(), Blocks: blocks})
+	}
+	if len(pending) > 0 {
+		return SampleRequest{}, fmt.Errorf("缺少工具结果")
 	}
 	return req, nil
 }

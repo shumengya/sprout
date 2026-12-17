@@ -8,6 +8,18 @@ import (
 	"github.com/shumengya/sprout/internal/agent"
 )
 
+func TestSamplingAudioAndToolChoice(t *testing.T) {
+	for mode, want := range map[string]string{"auto": "AUTO", "required": "ANY", "none": "NONE"} {
+		out := buildRequest(agent.Request{ToolChoice: mode, Messages: []agent.Message{{Role: agent.RoleUser, Content: []agent.Block{{Type: agent.BlockAudio, MediaType: "audio/ogg", Data: "YWJj"}}}}})
+		if got := out.ToolConfig["functionCallingConfig"]["mode"]; got != want {
+			t.Error(mode, got)
+		}
+		if b := out.Contents[0].Parts[0].InlineData; b == nil || b.MimeType != "audio/ogg" || b.Data != "YWJj" {
+			t.Fatal(b)
+		}
+	}
+}
+
 func TestRequestSendsInlineImage(t *testing.T) {
 	req := agent.Request{Model: "m", Messages: []agent.Message{{Role: agent.RoleUser, Content: []agent.Block{
 		agent.TextBlock("看图"), agent.ImageBlock("image/png", "QUJD"),

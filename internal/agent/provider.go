@@ -21,6 +21,7 @@ type Request struct {
 	System          string
 	Messages        []Message
 	Tools           []ToolSpec
+	ToolChoice      string // MCP 采样的 auto、none 或 required；未指定时沿用协议默认值。
 	MaxOutputTokens int
 	// MaxTokensParam 指定输出上限在 Chat 协议里用的参数名，空表示 max_tokens；其他协议不看它。
 	MaxTokensParam string

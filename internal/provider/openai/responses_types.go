@@ -11,6 +11,7 @@ import (
 // 避免用一个带 omitempty 的大结构体导致空字符串字段被误丢。
 
 type responsesRequest struct {
+	ToolChoice      string          `json:"tool_choice,omitempty"`
 	Model           string          `json:"model"`
 	Instructions    string          `json:"instructions,omitempty"`
 	Input           []any           `json:"input"`
@@ -91,7 +92,8 @@ type responsesTool struct {
 // 带上 fc_ id 反而可能触发“缺少配对 reasoning”的校验错误。
 func buildResponsesRequest(req agent.Request) responsesRequest {
 	out := responsesRequest{
-		Model: req.Model, Instructions: req.System, Stream: true, Store: false,
+		ToolChoice: req.ToolChoice,
+		Model:      req.Model, Instructions: req.System, Stream: true, Store: false,
 		MaxOutputTokens: req.MaxOutputTokens, Input: []any{},
 	}
 	if t := req.Thinking; t.Effort != "" {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -9,10 +10,10 @@ import (
 	"sync"
 	"unicode"
 
-	"github.com/shumengya/sprout/internal/agent/platform"
-
 	"github.com/shumengya/sprout/internal/agent"
+	"github.com/shumengya/sprout/internal/agent/config"
 	"github.com/shumengya/sprout/internal/agent/mcp"
+	"github.com/shumengya/sprout/internal/agent/platform"
 	"github.com/shumengya/sprout/internal/tui"
 )
 
@@ -158,32 +159,141 @@ func (a *app) sample(ctx context.Context, server string, req mcp.SampleRequest) 
 	if err != nil {
 		return mcp.SampleResult{}, err
 	}
-	msgs := make([]agent.Message, 0, len(req.Messages))
-	for _, m := range req.Messages {
-		role := agent.RoleUser
-		if m.Role == "assistant" {
-			role = agent.RoleAssistant
-		}
-		msgs = append(msgs, agent.Message{Role: role, Content: []agent.Block{{Type: agent.BlockText, Text: m.Text}}})
-	}
-	res, err := prov.Stream(ctx, agent.Request{
-		Model: sel.ModelName, System: req.SystemPrompt, Messages: msgs,
+	request := agent.Request{
+		Model: sel.ModelName, System: req.SystemPrompt,
 		MaxOutputTokens: req.MaxTokens, MaxTokensParam: sel.Model.MaxTokensParam,
-	}, func(agent.Chunk) error { return nil })
+	}
+	request.Messages, err = sampleMessages(req.Messages, sel.Provider.Protocol, sel.Model.SupportsVision())
 	if err != nil {
 		return mcp.SampleResult{}, err
+	}
+	for _, t := range req.Tools {
+		request.Tools = append(request.Tools, agent.ToolSpec{Name: t.Name, Description: t.Description, Parameters: t.InputSchema})
+	}
+	if len(request.Tools) > 0 {
+		request.ToolChoice = req.ToolChoice
+	}
+	// 只调用模型一次。工具由请求采样的服务端执行，不连接本地的 agent 工具表。
+	res, err := prov.Stream(ctx, request, func(agent.Chunk) error { return nil })
+	if err != nil {
+		return mcp.SampleResult{}, fmt.Errorf("模型采样失败")
 	}
 	stop := "endTurn"
 	if res.StopReason == agent.StopLength {
 		stop = "maxTokens"
 	}
-	return mcp.SampleResult{Text: res.Message.Text(), Model: sel.Ref(), StopReason: stop}, nil
+	result := mcp.SampleResult{Text: res.Message.Text(), Model: sel.Ref(), StopReason: stop}
+	for _, call := range res.Message.ToolCalls {
+		args := call.Arguments
+		if args == "" {
+			args = "{}"
+		}
+		result.Calls = append(result.Calls, mcp.SampleCall{ID: call.ID, Name: call.Name, Input: json.RawMessage(args)})
+	}
+	return result, nil
+}
+
+func sampleMessages(messages []mcp.SampleMessage, protocol string, vision bool) ([]agent.Message, error) {
+	var out []agent.Message
+	for _, m := range messages {
+		msg := agent.Message{Role: agent.Role(m.Role)}
+		if len(m.Blocks) == 0 {
+			msg.Content = []agent.Block{agent.TextBlock(m.Text)}
+		}
+		for _, b := range m.Blocks {
+			switch b.Type {
+			case "tool_use":
+				msg.ToolCalls = append(msg.ToolCalls, agent.ToolCall{ID: b.ID, Name: b.Name, Arguments: string(b.Input)})
+			case "tool_result":
+				result := agent.Message{Role: agent.RoleTool, ToolID: b.ToolUseID}
+				if b.IsError {
+					result.Content = append(result.Content, agent.TextBlock("[工具执行失败]\n"))
+				}
+				for _, item := range b.Result {
+					blk, err := sampleBlock(item, protocol, vision)
+					if err != nil {
+						return nil, err
+					}
+					result.Content = append(result.Content, blk)
+				}
+				if len(b.Structured) > 0 {
+					result.Content = append(result.Content, agent.TextBlock(string(b.Structured)))
+				}
+				out = append(out, result)
+			default:
+				if m.Role == "assistant" && b.Type != "text" {
+					return nil, fmt.Errorf("暂不支持助手历史中的多媒体内容")
+				}
+				blk, err := sampleBlock(b.Content, protocol, vision)
+				if err != nil {
+					return nil, err
+				}
+				msg.Content = append(msg.Content, blk)
+			}
+		}
+		if len(msg.Content) > 0 || len(msg.ToolCalls) > 0 {
+			out = append(out, msg)
+		}
+	}
+	return out, nil
+}
+
+func sampleBlock(b mcp.Content, protocol string, vision bool) (agent.Block, error) {
+	if b.Type == "resource" && b.Resource != nil {
+		r := b.Resource
+		if r.Blob == "" {
+			return agent.TextBlock(r.URI + "\n" + r.Text), nil
+		}
+		b.Data, b.MimeType, b.Type = r.Blob, r.MimeType, "image"
+		if strings.HasPrefix(r.MimeType, "audio/") {
+			b.Type = "audio"
+		}
+	}
+	switch b.Type {
+	case "text":
+		return agent.TextBlock(b.Text), nil
+	case "resource_link":
+		return agent.TextBlock(b.Name + " " + b.URI + " " + b.Description), nil
+	case "image":
+		if !vision {
+			return agent.Block{}, fmt.Errorf("当前模型未启用图片输入")
+		}
+		img, err := b.Image()
+		if err != nil {
+			return agent.Block{}, err
+		}
+		return agent.ImageBlock(img.MediaType, img.Data), nil
+	case "audio":
+		mt := strings.ToLower(strings.TrimSpace(strings.SplitN(b.MimeType, ";", 2)[0]))
+		if protocol == config.ProtocolChat {
+			switch mt {
+			case "audio/wav", "audio/x-wav", "audio/mp3", "audio/mpeg":
+			default:
+				return agent.Block{}, fmt.Errorf("Chat 采样音频仅支持 WAV、MP3")
+			}
+		} else if protocol != config.ProtocolGoogle || !strings.HasPrefix(mt, "audio/") {
+			return agent.Block{}, fmt.Errorf("当前协议不支持此音频输入")
+		}
+		if data, err := base64.StdEncoding.DecodeString(b.Data); err != nil || len(data) == 0 {
+			return agent.Block{}, fmt.Errorf("采样音频数据无效")
+		}
+		return agent.Block{Type: agent.BlockAudio, MediaType: mt, Data: b.Data}, nil
+	default:
+		return agent.Block{}, fmt.Errorf("不支持的采样内容类型")
+	}
 }
 
 // sampleSummary 是给用户看的采样请求摘要：谁要、要生成多少、服务端想用哪个模型。
 func sampleSummary(req mcp.SampleRequest) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "服务端要借用当前模型生成一段回复（最多 %d token）。", req.MaxTokens)
+	if len(req.Tools) > 0 {
+		var names []string
+		for _, t := range req.Tools {
+			names = append(names, t.Name)
+		}
+		b.WriteString("\n服务端工具（不在本机执行）：" + strings.Join(names, "、"))
+	}
 	if len(req.ModelHints) > 0 {
 		b.WriteString("\n它建议的模型：" + strings.Join(req.ModelHints, "、") + "（实际使用当前模型）")
 	}

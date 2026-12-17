@@ -177,7 +177,7 @@ func renderPrompt(msgs []PromptMessage) (string, []tool.Image) {
 				out.WriteByte('\n')
 			}
 		case "image":
-			img, err := toolImage(c)
+			img, err := c.Image()
 			if err != nil {
 				fmt.Fprintf(&out, "[图片内容：%s，未附上：%v]\n", orUnknown(c.MimeType), err)
 				continue

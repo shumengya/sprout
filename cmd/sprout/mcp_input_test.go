@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shumengya/sprout/internal/agent"
+	"github.com/shumengya/sprout/internal/agent/config"
 	"github.com/shumengya/sprout/internal/agent/mcp"
 	"github.com/shumengya/sprout/internal/tui"
 )
@@ -221,6 +223,49 @@ func TestSampleDeclined(t *testing.T) {
 		if !strings.Contains(got[0].Message, want) {
 			t.Errorf("确认框缺少 %q：%s", want, got[0].Message)
 		}
+	}
+}
+
+func TestSamplingWithServerTools(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		for _, want := range []string{`"tool_choice":"required"`, `"name":"remote"`, `"tool_call_id":"a"`, `"input_audio"`, `"format":"wav"`} {
+			if !strings.Contains(string(data), want) {
+				t.Error(want, string(data))
+			}
+		}
+		if strings.Contains(string(data), `"name":"bash"`) {
+			t.Error("本机工具泄露给采样")
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"b","function":{"name":"remote","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`+"\n\ndata: [DONE]\n\n")
+	}))
+	defer srv.Close()
+	a := interactiveApp(t, srv.URL)
+	answerAsks(a.input, func(*tui.Ask) tui.AskAnswer { return tui.AskAnswer{Action: tui.AskAccept} })
+	result, err := a.sample(t.Context(), "s", mcp.SampleRequest{MaxTokens: 30, ToolChoice: "required", Tools: []mcp.ToolInfo{{Name: "remote", InputSchema: json.RawMessage(`{"type":"object"}`)}}, Messages: []mcp.SampleMessage{
+		{Role: "assistant", Blocks: []mcp.SampleBlock{{Content: mcp.Content{Type: "tool_use", Name: "remote"}, ID: "a", Input: json.RawMessage(`{}`)}}},
+		{Role: "user", Blocks: []mcp.SampleBlock{{Content: mcp.Content{Type: "tool_result"}, ToolUseID: "a", Result: []mcp.Content{{Type: "audio", MimeType: "audio/wav", Data: "YWJj"}}}}},
+	}})
+	if err != nil || len(result.Calls) != 1 || result.Calls[0].ID != "b" {
+		t.Fatal(result, err)
+	}
+}
+
+func TestSampleMedia(t *testing.T) {
+	img := mcp.Content{Type: "image", Data: "iVBORw0KGgo="}
+	if _, err := sampleBlock(img, config.ProtocolAnthropic, false); err == nil {
+		t.Fatal("无视觉能力时不应发送图片")
+	}
+	if b, err := sampleBlock(img, config.ProtocolAnthropic, true); err != nil || b.Type != agent.BlockImage || b.MediaType != "image/png" {
+		t.Fatal(b, err)
+	}
+	audio := mcp.Content{Type: "audio", Data: "YWJj", MimeType: "audio/ogg"}
+	if _, err := sampleBlock(audio, config.ProtocolChat, false); err == nil {
+		t.Fatal("Chat 不支持 Ogg")
+	}
+	if b, err := sampleBlock(audio, config.ProtocolGoogle, false); err != nil || b.Type != agent.BlockAudio {
+		t.Fatal(b, err)
 	}
 }
 
