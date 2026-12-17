@@ -437,7 +437,10 @@ func (m *Model) busyLabel() string {
 	case m.running:
 		label = "生成中"
 	}
-	if n := m.backgroundTools(); label != "" && n > 0 {
+	if n := m.backgroundTools(); n > 0 {
+		if label == "" {
+			return fmt.Sprintf("后台 %d 个", n)
+		}
 		label += fmt.Sprintf(" · 后台 %d 个", n)
 	}
 	return label

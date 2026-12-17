@@ -59,6 +59,12 @@ func (a *app) navigate(turn int) (*session.State, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	if a.tasks != nil && a.tasks.Stop() {
+		st, err = session.LoadAt(path, turn)
+		if err != nil {
+			return nil, "", err
+		}
+	}
 	notes := a.adopt(st)
 	if err := a.rec.Branch(turn); err != nil {
 		return nil, "", fmt.Errorf("写入会话记录失败: %w", err)
@@ -77,6 +83,12 @@ func (a *app) attach(path string) (*session.State, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	if a.tasks != nil && a.tasks.Stop() && platform.SamePath(path, a.rec.Path()) {
+		st, err = session.Load(path)
+		if err != nil {
+			return nil, "", err
+		}
+	}
 	notice := a.adopt(st)
 	if err := a.rec.Attach(st.Path); err != nil {
 		return nil, "", err
@@ -87,6 +99,7 @@ func (a *app) attach(path string) (*session.State, string, error) {
 
 // adopt 把重放出的状态调整成能交给当前 agent 的样子（丢掉对不上的思维链），返回附加说明（以“；”开头，没有时为空）。
 func (a *app) adopt(st *session.State) string {
+	st.ReconcileSubagents(nil)
 	notice := ""
 	if st.Info.Cwd != "" && !platform.SamePath(st.Info.Cwd, a.cwd) {
 		// 工具仍在当前目录执行，不随会话切过去；提醒一下，免得模型按旧目录的上下文去找文件。
@@ -111,6 +124,9 @@ func (a *app) adopt(st *session.State) string {
 func (a *app) newSession() error {
 	if a.ag == nil || a.rec == nil {
 		return errors.New("当前没有可用的 agent，无法新建会话")
+	}
+	if a.tasks != nil {
+		a.tasks.Stop()
 	}
 	a.rec.Reset(session.Info{
 		Provider: a.sel.ProviderName, Model: a.sel.ModelName, Cwd: a.cwd,

@@ -86,7 +86,7 @@ export type WireEvent = { turn?: number } & (
   | { kind: "interrupted"; reason: string; content: string; reasoning: string; partial: boolean }
   | { kind: "error"; message: string; retryable: boolean }
   | { kind: "turn.finished"; reason: string }
-  | { kind: "subagent"; id: string; agent: string; event: WireEvent }
+  | { kind: "subagent"; id: string; agent: string; model?: string; price?: { known: boolean; input: number; output: number; cacheRead: number; cacheWrite: number }; event: WireEvent }
 );
 
 export type EventKind = WireEvent["kind"];

@@ -26,7 +26,10 @@ type turn struct {
 	// compactFailed：本轮已经尝试过摘要且失败，不再每一步都重试（否则每次模型调用前都多一次失败的摘要请求）。
 	compactFailed bool
 	queued        func() []Input // Input.Queued，可为 nil
-	bg            *background    // 本轮转入后台的工具调用
+	subs          *Subagents
+	launched      []string
+	child         *childTask
+	bg            *background // 本轮转入后台的工具调用
 }
 
 // stream 向模型发一次请求并把增量转成事件。
@@ -37,6 +40,9 @@ func (t *turn) stream() (Response, error) {
 			// 后台调用的进度趁每个增量转发一次：流式接收期间主 goroutine 没有别的空当。
 			// 它们不是这次调用的输出，不调用 started，不影响重试判断。
 			t.bg.flushEvents(t.out)
+			if t.subs != nil {
+				t.subs.bg.flushEvents(t.out)
+			}
 			if c.ReasoningDelta != "" {
 				started()
 				t.think += c.ReasoningDelta
@@ -122,11 +128,17 @@ func (t *turn) loop() error {
 		}
 
 		if len(msg.ToolCalls) == 0 {
-			// 还有后台调用没送达：这一轮不能结束（后台任务属于这一轮），等结果或用户的新输入，再接着请求模型。
+			// 只等轮内工具；跨轮子代理尚未完成时不阻塞主对话。
 			if t.bg.pending() {
 				if err := t.awaitBackground(); err != nil {
 					return err
 				}
+				continue
+			}
+			if t.child != nil && t.appendQueued(t.child.take(true)) {
+				continue
+			}
+			if t.subs != nil && t.a.deliver(t.subs.bg, t.out) {
 				continue
 			}
 			if resp.StopReason == StopLength {
@@ -151,12 +163,18 @@ func (t *turn) loop() error {
 
 // takeQueued 把用户在这一轮进行中排队的输入接进历史，返回是否接到了。只在一批工具结果之后、
 // 或等待后台调用时做：这时 tool 消息已经和 tool call 配齐，接一条用户消息不破坏任何协议的顺序要求；
-// 模型输出最终答案（没有 tool call）且没有后台调用时不取，剩下的由界面在本轮结束后作为新的一轮发出。
+// 主对话答完后的剩余输入由界面另起一轮；子代理没有这个入口，故在最终回答后还要检查一次收件箱。
 func (t *turn) takeQueued() bool {
+	if t.child != nil {
+		return t.appendQueued(t.child.take(false))
+	}
 	if t.queued == nil {
 		return false
 	}
-	ins := t.queued()
+	return t.appendQueued(t.queued())
+}
+
+func (t *turn) appendQueued(ins []Input) bool {
 	for _, in := range ins {
 		t.a.history = append(t.a.history, in.Message())
 		t.out.Emit(event.UserQueued{Prompt: in.Text, Images: eventImages(in.Images)})

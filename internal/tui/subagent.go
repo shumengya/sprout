@@ -104,3 +104,47 @@ func (e *entry) drawSub(w int) string {
 	}
 	return b.String()
 }
+
+func (m *Model) agentsCmd(arg string) {
+	s := m.opts.Subagents
+	if s == nil {
+		m.add(&entry{kind: kindNotice, text: "当前无法管理子代理。"})
+		return
+	}
+	action, rest, _ := strings.Cut(arg, " ")
+	id, text, _ := strings.Cut(strings.TrimSpace(rest), " ")
+	var msg string
+	var err error
+	switch action {
+	case "", "list":
+		var lines []string
+		for _, item := range s.List() {
+			mode := "前台"
+			if item.Background {
+				mode = "后台"
+			}
+			lines = append(lines, fmt.Sprintf("%s  %s  %s", sanitize(item.ID), mode, sanitize(item.Description)))
+		}
+		msg = strings.Join(lines, "\n")
+		if msg == "" {
+			msg = "当前没有运行中的子代理。"
+		}
+	case "send":
+		err = s.Send(id, text)
+		msg = "补充消息已排队：" + id
+	case "cancel":
+		if text != "" {
+			err = fmt.Errorf("用法：/agents cancel 编号")
+		} else {
+			err = s.Cancel(id)
+		}
+		msg = "已请求取消后台子代理：" + id
+	default:
+		msg = "用法：/agents、/agents send 编号 消息、/agents cancel 编号"
+	}
+	if err != nil {
+		m.add(&entry{kind: kindError, text: err.Error()})
+		return
+	}
+	m.add(&entry{kind: kindNotice, text: msg})
+}

@@ -78,6 +78,8 @@ export const rpc = {
   queueTurn: (p: TurnParams) => call<{ queued?: number; turn?: number }>("turn/queue", p),
   unqueue: () => call<{ removed: number }>("turn/unqueue"),
   cancel: () => call<{ cancelled: boolean }>("turn/cancel"),
+  sendSubagent: (id: string, text: string) => call<object>("subagent/send", { id, text }),
+  cancelSubagent: (id: string) => call<object>("subagent/cancel", { id }),
   newSession: () => call<object>("session/new"),
   listSessions: (all = false) => call<{ sessions: SessionInfo[] }>("session/list", { all }),
   resume: (selector: string) => call<{ notice: string }>("session/resume", { selector }),

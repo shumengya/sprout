@@ -179,9 +179,9 @@ type DiffHunk struct {
 
 // BackgroundFinished 在一个转入后台的工具调用结束、结果送进历史时发出，与 ToolFinished(Background) 用 ID 配对。
 //
-// 送达的时机只有三种：一批工具的 ToolFinished 全部发完之后（排在同一时刻的 UserQueued 之前）；
+// 轮内任务的送达时机有三种：一批工具的 ToolFinished 全部发完之后（排在同一时刻的 UserQueued 之前）；
 // 模型给出最终答案、内核等待后台任务的时候；一轮因取消、出错或超过步数而结束、后台任务被终止的时候
-// （排在 Interrupted / Error 之前）。所以它总在这一轮的 TurnFinished 之前。
+// （排在 Interrupted / Error 之前）。交互会话的后台子代理还可以在后续轮次或两轮之间送达。
 type BackgroundFinished struct {
 	// Result 是这次调用真正的结果，字段含义与 ToolFinished 相同；Background 为 false，不带图片。
 	Result ToolFinished

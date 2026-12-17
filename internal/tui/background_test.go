@@ -3,6 +3,7 @@ package tui
 import (
 	"testing"
 
+	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
 )
 
@@ -54,4 +55,26 @@ func TestBusyLabelMentionsBackgroundWhileGenerating(t *testing.T) {
 	apply(m, event.TurnFinished{Reason: event.ReasonCancelled})
 	mustContain(t, plain(m), "已取消")
 	mustNotContain(t, plain(m), "后台运行中…")
+}
+
+func TestDetachedAgentCardSurvivesNextTurn(t *testing.T) {
+	m := newSized(t, Options{Runner: scriptRunner(), Subagents: agent.NewSubagents(nil)}, 100, 40)
+	begin(m, "派出")
+	apply(m, event.ToolRequested{Call: event.ToolCall{ID: "a", Name: "agent"}}, event.ToolFinished{ID: "a", Name: "agent", Background: true}, event.TurnFinished{Reason: event.ReasonStop})
+	if m.busy() || m.busyLabel() != "后台 1 个" {
+		t.Fatal(m.busyLabel())
+	}
+	begin(m, "另一轮")
+	apply(m, event.TurnFinished{Reason: event.ReasonCancelled})
+	if !m.tools["a"].bg {
+		t.Fatal("取消后续轮次不应关闭此前的任务")
+	}
+	apply(m, event.BackgroundFinished{Result: event.ToolFinished{ID: "a", Name: "agent", Stdout: "最终报告"}})
+	if m.tools["a"].bg || m.busyLabel() != "" || m.tools["a"].fin.Stdout != "最终报告" {
+		t.Fatal(m.tools["a"])
+	}
+	submit(m, "/agents")
+	mustContain(t, plain(m), "当前没有运行中的子代理")
+	submit(m, "/agents send a 补充")
+	mustContain(t, plain(m), "不在运行中")
 }

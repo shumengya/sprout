@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/shumengya/sprout/internal/agent"
+	"github.com/shumengya/sprout/internal/agent/event"
 	"github.com/shumengya/sprout/internal/media"
 )
 
@@ -20,6 +21,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
 	// MCP 连好时若正忙，推迟到任意一条消息处理完、状态回到空闲时再接入；
 	// 这样不必在每个“操作结束”的分支里各补一次。
+	if s := m.opts.Subagents; s != nil && !m.busy() {
+		select {
+		case <-s.Wake():
+			s.Flush(event.SinkFunc(m.onEvent))
+			m.refresh()
+		default:
+		}
+	}
 	m.applyMCP()
 	// models.jsonc 改过也一样：等空闲再重新读取，排队的消息会等它读完、用新配置发出。
 	if r := m.startReload(); r != nil {

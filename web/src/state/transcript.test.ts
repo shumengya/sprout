@@ -206,6 +206,23 @@ describe("transcript reducer", () => {
     expect(busyLabel(t, false)).toBe("生成中");
   });
 
+  it("后台子代理跨轮显示，迟到的报告更新原卡片，不重新进入生成中", () => {
+    const history: WireEvent[] = [
+      { kind: "turn.started", prompt: "派出", images: [] },
+      { kind: "tool.finished", background: true, ...result("sub", { name: "agent" }) },
+      { kind: "turn.finished", reason: "stop" },
+      { kind: "turn.started", prompt: "另一件事", images: [] },
+      { kind: "turn.finished", reason: "cancelled" },
+    ];
+    const t = replay(history);
+    expect(t.running).toBe(false);
+    expect(busyLabel(t, false)).toBe("后台 1 个");
+    const done = applyEvents(t, [{ kind: "background.finished", message: "完成", ...result("sub", { name: "agent", stdout: "报告" }) }], 20);
+    expect(done.entries.filter(e => e.kind === "tool")).toMatchObject([{ status: "done", result: { stdout: "报告" } }]);
+    expect(done.running).toBe(false);
+    expect(busyLabel(done, false)).toBe("");
+  });
+
   it("取消：半截回答只补一行说明，不重复“已取消”；停在运行中的卡片标成已取消", () => {
     let t = replay([], [{ kind: "turn.started", prompt: "q", images: [] }], 0);
     t = applyEvents(

@@ -65,6 +65,7 @@ func serveWeb(ctx context.Context, ap *app, a args, openURL func(string) error, 
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	srv := rpc.NewServer(&rpcBackend{a: ap}, outW, ap.log)
+	srv.Subagents = ap.tasks
 	srv.Cron = cronClient(ap.dataDir, ap.cwd)
 	if ap.input != nil {
 		ap.input.setForward(rpcForward(srv))

@@ -394,7 +394,7 @@ function finishTurn(d: Transcript, reason: string, now?: number) {
   d.pendGenMs = d.pendWholeMs = 0;
   // 轮次异常结束时可能还有卡片停在“运行中”，不能让它一直转下去。
   d.entries.forEach((e, i) => {
-    if (e.kind === "tool" && e.status !== "done") {
+    if (e.kind === "tool" && e.status !== "done" && !(e.name === "agent" && e.status === "background")) {
       patch<"tool">(d, i, {
         status: "done",
         result: { ...(e.result ?? blankResult(e.id, e.name)), cancelled: true, error: "已取消" },
@@ -466,6 +466,6 @@ export function busyLabel(t: Transcript, compacting: boolean): string {
   else if (t.think >= 0) label = "思考中";
   else if (t.running && t.awaitingBg && bg > 0) return `等待 ${bg} 个后台任务`;
   else if (t.running) label = "生成中";
-  if (label && bg > 0) label += ` · 后台 ${bg} 个`;
+  if (bg > 0) label += `${label ? " · " : ""}后台 ${bg} 个`;
   return label;
 }

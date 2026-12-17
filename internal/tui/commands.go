@@ -28,7 +28,8 @@ const helpText = `快捷键
   在对话区按住鼠标左键拖动选中文字，松开自动复制；拖到对话区上下边缘会自动滚动
   按任意键或点击别处取消选中
 
-命令（输入 / 会列出候选：Tab 补全，↑↓ 选择，Enter 执行，Esc 关闭；/effort、/model、/context、/cron、/serve 的参数也能补全）
+命令（/ 列候选，Tab 补全，↑↓ 选择，Enter 执行，Esc 关闭；部分命令可补全参数）
+  /agents             列子代理；/agents send 编号 消息 补充任务；/agents cancel 编号 取消后台任务
   /goal 目标          推进并核验，达成、受阻或满 10 轮即停；/goal status 查看，/goal stop 停止
   /plan [任务]        只读调研，讨论并更新 Markdown 计划；status 查看路径，run 确认执行，stop 退出
   /loop 间隔 任务     立即执行，按间隔重复（如 5m）；/loop status 查看，/loop stop 停止
@@ -52,7 +53,7 @@ const helpText = `快捷键
   /resume             打开会话浏览器，可搜索、重命名、删除（按键提示在浏览器里）；/resume 选择器 直接恢复
   /think              展开 / 折叠全部思考过程；点击单条思考过程或工具调用可以单独展开或收起
   /mouse              开关鼠标上报（滚轮、对话区与输入框的拖选复制；关闭后改用终端自带的选中）
-  /tools              打开工具面板，启用 / 停用内置与外部工具（写回 tools.jsonc）；同时列出模型、目录、MCP 服务端与技能
+  /tools              开关内置与外部工具（写回 tools.jsonc），查看模型、目录、MCP 服务端与技能
   /mcp                打开 MCP 面板，启用 / 停用服务端与单个工具，r 刷新重连
   /skills             打开技能面板，启用 / 停用单个技能，r 重新扫描技能目录
   /技能名 任务         直接触发一个技能（输入 / 会列出可触发的技能）；名字不是技能时按普通提问发送
@@ -84,6 +85,8 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 		m.contextCmd(strings.TrimSpace(arg))
 	case "/new":
 		m.newSessionCmd()
+	case "/agents":
+		m.agentsCmd(strings.TrimSpace(arg))
 	case "/goal", "/loop":
 		m.autoCmd(name, strings.TrimSpace(arg))
 	case "/plan":

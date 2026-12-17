@@ -82,6 +82,9 @@ func TestRequestCancelledAndIgnoresStrayResponses(t *testing.T) {
 	if r := h.result(ch); !errors.Is(r.err, context.Canceled) {
 		t.Fatalf("取消应返回 context.Canceled，得到 %v", r.err)
 	}
+	if n := h.next(); n["method"] != "request/cancelled" || n["params"].(map[string]any)["id"] != id {
+		t.Fatalf("请求取消通知错误: %v", n)
+	}
 	// 取消之后才到的回答、没人问过的 id、数字 id，都被丢弃且不影响后续请求。
 	h.send(`{"jsonrpc":"2.0","id":"` + id + `","result":{}}`)
 	h.send(`{"jsonrpc":"2.0","id":"srv-999","result":{}}`)

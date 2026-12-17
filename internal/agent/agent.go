@@ -205,7 +205,11 @@ func (a *Agent) Run(ctx context.Context, in Input, sink event.Sink) (err error) 
 		a.resetCalibration()
 	}
 
-	t := &turn{a: a, ctx: ctx, out: event.Multi(sink, a.cfg.Recorder), base: len(a.history), reason: event.ReasonStop, queued: in.Queued,
+	out := event.Multi(sink, a.cfg.Recorder)
+	if in.Subagents != nil {
+		a.deliver(in.Subagents.bg, out)
+	}
+	t := &turn{a: a, ctx: ctx, out: out, subs: in.Subagents, child: in.child, base: len(a.history), reason: event.ReasonStop, queued: in.Queued,
 		bg: newBackground(ctx), planContext: in.PlanContext}
 	t.out.Emit(event.TurnStarted{Prompt: in.Text, Images: eventImages(in.Images), PlanID: in.PlanID})
 
@@ -213,6 +217,17 @@ func (a *Agent) Run(ctx context.Context, in Input, sink event.Sink) (err error) 
 		r := recover()
 		// 正常收尾时后台调用都已送达或终止，这里只释放 context；panic 时它们可能还在跑，等它们退出再作废整轮。
 		t.bg.abort()
+		if t.subs != nil {
+			if r != nil || (t.reason != event.ReasonStop && t.reason != event.ReasonLength) {
+				for _, id := range t.launched {
+					_ = t.subs.Cancel(id)
+				}
+			}
+			// 忙时进度通知可能已被读走；空闲后再检查一次尚未入历史的结果。
+			if t.subs.bg.pending() {
+				t.subs.bg.signal()
+			}
+		}
 		if r != nil {
 			// 程序错误：整轮作废，历史退回到本轮开始前，保证后续请求仍然合法。
 			a.history = a.history[:t.base]

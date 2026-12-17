@@ -351,3 +351,28 @@ pre:hover > .copy,
     max-width: 92%;
   }
 }
+
+.taskControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+  font-family: inherit;
+}
+.taskControls input {
+  min-width: 0;
+  flex: 1 1 180px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: inherit;
+  padding: 5px 8px;
+}
+.taskControls button {
+  padding: 5px 8px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: inherit;
+}

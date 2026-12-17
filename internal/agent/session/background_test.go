@@ -74,3 +74,37 @@ func TestReplayReproducesBackgroundCallExactly(t *testing.T) {
 		t.Errorf("后台结果不算新的一轮，Turns = %d", st.Turns)
 	}
 }
+
+func TestReplayCrossTurnReport(t *testing.T) {
+	r, _ := newRec(t)
+	r.Emit(event.TurnStarted{Prompt: "派出"})
+	r.Emit(event.MessageCompleted{ToolCalls: []event.ToolCall{{ID: "j", Name: "agent", Arguments: "{}"}}})
+	r.Emit(event.ToolFinished{ID: "j", Name: "agent", Background: true, Content: "已派出"})
+	r.Emit(event.MessageCompleted{Content: "处理中"})
+	r.Emit(event.TurnFinished{Reason: event.ReasonStop})
+	r.Emit(event.TurnStarted{Prompt: "其他问题"})
+	r.Emit(event.MessageCompleted{Content: "回答"})
+	r.Emit(event.TurnFinished{Reason: event.ReasonStop})
+	r.Emit(event.BackgroundFinished{Result: event.ToolFinished{ID: "j", Name: "agent", Stdout: "报告"}, Message: "迟到的报告"})
+	r.Close()
+	st, err := Load(r.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.ReconcileSubagents(nil)
+	if st.Turns != 2 || len(st.History) != 7 || st.History[6].Text() != "迟到的报告" || !st.Events[3].(event.ToolFinished).Background {
+		t.Fatal(st)
+	}
+	branch, err := LoadAt(r.Path(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch.ReconcileSubagents([]agent.SubagentInfo{{ID: "j"}})
+	if !branch.Events[3].(event.ToolFinished).Background {
+		t.Fatal("当前快照误标中断")
+	}
+	branch.ReconcileSubagents(nil)
+	if f := branch.Events[3].(event.ToolFinished); f.Background || !f.Cancelled {
+		t.Fatal(f)
+	}
+}

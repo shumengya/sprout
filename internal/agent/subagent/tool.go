@@ -91,10 +91,11 @@ func (t *Tool) describe() string {
 		"使用要点：\n" +
 		"- 子代理看不到当前对话，也看不到其他子代理。prompt 要自成一体：背景、目标、范围、已经排除的方向、报告要包含什么，都写进去。\n" +
 		"- 派出多个子代理时给它们不重叠的范围；能改文件的子代理并行时尤其如此，否则会互相覆盖。\n" +
-		"- 子代理不能再派子代理，也不能向用户提问，也不能在它运行中追加消息；报告是它自己的总结，关键结论需要时自己核实。\n" +
+		"- 子代理不能再派子代理，也不能向用户提问；报告是它自己的总结，关键结论需要时自己核实。\n" +
 		"- 默认前台调用：等子代理结束、拿到报告再继续，这是首选。只有子代理明显要跑很久、而你在等它的同时确实有别的独立工作要做时，" +
 		"才设 run_in_background: true 先派出去，报告之后自动送达。下一步就要用到报告，或者只是想同时派几个子代理" +
 		"（同一次回复里的多个 agent 调用本来就并行执行）时，都不要放到后台。\n\n" +
+		"- 交互会话可用 action=list 查看正在运行的子代理；action=send 携带 task_id 和 prompt 补充任务；action=cancel 只取消指定后台子代理。控制操作不要设 run_in_background。\n" +
 		"子代理类型（agent 参数，默认 " + DefaultAgent + "）：")
 	for _, name := range t.order {
 		d := t.defs[name]
@@ -115,6 +116,8 @@ func (t *Tool) schema() json.RawMessage {
 	return json.RawMessage(`{
   "type": "object",
   "properties": {
+    "action": {"type":"string","enum":["start","list","send","cancel"],"description":"省略时派出新子代理，必须填写 description 和 prompt。"},
+    "task_id": {"type":"string","description":"send 或 cancel 指向的子代理任务编号。"},
     "description": {
       "type": "string",
       "description": "3 到 10 个字的任务标题，显示在界面上，如“查找重试逻辑”。"
@@ -128,12 +131,13 @@ func (t *Tool) schema() json.RawMessage {
       "enum": ` + string(names) + `,
       "description": "子代理类型，省略时为 ` + DefaultAgent + `。"
     }
-  },
-  "required": ["description", "prompt"]
+  }
 }`)
 }
 
 type args struct {
+	Action      string `json:"action"`
+	TaskID      string `json:"task_id"`
 	Description string `json:"description"`
 	Prompt      string `json:"prompt"`
 	Agent       string `json:"agent"`
@@ -145,6 +149,34 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 	var a args
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return tool.Result{}, fmt.Errorf("参数不是合法的 JSON：%v", err)
+	}
+	if a.Action != "" && a.Action != "start" {
+		s := agent.SubagentSession(ctx)
+		if s == nil {
+			return tool.Result{}, errors.New("当前入口不支持管理子代理")
+		}
+		res := tool.Result{Command: a.Action + " " + a.TaskID}
+		switch a.Action {
+		case "list":
+			data, _ := json.Marshal(s.List())
+			res.Stdout = string(data)
+		case "send":
+			if err := s.Send(a.TaskID, a.Prompt); err != nil {
+				return res, err
+			}
+			res.Stdout = "补充消息已排队"
+		case "cancel":
+			if err := s.Cancel(a.TaskID); err != nil {
+				return res, err
+			}
+			res.Stdout = "已请求取消后台子代理"
+		default:
+			return res, fmt.Errorf("未知的子代理操作 %q", a.Action)
+		}
+		return res, nil
+	}
+	if a.TaskID != "" {
+		return tool.Result{}, errors.New("指定 task_id 时请使用 action=send 或 cancel")
 	}
 	a.Prompt = strings.TrimSpace(a.Prompt)
 	a.Description = strings.Join(strings.Fields(a.Description), " ")
@@ -185,6 +217,10 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 		defer child.Close()
 	}
 
+	in, err := agent.SubagentInput(ctx, a.Prompt, res.Command)
+	if err != nil {
+		return res, err
+	}
 	var c collector
 	sink := event.SinkFunc(func(e event.Event) {
 		c.observe(e)
@@ -197,7 +233,7 @@ func (t *Tool) Run(ctx context.Context, raw json.RawMessage) (tool.Result, error
 		}
 	})
 	start := time.Now()
-	runErr := child.Agent.Run(ctx, agent.Input{Text: a.Prompt}, sink)
+	runErr := child.Agent.Run(ctx, in, sink)
 	res.Duration = time.Since(start)
 	res.Stdout, res.ExitCode = c.report(runErr)
 	res.Stdout, res.Truncated = clipReport(res.Stdout)
@@ -219,6 +255,7 @@ type collector struct {
 func (c *collector) observe(e event.Event) {
 	switch e := e.(type) {
 	case event.MessageCompleted:
+		c.final = ""
 		if s := strings.TrimSpace(e.Content); s != "" {
 			c.last = s
 			if len(e.ToolCalls) == 0 {

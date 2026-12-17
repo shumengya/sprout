@@ -255,6 +255,7 @@ func runTUI(ap *app, resume string, stderr io.Writer) int {
 	}
 	if ap.ag != nil { // 不能直接赋值：nil 指针放进接口后接口本身不为 nil
 		opts.Runner = runnerFunc{ap}
+		opts.Subagents = ap.tasks
 		opts.Sessions = sessionStore{ap}
 		opts.Models = modelStore{ap}
 		opts.Efforts = effortStore{ap}

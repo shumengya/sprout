@@ -40,6 +40,7 @@ func (s chanSink) Emit(e event.Event) {
 // agent 的实际启动放在返回的 Cmd 里，由 Bubble Tea 在 Update 之外执行。
 func (m *Model) startTurn(in agent.Input) tea.Cmd {
 	// 本轮进行中排队的消息由内核在每批工具执行完后来取，不必等整轮结束。
+	in.Subagents = m.opts.Subagents
 	plan := m.plan
 	if plan == nil {
 		in.Queued = m.queue.take
@@ -346,7 +347,7 @@ func (m *Model) finishTurn(reason string) {
 	m.running, m.cur, m.status = false, nil, ""
 	// 轮次异常结束时（通道提前关闭等）可能还有工具卡片停在“运行中…”，不能让它一直转下去。
 	for _, e := range m.entries {
-		if e.kind == kindTool && (e.running || e.bg) {
+		if e.kind == kindTool && (e.running || (e.bg && (m.opts.Subagents == nil || e.name != "agent"))) {
 			e.running, e.bg, e.fin.Cancelled, e.fin.Err = false, false, true, "已取消"
 			e.touch()
 		}

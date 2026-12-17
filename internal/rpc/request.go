@@ -82,6 +82,7 @@ func (s *Server) Request(ctx context.Context, method string, params any) (json.R
 		}
 		return m.Result, nil
 	case <-ctx.Done():
+		s.notify("request/cancelled", map[string]string{"id": id})
 		return nil, ctx.Err()
 	case <-s.closed:
 		return nil, ErrClientGone

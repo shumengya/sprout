@@ -24,6 +24,9 @@ type Image struct {
 
 // Input 是 Run 的输入：一段文本加若干图片。
 type Input struct {
+	// Subagents 由有会话生命周期的交互入口提供；一次性调用仍等全部后台任务结束。
+	Subagents   *Subagents
+	child       *childTask
 	Text        string
 	Images      []Image
 	PlanID      string // 非空时仅允许计划调研工具；标识对应的 Markdown，不是文件路径

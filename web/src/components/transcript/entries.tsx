@@ -1,4 +1,5 @@
 import { memo, useState } from "react";
+import { rpc } from "../../api/rpc";
 import type { WireImage } from "../../protocol/types";
 import { diffRows, fmtBytes, fmtSeconds, fmtTokens, grepPreview, outputLines, toolStatus, type DiffRow, type Tone } from "../../lib/format";
 import { previewsFor } from "../../lib/previews";
@@ -124,6 +125,7 @@ function ToolCard({ entry }: { entry: Extract<Entry, { kind: "tool" }> }) {
         )}
         {status.detail && <span className={styles.faint}> · {status.detail}</span>}
       </div>
+      {entry.name === "agent" && entry.status !== "done" && <TaskControls id={entry.id} background={entry.status === "background"} />}
       {entry.sub && <Subagent sub={entry.sub} open={open} />}
       {shown.length > 0 && <pre className={styles.output}>{shown.join("\n")}</pre>}
       {(lines.length > shown.length || shortened) && (
@@ -159,6 +161,35 @@ function DiffView({ rows }: { rows: DiffRow[] }) {
         );
       })}
     </pre>
+  );
+}
+
+function TaskControls({ id, background }: { id: string; background: boolean }) {
+  const [text, setText] = useState("");
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function submit(cancel: boolean) {
+    setPending(true);
+    try {
+      if (cancel) await rpc.cancelSubagent(id);
+      else {
+        await rpc.sendSubagent(id, text.trim());
+        setText("");
+      }
+      setNotice(cancel ? "已请求取消" : "补充消息已排队");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <form className={styles.taskControls} onSubmit={(e) => { e.preventDefault(); void submit(false); }}>
+      <input aria-label="补充子代理任务" placeholder="给这个子代理补充任务" disabled={pending} value={text} onChange={(e) => setText(e.target.value)} />
+      <button disabled={pending || !text.trim()}>发送</button>
+      {background && <button type="button" disabled={pending} onClick={() => void submit(true)}>取消此任务</button>}
+      <span role="status" className={styles.faint}>{notice}</span>
+    </form>
   );
 }
 

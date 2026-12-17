@@ -86,7 +86,7 @@ bridge 是 `internal/webui` 的核心，职责：
 2. **广播**：管道里读到的通知（`event`、`notice`）和服务端请求（`mcp/elicit`、`mcp/sample`）发给所有 SSE 连接，每条带一个递增的序号。
 3. **服务端请求**：回答由某个标签页 `POST` 回来（只有 `result` / `error`、没有 `method`），bridge 原样写进管道，`rpc.Server` 按 `id` 对应；
    先到的回答生效，后到的被 `rpc.Server` 丢弃。bridge 随后广播一条 `resolved {id}`，其他标签页关掉对应的表单。
-   没有标签页连着时请求照样等着，快照里带上它，重新打开页面就能回答；不想回答可以取消这一轮。
+   没有标签页连着时请求照样等着，快照里带上它，重新打开页面就能回答；收到 `request/cancelled` 时只关闭对应表单，主轮结束不关闭后台子代理的请求。
 4. **能力声明**：bridge 启动时自己发一次 `initialize`，声明 `{elicitation: true, sampling: true}`。浏览器发来的 `initialize`
    bridge 会把 `capabilities` 改写成同样的值再转发，避免某个标签页把能力关掉、让其他标签页收不到表单。
 5. **快照**（§4.3）：维护当前会话的历史事件和这一轮已经推送过的事件，新标签页或断线重连时一次性发给它。
@@ -270,8 +270,8 @@ web/
 | `reasoning.delta` / `message.delta` / `message.completed` | 思维链（默认折叠，显示耗时与 token）与回答 |
 | `tool.requested` / `tool.finished` | 工具卡片：`name(参数摘要)`；状态行写成功或失败（失败带退出码）、行数、耗时、结果占的 token（`tokensEst`）；输出预览去掉 ANSI 控制序列，点击展开全文 |
 | `tool.finished` 的 `background` / `background.finished` | 卡片显示「后台运行中」，结束后换成结果，对话末尾补一行说明 |
-| `subagent` | 挂在对应 `agent` 卡片下：工具调用列表与用量 |
-| `usage` | 状态栏的 token、花费、上下文占用；子代理的用量只计花费 |
+| `subagent` | 挂在对应 `agent` 卡片下：工具调用列表与用量。卡片允许发送补充消息和取消后台任务（`subagent/send`、`subagent/cancel`），主轮结束后仍保留后台状态，收到 `background.finished` 再更新原卡片 |
+| `usage` | 状态栏的 token、上下文占用；子代理的用量计入 token 总量，不计入主上下文。RPC 同时提供子模型单价快照 |
 | `retrying` / `compacted` / `interrupted` / `error` | 提示行（黄 / 灰 / 红） |
 | `turn.finished` | 结束本轮，显示每轮统计（耗时、首字、速度、token） |
 

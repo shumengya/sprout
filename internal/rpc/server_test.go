@@ -188,7 +188,7 @@ type harness struct {
 	srv   *Server
 }
 
-func start(t *testing.T, b Backend) *harness {
+func start(t *testing.T, b Backend, tasks ...*agent.Subagents) *harness {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
@@ -205,6 +205,9 @@ func start(t *testing.T, b Backend) *harness {
 		}
 	}()
 	h.srv = NewServer(b, outW, nil)
+	if len(tasks) > 0 {
+		h.srv.Subagents = tasks[0]
+	}
 	go func() {
 		h.done <- h.srv.Serve(context.Background(), inR, time.Second)
 		outW.Close()

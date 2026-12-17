@@ -97,3 +97,27 @@ func Load(path string) (*State, error) {
 	}
 	return p.replay(path, p.cur), nil
 }
+
+// ReconcileSubagents 只修正展示：恢复旧进程的会话或回到报告送达前的分支时，原任务已不存在。
+// 当前会话快照则需保留仍在运行的任务，不能把它们误判为中断。
+func (s *State) ReconcileSubagents(live []agent.SubagentInfo) {
+	pending := map[string]int{}
+	for i, e := range s.Events {
+		switch e := e.(type) {
+		case event.ToolFinished:
+			if e.Name == "agent" && e.Background {
+				pending[e.ID] = i
+			}
+		case event.BackgroundFinished:
+			delete(pending, e.Result.ID)
+		}
+	}
+	for _, j := range live {
+		delete(pending, j.ID)
+	}
+	for _, i := range pending {
+		e := s.Events[i].(event.ToolFinished)
+		e.Background, e.Cancelled, e.Err = false, true, "子代理已中断，未收到报告"
+		s.Events[i] = e
+	}
+}

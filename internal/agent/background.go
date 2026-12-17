@@ -15,7 +15,7 @@ import (
 
 // 后台工具调用（见 tool.Backgroundable）。
 //
-// 后台任务属于发起它的那一轮：Run 要等它们全部结束才返回，取消这一轮或这一轮出错都会终止它们。
+// 除交互会话托管的子代理外，后台任务属于发起它的那一轮：Run 要等它们全部结束才返回，取消这一轮或这一轮出错都会终止它们。
 // 这样会话记录、事件顺序和“agent 只在空闲时被替换”的约定都不受影响；
 // 用户在等待期间排队的输入照样会被接进来，所以等后台任务时仍然可以和模型对话。
 
@@ -40,7 +40,7 @@ type bgResult struct {
 	content string
 }
 
-// background 管理一轮里转入后台的调用。worker goroutine 只往里放事件和结果，
+// background 是轮内工具或会话子代理各自的队列。worker goroutine 只往里放事件和结果，
 // 转发事件、写历史都由 agent 主 goroutine 完成，所以 Sink 仍只在主 goroutine 里调用。
 type background struct {
 	ctx    context.Context
@@ -112,15 +112,26 @@ func (b *background) abort() {
 
 // startBackground 在后台执行一次调用。由主 goroutine 在发出这次调用的 ToolRequested 之后调用，
 // 这样它的进度事件不会跑到 tool.requested 前面。call 的参数已经去掉了 BackgroundParam。
-func (t *turn) startBackground(call ToolCall) {
+func (t *turn) startBackground(call ToolCall) string {
 	b := t.bg
+	var started chan struct{}
+	var ready func()
+	if t.subs != nil && call.Name == "agent" {
+		b = t.subs.bg
+		t.launched = append(t.launched, call.ID)
+		started = make(chan struct{})
+		ready = sync.OnceFunc(func() { close(started) })
+	}
 	b.mu.Lock()
 	b.running++
 	b.mu.Unlock()
 	b.wg.Add(1)
 	go func() {
 		defer b.wg.Done()
-		fin, content := t.execTool(tool.WithCall(b.ctx, tool.Call{ID: call.ID, Emit: b.emit, SavePath: t.a.savePath(call.ID)}), call)
+		if ready != nil {
+			defer ready() // 参数错误或装配失败时也要放行
+		}
+		fin, content := t.execTool(tool.WithCall(b.ctx, tool.Call{ID: call.ID, Emit: b.emit, SavePath: t.a.savePath(call.ID)}), call, ready)
 		// 结果作为用户消息送达，不附图：目前能转入后台的工具（agent、shell、外部命令）都不产出图片。
 		fin.Images = nil
 		b.mu.Lock()
@@ -129,22 +140,36 @@ func (t *turn) startBackground(call ToolCall) {
 		b.mu.Unlock()
 		b.signal()
 	}()
+	if started != nil {
+		// 只等装配读完主 app，不能让切模型、重载或 /new 与装配并发。
+		<-started
+		return fmt.Sprintf("已派出后台子代理，任务编号 %s。可跨轮运行，不必等待。可用 agent 的 send / cancel 操作向该编号追加消息或取消；报告完成后自动进入会话。", call.ID)
+	}
+	return fmt.Sprintf(backgroundReply, call.ID)
 }
 
 // deliverBackground 转发后台进度，并把已结束的后台调用作为用户消息接进历史，返回是否送达了结果。
 // 只在安全点调用：一批工具结果之后、模型给出最终答案之后、一轮收尾时。这些时刻 tool 消息都已和 tool call 配齐，
 // 接一条用户消息不破坏任何协议的顺序要求（与排队输入同理）。
 func (t *turn) deliverBackground() bool {
-	evs, done := t.bg.drain()
+	delivered := t.a.deliver(t.bg, t.out)
+	if t.subs != nil {
+		return t.a.deliver(t.subs.bg, t.out) || delivered
+	}
+	return delivered
+}
+
+func (a *Agent) deliver(b *background, out event.Sink) bool {
+	evs, done := b.drain()
 	for _, e := range evs {
-		t.out.Emit(e)
+		out.Emit(e)
 	}
 	for _, r := range done {
 		r.fin.Content = r.content
 		note := backgroundNote(r.fin)
 		r.fin.TokensEst = EstimateTokens(note)
-		t.a.history = append(t.a.history, NewTextMessage(RoleUser, note))
-		t.out.Emit(event.BackgroundFinished{Result: r.fin, Message: note})
+		a.history = append(a.history, NewTextMessage(RoleUser, note))
+		out.Emit(event.BackgroundFinished{Result: r.fin, Message: note})
 	}
 	return len(done) > 0
 }
@@ -153,7 +178,7 @@ func (t *turn) deliverBackground() bool {
 // 由主循环接着请求模型；本轮被取消时按取消收尾。
 func (t *turn) awaitBackground() error {
 	var tick <-chan time.Time
-	if t.queued != nil {
+	if t.queued != nil || t.child != nil {
 		tk := time.NewTicker(queuedPoll)
 		defer tk.Stop()
 		tick = tk.C

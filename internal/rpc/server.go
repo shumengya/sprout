@@ -110,10 +110,11 @@ type Info struct {
 
 // Server 在一对读写流上服务一个客户端。同一时刻最多一轮在进行，进行中再 turn/start 返回 busy。
 type Server struct {
-	Cron cron.Call
-	b    Backend
-	out  io.Writer
-	log  *slog.Logger
+	Subagents *agent.Subagents
+	Cron      cron.Call
+	b         Backend
+	out       io.Writer
+	log       *slog.Logger
 
 	wmu sync.Mutex // 一条消息一行，事件通知和响应来自不同 goroutine，写入必须整行互斥
 
@@ -178,7 +179,17 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, wait time.Duration) er
 	// 先于 stop 执行：进行中的一轮可能正卡在等客户端回答，得先放它走，stop 才等得到它结束。
 	defer s.closeOnce.Do(func() { close(s.closed) })
 	for {
+		var childWake <-chan struct{}
+		if s.Subagents != nil && !s.busy() {
+			childWake = s.Subagents.Wake()
+		}
 		select {
+		case <-childWake:
+			s.Subagents.Flush(event.SinkFunc(func(e event.Event) {
+				if w := wireEvent(0, e); w != nil {
+					s.notify("event", w)
+				}
+			}))
 		case <-ctx.Done():
 			return ctx.Err()
 		case line, ok := <-lines:
@@ -278,6 +289,30 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return nil, nil, errorf(CodeMethodNotFound, "未知管理方法 %q", method)
 	}
 	switch method {
+	case "subagent/list", "subagent/send", "subagent/cancel":
+		if s.Subagents == nil {
+			return nil, nil, errorf(CodeUnavailable, "当前无法管理子代理")
+		}
+		if method == "subagent/list" {
+			return map[string]any{"tasks": s.Subagents.List()}, nil, nil
+		}
+		var p struct {
+			ID   string `json:"id"`
+			Text string `json:"text"`
+		}
+		if err := decodeParams(params, &p); err != nil {
+			return nil, nil, err
+		}
+		var err error
+		if method == "subagent/send" {
+			err = s.Subagents.Send(p.ID, p.Text)
+		} else {
+			err = s.Subagents.Cancel(p.ID)
+		}
+		if err != nil {
+			return nil, nil, errorf(CodeInvalidParams, "%v", err)
+		}
+		return struct{}{}, nil, nil
 	case "session/list":
 		return s.listSessions(params)
 	case "session/resume":
@@ -363,7 +398,7 @@ func (s *Server) begin() (context.Context, func(last func())) {
 		last()
 		close(done)
 		// 排队的输入在这一轮（或压缩）结束后接着发：信号交给读循环，由它开始下一轮。
-		if s.queueLen() > 0 {
+		if s.Subagents != nil || s.queueLen() > 0 {
 			s.kickQueue()
 		}
 	}
@@ -395,6 +430,7 @@ func (s *Server) launchChecked(in agent.Input) (any, func(), *Error) {
 		s.notify("notice", map[string]string{"message": n})
 	}
 	in.Queued = s.takeQueue
+	in.Subagents = s.Subagents
 
 	s.mu.Lock()
 	s.turn++
@@ -406,8 +442,13 @@ func (s *Server) launchChecked(in agent.Input) (any, func(), *Error) {
 		// turn.finished 压到 Run 返回、忙碌状态清掉之后再发：客户端一收到它就可能发下一个请求，
 		// 这时还没结束的 Run 会被当成 busy；会话记录器也要在它之后才写完这一轮。
 		var finished map[string]any
+		// 新输入落入历史之前可能先送达上一轮的子代理报告，不能把它算成本轮事件。
+		turn := 0
 		sink := event.SinkFunc(func(e event.Event) {
-			w := wireEvent(n, e)
+			if e.Kind() == event.KindTurnStarted {
+				turn = n
+			}
+			w := wireEvent(turn, e)
 			switch {
 			case w == nil:
 			case e.Kind() == event.KindTurnFinished:

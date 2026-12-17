@@ -100,6 +100,11 @@ func (b *rpcBackend) CurrentSession() (rpc.Restored, error) {
 	if err != nil {
 		return rpc.Restored{}, err
 	}
+	var live []agent.SubagentInfo
+	if a.tasks != nil {
+		live = a.tasks.List()
+	}
+	st.ReconcileSubagents(live)
 	return rpc.Restored{ID: st.ID, Path: st.Path, Turns: st.Turns, Events: st.Events}, nil
 }
 
@@ -207,6 +212,7 @@ func runServe(ap *app, resume string, stdin io.Reader, stdout, stderr io.Writer)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	srv := rpc.NewServer(&rpcBackend{a: ap}, stdout, ap.log)
+	srv.Subagents = ap.tasks
 	srv.Cron = cronClient(ap.dataDir, ap.cwd)
 	if ap.input != nil {
 		ap.input.setForward(rpcForward(srv))

@@ -65,6 +65,7 @@ type app struct {
 	toolsDirty bool
 	// subagents 是可派出的子代理类型（内置 + agents/*.md），启动时读一次。
 	subagents []subagent.Definition
+	tasks     *agent.Subagents
 	env       env
 	log       *slog.Logger
 	sel       config.Selection
@@ -105,6 +106,9 @@ func (a *app) close() {
 		a.mcpCancel() // 正在连接的服务端随请求取消，不再等它们
 	}
 	a.waitMCP()
+	if a.tasks != nil && a.ag != nil {
+		a.tasks.Stop()
+	}
 	if a.rec != nil {
 		a.rec.Close()
 	}
@@ -251,6 +255,7 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 		contextLimit: contextLimit, statusline: statusline, modelsLoaded: stamp, modelsSeen: stamp,
 	}
 	if e.interactive {
+		a.tasks = agent.NewSubagents(func() *agent.Agent { return a.ag })
 		a.input = newMCPInput(e.remote)
 	}
 	a.notices = append(a.notices, statusProblems...)

@@ -24,6 +24,7 @@ var slashCommands = []slashCommand{
 	{"/context", "[256k|1m|off]", "查看上下文占用分布；带参数设全局上下文上限"},
 	{"/think", "", "展开 / 折叠全部思考过程"},
 	{"/new", "", "开始新会话"},
+	{"/agents", "[send 编号 消息|cancel 编号]", "查看、补充或取消子代理任务"},
 	{"/goal", "目标|status|stop", "持续推进并核验目标，最多 10 轮"},
 	{"/plan", "[任务|status|run|stop]", "只读调研并讨论 Markdown 计划，确认后执行"},
 	{"/loop", "间隔 任务|status|stop", "立即执行并定期重复，例如 /loop 5m 查看构建进度"},

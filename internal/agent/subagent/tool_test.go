@@ -233,13 +233,13 @@ func TestDescriptionAndSchemaListTypes(t *testing.T) {
 	var schema struct {
 		Properties map[string]struct {
 			Enum []string `json:"enum"`
+			Type string   `json:"type"`
 		} `json:"properties"`
-		Required []string `json:"required"`
 	}
 	if err := json.Unmarshal(tl.Parameters(), &schema); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(schema.Properties["agent"].Enum, []string{"general", "explore", "reviewer"}) || !slices.Contains(schema.Required, "prompt") {
+	if !slices.Equal(schema.Properties["agent"].Enum, []string{"general", "explore", "reviewer"}) || !slices.Equal(schema.Properties["action"].Enum, []string{"start", "list", "send", "cancel"}) || schema.Properties["prompt"].Type != "string" {
 		t.Errorf("schema = %+v", schema)
 	}
 }

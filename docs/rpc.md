@@ -25,6 +25,9 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `turn/start` | `{text, images?: [{path} \| {data, name?}]}` | `{turn}`：本轮编号，从 1 递增 |
 | `turn/queue` | 同 `turn/start` | 一轮进行中：`{queued}`，排进队列后队列里共有几条；空闲时等同 `turn/start`，结果是 `{turn}` |
 | `turn/unqueue` | 无 | `{removed}`：清空排队、还没交给模型的输入 |
+| `subagent/list` | 无 | `{tasks: [{id, description, background}]}`：当前会话仍可接收消息的子代理 |
+| `subagent/send` | `{id, text}` | `{}`：将非空文本排入指定子代理，不打断当前工具 |
+| `subagent/cancel` | `{id}` | `{}`：请求取消指定后台子代理；结果仍发 `background.finished` |
 | `turn/cancel` | 无 | `{cancelled}`：有一轮在进行时为 true |
 | `session/new` | 无 | `{}`：开始空白会话，旧会话文件保留 |
 | `session/list` | `{all?}` | `{sessions: [...]}`：当前工作目录的会话（`all` 为 true 时是全部目录），最近使用的在前 |
@@ -69,6 +72,8 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 `available` 为 false 时（缺 API Key 等）服务照常运行，`disabled` 是原因；此时 `turn/start` 与 `session/new` 返回 `-32002`。
 `initialize` 不要求先调用，可以随时调用以刷新信息。`capabilities` 声明客户端愿意回答哪几类服务端请求（见「服务端请求」），
 每次 `initialize` 都以最新一次为准，不带或格式不对都当作什么都不支持，不会让 `initialize` 失败。
+
+`subagent/*` 在生成中和空闲时都能用。`id` 是启动子代理的工具调用编号。任务不存在、已结束、发送空消息或单独取消前台任务返回 `-32602`。取消主轮只影响该轮派出的任务。切换会话或分支会终止原会话的任务。
 
 `turn/start`：
 
@@ -123,7 +128,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `message.completed` | `content`、`reasoning`、`toolCalls: [{id, name, arguments}]`、`stopReason`、`reasoningTokensEst` |
 | `tool.requested` | `id`、`name`、`arguments`（原始 JSON 字符串） |
 | `tool.finished` | `id`、`name`、`command`、`stdout`、`stderr`、`exitCode`、`truncated`、`timedOut`、`cancelled`、`durationMs`、`content`、`error`、`images: [{name, mediaType, bytes, path?}]`（不含 base64；`path` 相对会话目录）、`tokensEst`：内核对 `content` 的 token 估算（这次结果占进上下文的大致长度）、`change?`：只在 `edit`、`write` 成功时出现，`{path, created, added, removed, hunks: [{oldStart, newStart, lines}], truncated}`，`lines` 每行以 `+` / `-` / 空格开头（删除行按原文行号计，其余按新文件）、`background`：为 true 表示调用转入了后台，`content` 是占位说明，结果之后以同一 `id` 的 `background.finished` 推送 |
-| `background.finished` | 字段同 `tool.finished`（没有 `background`，`images` 总为空），另有 `message`：作为用户消息写进历史的完整文本。一定在这一轮的 `turn.finished` 之前（见 `docs/events.md`） |
+| `background.finished` | 字段同 `tool.finished`（没有 `background`，`images` 总为空），另有 `message`：作为用户消息写进历史的完整文本。后台子代理可能在发起轮结束后才送达；按 `id` 匹配，不能仅按轮号匹配 |
 | `usage` | `inputTokens`、`outputTokens`、`totalTokens`、`reasoningTokens`、`cacheReadTokens`、`cacheWriteTokens`、`contextTokens`（内核认定的上下文占用，见 `docs/events.md`；旧会话为 0） |
 | `retrying` | `attempt`、`max`、`delayMs`、`reason` |
 | `compacted` | `mode`、`tokensBefore`、`tokensAfter`、`dropped`、`summary`、`error`、`manual`、`splitTurn` |
@@ -131,6 +136,10 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `error` | `message`、`retryable` |
 | `turn.finished` | `reason`：`stop` / `cancelled` / `error` / `max_steps` / `length` |
 | `subagent` | `id`（启动它的 `agent` 调用的 id；后台调用的子代理事件在 `tool.finished` 与 `background.finished` 之间到达）、`agent`（子代理类型）、`model`（provider/model）、`price`（仅用量事件，字段见会话格式；旧记录可能缺失）、`event`：子代理的一个事件，字段同本表，有 `kind` 但没有 `turn`。不推送增量；`session/resume` 重放出的只有内层为 `usage` 的这一种（见 `docs/subagents.md`） |
+
+两轮之间收到的子代理进度和结果用 `turn: 0`，不会额外发 `turn.started` 或 `turn.finished`。若在后续轮次中转发，轮号为接收时的轮次。报告只进入一次历史。
+
+**`request/cancelled`**：`{id}`，关闭对应的服务端请求。后台子代理可能仍在等待输入，不能在主轮结束时关闭全部表单。
 
 **`notice`**：`{message}`，给用户看的提示，例如后台连接的 MCP 服务端失败。
 

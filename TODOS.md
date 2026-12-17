@@ -159,9 +159,9 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
   - [x] skills 发现与加载（`internal/agent/skills`）：扫描四个位置、解析 frontmatter、元数据追加进系统提示词、正文按需 `read`，见 `docs/skills.md`；
   - [x] skills 注册表（`skills.jsonc`）：只有注册的技能才生效，每条含 `path` 与 `enable`，`path` 可指向任意位置；扫描到的技能自动登记，已有条目不被覆盖；`scanAgents` 控制是否加载 `.agents/skills`；旧版 `{"disabled": [...]}` 启动时自动迁移；
   - [x] 技能管理界面：`/skills` 面板开关技能、切换 `scanAgents`、重新扫描；`/技能名 任务` 手动触发；
-  - [x] 子代理（`internal/agent/subagent`，见 `docs/subagents.md`）：内置工具 `agent`，同步、只有一层，同一批调用并行；内置 general / explore 两种类型，`<数据目录>/agents/*.md` 与 `<工作目录>/.sprout/agents/*.md` 自定义类型（`tools` 通配筛选、`model`、`effort`）；子代理进度以 `subagent` 事件转发给 TUI 卡片、`sprout run` 的 stderr 与 RPC；子代理过程记在 `<会话名>.agents/<call id>.jsonl`，主会话记 `subagent_usage`，恢复后花费不丢。真实模型（claude-sonnet-5-5）派出 explore 子代理列目录并汇报已跑通（2026-11-20 实测）；TUI 卡片没在真实终端里看过。
-  - [x] 后台工具调用（见 `docs/tools.md`「后台执行」）：工具显式声明可后台（`tool.Backgroundable`），内核给它的参数加 `run_in_background`，模型设为 true 时调用当场返回任务编号、ReAct 循环继续，结果在下一个安全点作为用户消息送达；后台任务属于发起它的那一轮，模型答完时这一轮等它们，等待期间照样接收排队输入，取消或出错时一起终止。`agent` 工具默认可后台，`tools.jsonc` 的 `background` 可以覆盖。事件 `background.finished`、会话记录 `background` 见 `docs/events.md`、`docs/session-format.md`。只有替身测试，没用真实模型跑过；TUI 卡片没在真实终端里看过。
-  - [ ] 子代理的其余扩展：给运行中的子代理追加消息、单独取消某个后台子代理、跨轮的后台任务（目前一轮要等后台任务结束才收尾）；
+  - [x] 子代理（`internal/agent/subagent`，见 `docs/subagents.md`）：内置工具 `agent`，默认前台、只有一层，同一批调用并行；内置 general / explore 两种类型，`<数据目录>/agents/*.md` 与 `<工作目录>/.sprout/agents/*.md` 自定义类型（`tools` 通配筛选、`model`、`effort`）；子代理进度以 `subagent` 事件转发给 TUI 卡片、`sprout run` 的 stderr 与 RPC；子代理过程记在 `<会话名>.agents/<call id>.jsonl`，主会话记 `subagent_usage`，恢复后花费不丢。真实模型（claude-sonnet-5-5）派出 explore 子代理列目录并汇报已跑通（2026-11-20 实测）；TUI 卡片没在真实终端里看过。
+  - [x] 后台工具调用（见 `docs/tools.md`「后台执行」）：工具显式声明可后台（`tool.Backgroundable`），内核给它的参数加 `run_in_background`，模型设为 true 时调用当场返回任务编号、ReAct 循环继续，结果在下一个安全点作为用户消息送达；除交互会话的后台子代理外，后台任务属于发起它的那一轮，模型答完时这一轮等它们，等待期间照样接收排队输入，取消或出错时一起终止。`agent` 工具默认可后台，`tools.jsonc` 的 `background` 可以覆盖。事件 `background.finished`、会话记录 `background` 见 `docs/events.md`、`docs/session-format.md`。只有替身测试，没用真实模型跑过；TUI 卡片没在真实终端里看过。
+  - [x] 交互会话的后台子代理跨轮执行；TUI `/agents`、WebUI 卡片、RPC `subagent/*` 和模型的 `agent` 工具可补充消息、单独取消后台子代理。已用替身验证跨轮、单独取消、切模型与会话重放；真实模型和终端交互待实测。
   - [x] 子代理按派出时实际模型的单价独立计费，用量与价格快照随会话重放；
   - [ ] 搜索、web 等更多工具（现有 `bash`、`powershell`、`read`、`write`、`edit`、`delete`，外加 `tools.jsonc` 里定义的外部命令工具）；
   - [ ] 权限模块（审批流、allow/deny、沙箱）——目前默认完全权限，不要提前加；
@@ -179,7 +179,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 - [x] 会话压缩的细化：按 token 精确裁剪、分层摘要、手动 `/compact` 均已完成。按工具类型区分裁剪策略（策略版本 2：`read` 只留开头并提示可重读，`agent` 开头结尾多留，`mcp__*` 留开头，shell 与外部命令留开头和结尾；旧会话按版本 1 重放）与手动压缩保留最近一轮原文（`/compact -k`、RPC `keepLast`）也已完成，见 `docs/m1-implementation.md` §15。
 - [x] 按工具声明“是否可并行”：工具实现 `tool.Parallelizable` 声明，不可并行的调用独占执行（等前面的结束、执行时不启动别的）；`write`、`edit`、`delete` 声明为不可并行，其余默认可并行；`tools.jsonc` 的 `parallel` 可覆盖（见 `docs/tools.md`「并行」）。
 - [x] 模型选择器、运行中切换模型：`/model`。
-- [x] `花费`：单价来自 models.dev（`sprout models update` 下载到 `<数据目录>/models.dev.json`，启动时只读缓存、不联网）。每次用量到达时按当时模型的单价累加，切换模型不重算历史；`/new` 与恢复会话清零，恢复时按当前模型的价格重算重放出来的用量。没有价格时显示 `—`，一部分用量没价格时显示 `≥` 加金额。**已知限制**：只用基础价，忽略 models.dev 的分档价（`tiers`、`context_over_200k`）；价格没有和真实账单核对过。
+- [x] `花费`：单价来自 models.dev（`sprout models update` 下载到 `<数据目录>/models.dev.json`，启动时只读缓存、不联网）。每次用量到达时按当时模型的单价累加，切换模型不重算历史；`/new` 与恢复会话清零，恢复时按当前模型的价格重算主代理用量，子代理使用记录中的单价快照。没有价格时显示 `—`，一部分用量没价格时显示 `≥` 加金额。**已知限制**：只用基础价，忽略 models.dev 的分档价（`tiers`、`context_over_200k`）；价格没有和真实账单核对过。
 - [ ] 状态栏里还是占位的：`插件`（待接入 M5 插件机制后的已启用数量）。
 - [x] MCP 的其他能力（细节与剩余限制见 `docs/mcp.md`）：
   - [x] 工具结果里的图片转成图片块发给模型；

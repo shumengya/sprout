@@ -624,3 +624,21 @@ func TestBridgeShutdownFailsWaiters(t *testing.T) {
 		t.Fatal("服务端停止后请求一直挂着")
 	}
 }
+
+func TestBackgroundRequestSurvivesParentTurn(t *testing.T) {
+	e := newTestEnv(t, Options{})
+	a := e.events("")
+	a.nextOf("snapshot")
+	e.rpc.write(map[string]any{"jsonrpc": "2.0", "id": "srv-child", "method": "mcp/elicit", "params": map[string]any{}})
+	a.nextOf("rpc")
+	e.rpc.notify("event", map[string]any{"turn": 1, "kind": "turn.finished", "reason": "stop"})
+	a.nextOf("rpc")
+	b := e.events("")
+	if snap := decode(t, b.nextOf("snapshot").data); len(snap["requests"].([]any)) != 1 {
+		t.Fatal("主轮结束误关子代理请求")
+	}
+	e.rpc.notify("request/cancelled", map[string]string{"id": "srv-child"})
+	if m := decode(t, b.nextOf("resolved").data); m["id"] != "srv-child" {
+		t.Fatal(m)
+	}
+}

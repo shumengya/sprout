@@ -162,16 +162,17 @@ func (b *bridge) handleLine(line []byte) {
 		}
 		b.live = append(b.live, append(json.RawMessage(nil), p.Params...))
 		b.broadcastLocked("rpc", line)
-		if e.Kind == "turn.finished" {
-			// 这一轮里没答的服务端请求随这一轮结束了（被取消或超时），页面上的表单也该关掉。
-			for _, r := range b.requests {
-				b.broadcastLocked("resolved", mustJSON(map[string]string{"id": r.id}))
-			}
-			b.requests = nil
-		}
 		b.mu.Unlock()
 		if e.Kind == "turn.finished" {
 			go b.refresh(false)
+		}
+	case p.Method == "request/cancelled":
+		// 后台子代理的输入请求能跨轮，只按请求编号关闭，不能在主轮结束时一并清空。
+		var cancelled struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(p.Params, &cancelled) == nil {
+			b.resolve(cancelled.ID)
 		}
 	case p.Method == "queue":
 		b.mu.Lock()

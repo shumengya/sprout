@@ -1,7 +1,7 @@
 package agent
 
 import (
-	"fmt"
+	"encoding/json"
 	"sync"
 
 	"github.com/shumengya/sprout/internal/agent/event"
@@ -44,6 +44,14 @@ func (t *turn) plan(calls []ToolCall, limit int) []plannedCall {
 			if tool.Background(tl) {
 				// 没要求后台时也去掉开关：它是内核加的参数，工具不认识它。
 				p.exec.Arguments, p.background = splitBackground(call.Arguments)
+				if p.background && call.Name == "agent" {
+					var arg struct {
+						Action string `json:"action"`
+					}
+					if json.Unmarshal([]byte(p.exec.Arguments), &arg) == nil && arg.Action != "" && arg.Action != "start" {
+						p.background = false
+					}
+				}
 			}
 		}
 		out[i] = p
@@ -100,7 +108,7 @@ func (t *turn) runTools(calls []ToolCall) error {
 					ID:       p.exec.ID,
 					Emit:     func(e event.Event) { msgs <- toolMsg{idx: i, progress: e} },
 					SavePath: t.a.savePath(p.exec.ID),
-				}), p.exec)
+				}), p.exec, nil)
 				msgs <- toolMsg{idx: i, fin: fin, content: content}
 			}()
 		}
@@ -108,6 +116,10 @@ func (t *turn) runTools(calls []ToolCall) error {
 		close(msgs)
 	}()
 
+	var childWake <-chan struct{}
+	if t.subs != nil {
+		childWake = t.subs.Wake()
+	}
 	results := make([]Message, len(calls))
 	for {
 		var m toolMsg
@@ -121,6 +133,9 @@ func (t *turn) runTools(calls []ToolCall) error {
 				return nil
 			}
 			m = msg
+		case <-childWake:
+			t.subs.bg.flushEvents(t.out)
+			continue
 		case <-t.bg.wake:
 			// 之前转入后台的调用在这批执行期间的进度照常转发；它们的结果等这批结束后再送达。
 			t.bg.flushEvents(t.out)
@@ -133,8 +148,7 @@ func (t *turn) runTools(calls []ToolCall) error {
 		case m.started:
 			t.out.Emit(event.ToolRequested{Call: event.ToolCall{ID: call.ID, Name: call.Name, Arguments: call.Arguments}})
 			if m.background {
-				t.startBackground(plan[m.idx].exec)
-				reply := fmt.Sprintf(backgroundReply, call.ID)
+				reply := t.startBackground(plan[m.idx].exec)
 				t.out.Emit(event.ToolFinished{ID: call.ID, Name: call.Name, Content: reply, Background: true, TokensEst: EstimateTokens(reply)})
 				results[m.idx] = toolMessage(call.ID, reply)
 			}
