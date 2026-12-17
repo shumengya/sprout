@@ -51,7 +51,7 @@ Sprout 内置一个最小化的 MCP（Model Context Protocol）客户端，把�
 | `timeoutSeconds` | 单次请求超时，默认 60，最大 600 |
 | `excludeTools` | 不注册的工具（服务端上的原始名字，大小写不敏感） |
 | `tools` | 按工具改名字、描述、参数，声明能否并行与后台，见「工具」一节 |
-| `oauth` | 远程服务端用 OAuth 登录，`{}` 即可；可选 `clientId`（支持 `${VAR}`）、`scopes`、`callbackPort`（0–65535，0 表示随机端口）。只能用在 `url` 服务端上，见「OAuth」一节 |
+| `oauth` | 远程服务端用 OAuth 登录，`{}` 即可；可选 `clientId`、`clientMetadataUrl`（均支持 `${VAR}`）、`keyring`、`scopes`、`callbackPort`（0–65535，0 表示随机端口）。只能用在 `url` 服务端上，见「OAuth」一节 |
 
 `${VAR}` 会展开成当前进程的环境变量（`url`、`args`、`env`、`headers` 里的值），用来避免把令牌明文写进配置文件。展开发生在装载阶段，启动后改环境变量不影响已连接的会话。
 
@@ -183,12 +183,14 @@ sprout mcp logout github    # 删掉保存的令牌（客户端注册信息一�
 1. **探测**：不带令牌 POST 一次 MCP 端点，必须得到 401；从 `WWW-Authenticate` 里取 `resource_metadata` 与 `scope`。服务端不要求认证时报“不需要登录”。
 2. **受保护资源元数据**（RFC 9728）：优先用 `resource_metadata` 给的地址，否则按 well-known 路径找（先带 URL 路径，再不带）。`resource` 必须等于配置里的 URL，防止被别家服务端冒用。
 3. **授权服务器元数据**：依次试 `oauth-authorization-server` 与 `openid-configuration`；`issuer` 必须与取文档的地址一致，`code_challenge_methods_supported` 必须含 `S256`，否则拒绝登录。
-4. **客户端 ID**：配置的 `clientId` > 上次登录注册的（同一 issuer）> 动态注册（RFC 7591，公开客户端，`token_endpoint_auth_method: none`）。不能动态注册又没配 `clientId` 时报错，提示去服务商那里建应用。不支持 Client ID Metadata Document。
+4. **客户端 ID**：显式 `clientId` > 授权服务器声明 `client_id_metadata_document_supported: true` 时使用 `clientMetadataUrl` > 同一 issuer 的已有注册 ID > 动态注册（RFC 7591）。CIMD 文档需自行托管在带路径的 HTTPS 地址（不带用户信息、查询或片段），授权服务器负责读取。文档的 `client_id` 应与该地址完全一致，`token_endpoint_auth_method` 为 `none`，`redirect_uris` 包含 `http://127.0.0.1:<callbackPort>/callback`，建议配固定端口。
 5. **授权**：PKCE S256 + 32 字节随机 `state`，`resource` 参数指向 MCP 端点；scope 取配置的 `scopes`，没有时用 401 里的 `scope`。回调地址是 `http://127.0.0.1:<端口>/callback`（`callbackPort` 为 0 时随机端口；有些服务商要求预先登记回调地址，这时固定一个端口）。浏览器打不开时把地址打印出来让用户手动复制。等待 5 分钟，Ctrl+C 取消。
 6. **回调校验**：`state` 不对或 `Host` 不是回环地址的请求回 400，但**不结束登录**（防止别的网页抢先打一个错误请求把登录搅掉）。授权服务器声明了 RFC 9207 时 `iss` 必须带且一致；没声明但带了，也必须一致。
 7. **换令牌**：`token_type` 必须是 Bearer。授权、令牌、注册端点都必须是 https，或回环地址的 http。
 
 令牌存在 `<数据目录>/mcp-auth.json`（权限 0600，先写临时文件再改名），按服务端名分组并记下登录时的 URL：配置里的 URL 改了，旧令牌不会发给新地址，需要重新登录。文件损坏时报错，不覆盖写入。令牌不进日志，也不进 `mcp-versions.json`。
+
+默认沿用明文文件。设置 `"oauth": {"keyring": true}` 后运行 `sprout mcp login <名字>`，整条登录记录用 AES-256-GCM 加密，随机密钥由 Windows 凭据管理器、macOS 钥匙串或 Linux Secret Service 保管。已有明文登录需重新登录才加密。加密后即使移除配置，刷新仍保持加密，`logout` 会删除密钥。钥匙串不可用时会报错，不自动降级；没有 Secret Service 的 Termux 等环境请保持默认。仅复制数据目录无法迁移密钥。
 
 连接时（`mcp.TokenSource`）：
 
@@ -274,7 +276,7 @@ MCP 服务端                                                    已启用 1/2
 
 - Elicitation 只支持 `form` 模式，不支持 `url` 模式；Sampling 不支持工具调用（`tools` / `toolChoice`），图片、音频等非文本输入换成占位文字，只生成文本。
 - 工具列表有缓存（`<数据目录>/mcp-tools.json`）：服务端返回的 `ttlMs` 决定有效期，没给时按 10 分钟；`ttlMs: 0` 表示不缓存。指纹按连接目标计算，改地址或命令后旧缓存自动失效。`/mcp` 面板的 `r` 会先清缓存再重连。`ttlMs` 与 `cacheScope` 里只用了 `ttlMs`，`cacheScope`（`public` / `private`）忽略——缓存只在本机、单用户。
-- OAuth 只做公开客户端（PKCE，无 client secret），不支持 Client ID Metadata Document；登录只能在终端用 `sprout mcp login`，TUI 与 `sprout serve` 里不触发浏览器授权。令牌文件明文存储（靠文件权限保护），没有接系统钥匙串。
+- OAuth 只做公开客户端（PKCE，无 client secret）；登录只能在终端用 `sprout mcp login`，TUI 与 `sprout serve` 里不触发浏览器授权。
 - 开关只有 TUI 的 `/mcp` 面板；没有 WebUI 管理面板（WebUI 是 M4）。面板不做配置编辑（加服务端、改地址），这些仍要手改 `mcp.jsonc`。开关写回服务端所在的那份（项目里有就写项目的）。
 - 项目 `mcp.jsonc` 里 `enable: true` 的服务端启动即连接，stdio 服务端会运行它写的命令，没有信任确认（项目暂不做权限模块）。在不信任的仓库里启动 sprout 前先看一眼 `.sprout/mcp.jsonc`。
 - OAuth 令牌按服务端名存。项目与全局有同名但地址不同的服务端时，令牌只对登录时的地址有效：在项目里登录后，回到别的目录要重新登录全局那个，反之亦然。`sprout mcp login` 读的是当前目录下合并后的配置。

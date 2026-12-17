@@ -11,7 +11,8 @@
 //   timeoutSeconds 单次请求超时，默认 60，最大 600
 //   headers        远程服务端的请求头，用来放令牌等
 //   oauth          远程服务端用 OAuth 登录：写 {} 后运行 sprout mcp login <服务端名>；
-//                  可选 clientId（预先注册的客户端，不写则动态注册）、scopes、callbackPort
+//                  可选 clientId、clientMetadataUrl（CIMD 文档 HTTPS 地址）、scopes、callbackPort；
+//                  keyring: true 在下次登录时用系统钥匙串保护令牌，详见 docs/mcp.md
 //   excludeTools   不交给模型的工具名（服务端上的原始名字）
 //   tools          按服务端上的原始名字逐个调整工具，可写：
 //                    name         注册给模型的名字（不写就用原名）

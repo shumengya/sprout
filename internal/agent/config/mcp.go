@@ -59,8 +59,9 @@ type MCPToolOverride struct {
 
 // MCPOAuth 是 oauth 段。
 type MCPOAuth struct {
-	// ClientID 是在授权服务器上预先注册的客户端；不写时动态注册。
-	ClientID string `json:"clientId"`
+	ClientID          string `json:"clientId"`
+	ClientMetadataURL string `json:"clientMetadataUrl"`
+	Keyring           bool   `json:"keyring"`
 	// Scopes 是要申请的权限；不写时用服务端要求的。
 	Scopes []string `json:"scopes"`
 	// CallbackPort 是本机回调端口，默认随机；预先注册了固定 redirect_uri 的客户端需要指定。

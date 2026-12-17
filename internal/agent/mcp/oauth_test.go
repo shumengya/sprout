@@ -12,7 +12,68 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/zalando/go-keyring"
 )
+
+func TestOAuthCIMD(t *testing.T) {
+	store := testStore(t)
+	choose := func(url string, supported bool) (string, error) {
+		return chooseClient(t.Context(), nil, store, "s", "https://example.org/mcp", OAuthSpec{ClientMetadataURL: url}, serverMeta{CIMD: supported}, "")
+	}
+	const doc = "https://example.org/client.json"
+	if got, err := choose(doc, true); err != nil || got != doc {
+		t.Fatal(got, err)
+	}
+	if _, err := choose(doc, false); err == nil {
+		t.Fatal("服务端未声明 CIMD")
+	}
+	for _, u := range []string{"https://example.org/", "https://a@b/c", "http://localhost/client.json", doc + "#a", doc + "?token=x"} {
+		if _, err := choose(u, true); err == nil {
+			t.Errorf("接受了无效地址 %q", u)
+		}
+	}
+}
+
+func TestOAuthKeyring(t *testing.T) {
+	keyring.MockInit()
+	f := newFakeOAuth(t)
+	f.expiresIn = 30
+	s := testStore(t)
+	if err := login(t, f, s, OAuthSpec{Keyring: true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if tok, err := NewTokenSource(s, "fs", f.mcpURL(), nil).Token(t.Context()); err != nil || tok != "at-2" {
+		t.Fatal(tok, err)
+	}
+	data, err := os.ReadFile(s.path)
+	if err != nil || strings.Contains(string(data), "at-2") || strings.Contains(string(data), "rt-1") || !strings.Contains(string(data), `"sealed"`) {
+		t.Fatal("令牌未加密", err)
+	}
+	file, err := s.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := file.Servers["fs"]
+	file.Servers["other"] = e
+	if err := s.save(file); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.get("other", f.mcpURL()); err == nil {
+		t.Fatal("不应能交换登录条目")
+	}
+	if ok, err := s.Logout("fs"); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if _, err := keyring.Get(keyService, e.KeyID); !errors.Is(err, keyring.ErrNotFound) {
+		t.Fatal("密钥仍存在", err)
+	}
+	keyring.MockInitWithError(errors.New("locked"))
+	t.Cleanup(keyring.MockInit)
+	if err := s.put("fs", authEntry{AccessToken: "plaintext", protected: true}); err == nil {
+		t.Fatal("钥匙串不可用时不能回退明文")
+	}
+}
 
 func testStore(t *testing.T) *AuthStore {
 	return NewAuthStore(filepath.Join(t.TempDir(), "mcp-auth.json"))

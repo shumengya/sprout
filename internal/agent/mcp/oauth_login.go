@@ -80,18 +80,26 @@ func Login(ctx context.Context, store *AuthStore, name, serverURL string, spec O
 	if err != nil {
 		return err
 	}
-	e := authEntry{URL: serverURL, Issuer: sm.Issuer, TokenEndpoint: sm.TokenEndpoint, ClientID: clientID}
+	e := authEntry{URL: serverURL, Issuer: sm.Issuer, TokenEndpoint: sm.TokenEndpoint, ClientID: clientID, protected: spec.Keyring}
 	e.applyToken(tr)
 	return store.put(name, e)
 }
 
-// chooseClient 决定用哪个 client_id：配置里写了就用配置的；
-// 否则沿用之前为同一个端点动态注册得到的；都没有才注册一个新的。
+// CIMD 文档由授权服务器读取，客户端不代它访问配置里的 URL。
 func chooseClient(ctx context.Context, hc *http.Client, store *AuthStore, name, serverURL string, spec OAuthSpec, sm serverMeta, redirect string) (string, error) {
 	if spec.ClientID != "" {
 		return spec.ClientID, nil
 	}
-	if e, ok, _ := store.get(name, serverURL); ok && e.ClientID != "" && e.Issuer == sm.Issuer {
+	if sm.CIMD && spec.ClientMetadataURL != "" {
+		u, err := url.Parse(spec.ClientMetadataURL)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Trim(u.Path, "/") == "" || strings.ContainsAny(spec.ClientMetadataURL, "?#\\") {
+			return "", fmt.Errorf("oauth.clientMetadataUrl 需要带文档路径、不含用户信息、查询或片段的 HTTPS URL")
+		}
+		return spec.ClientMetadataURL, nil
+	}
+	if e, ok, err := store.get(name, serverURL); err != nil {
+		return "", err
+	} else if ok && e.ClientID != "" && e.Issuer == sm.Issuer && !strings.HasPrefix(e.ClientID, "https://") {
 		return e.ClientID, nil
 	}
 	if sm.RegistrationEndpoint == "" {

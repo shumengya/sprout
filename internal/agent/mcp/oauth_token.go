@@ -19,8 +19,9 @@ const refreshSkew = time.Minute
 
 // OAuthSpec 是 mcp.jsonc 里 oauth 段的内容。
 type OAuthSpec struct {
-	// ClientID 非空时直接使用；空则向授权服务器动态注册。
-	ClientID string
+	ClientID          string
+	ClientMetadataURL string
+	Keyring           bool
 	// Scopes 非空时作为授权请求的 scope；空则用服务端在 WWW-Authenticate 里给的 scope。
 	Scopes []string
 	// CallbackPort 是本机回调端口；0 表示随机。预先注册了 redirect_uri 的客户端需要固定端口。

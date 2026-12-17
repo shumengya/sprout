@@ -102,6 +102,7 @@ func discoverResource(ctx context.Context, hc *http.Client, serverURL string, ch
 }
 
 type serverMeta struct {
+	CIMD                  bool     `json:"client_id_metadata_document_supported"`
 	Issuer                string   `json:"issuer"`
 	AuthorizationEndpoint string   `json:"authorization_endpoint"`
 	TokenEndpoint         string   `json:"token_endpoint"`

@@ -1,6 +1,10 @@
 package mcp
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,10 +13,13 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/zalando/go-keyring"
 )
 
-// AuthStore 把 OAuth 令牌存在一个 JSON 文件里（权限 0600），按服务端名索引。
-// 令牌是明文凭证，所以只放这个文件：不进日志，也不进 mcp-versions.json 这类缓存。
+const keyService = "sprout.mcp.oauth"
+
+// AuthStore 按服务端名保存登录。钥匙串只存随机密钥，不受各系统的令牌长度限制。
 type AuthStore struct {
 	path string
 	mu   sync.Mutex
@@ -23,6 +30,9 @@ func NewAuthStore(path string) *AuthStore { return &AuthStore{path: path} }
 
 // authEntry 是一个服务端的登录状态。URL 用来发现配置改过：换了端点就不能再用旧令牌。
 type authEntry struct {
+	KeyID         string `json:"keyId,omitempty"`
+	Sealed        []byte `json:"sealed,omitempty"`
+	protected     bool
 	URL           string    `json:"url"`
 	Issuer        string    `json:"issuer"`
 	TokenEndpoint string    `json:"tokenEndpoint"`
@@ -65,21 +75,49 @@ func (s *AuthStore) get(name, url string) (authEntry, bool, error) {
 		return authEntry{}, false, err
 	}
 	e, ok := f.Servers[name]
+	if ok && e.KeyID != "" {
+		aead, err := authCipher(e.KeyID, false)
+		if err != nil {
+			return authEntry{}, false, err
+		}
+		data, err := aead.Open(nil, nil, e.Sealed, []byte(name))
+		e = authEntry{}
+		if err != nil || json.Unmarshal(data, &e) != nil {
+			return authEntry{}, false, fmt.Errorf("无法解密 MCP 登录，请退出后重新登录")
+		}
+		e.protected = true
+	}
 	if !ok || e.URL != url {
 		return authEntry{}, false, nil
 	}
 	return e, true, nil
 }
 
-// update 读出整份文件，交给 fn 修改后写回。
-func (s *AuthStore) update(fn func(map[string]authEntry)) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	f, err := s.load()
-	if err != nil {
-		return err
+func authCipher(id string, create bool) (cipher.AEAD, error) {
+	var key []byte
+	var err error
+	if create {
+		key = make([]byte, 32)
+		rand.Read(key)
+		err = keyring.Set(keyService, id, base64.StdEncoding.EncodeToString(key))
+	} else {
+		var v string
+		v, err = keyring.Get(keyService, id)
+		if err == nil {
+			key, err = base64.StdEncoding.DecodeString(v)
+		}
 	}
-	fn(f.Servers)
+	if err != nil || len(key) != 32 {
+		return nil, fmt.Errorf("无法访问 MCP 系统钥匙串，请确认已解锁并允许访问")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCMWithRandomNonce(block)
+}
+
+func (s *AuthStore) save(f authFile) error {
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
@@ -99,19 +137,58 @@ func (s *AuthStore) update(fn func(map[string]authEntry)) error {
 	return nil
 }
 
-// Put 保存登录状态。
 func (s *AuthStore) put(name string, e authEntry) error {
-	return s.update(func(m map[string]authEntry) { m[name] = e })
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, err := s.load()
+	if err != nil {
+		return err
+	}
+	id := f.Servers[name].KeyID
+	// 一旦启用保护，刷新或项目配置覆盖都不能把令牌降级成明文。
+	if e.protected || id != "" {
+		data, err := json.Marshal(e)
+		if err != nil {
+			return err
+		}
+		create := id == ""
+		if create {
+			id = rand.Text()
+		}
+		aead, err := authCipher(id, create)
+		if err != nil {
+			return err
+		}
+		f.Servers[name] = authEntry{KeyID: id, Sealed: aead.Seal(nil, nil, data, []byte(name))}
+		err = s.save(f)
+		if err != nil && create {
+			_ = keyring.Delete(keyService, id)
+		}
+		return err
+	}
+	f.Servers[name] = e
+	return s.save(f)
 }
 
 // Logout 删除 name 的登录状态，返回之前是否登录过。
 func (s *AuthStore) Logout(name string) (bool, error) {
-	var had bool
-	err := s.update(func(m map[string]authEntry) {
-		_, had = m[name]
-		delete(m, name)
-	})
-	return had, err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, err := s.load()
+	if err != nil {
+		return false, err
+	}
+	e, had := f.Servers[name]
+	if !had {
+		return false, nil
+	}
+	if e.KeyID != "" {
+		if err := keyring.Delete(keyService, e.KeyID); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			return false, fmt.Errorf("无法删除 MCP 钥匙串密钥")
+		}
+	}
+	delete(f.Servers, name)
+	return true, s.save(f)
 }
 
 // LoggedIn 报告 name 在 url 上是否有已保存的登录状态（不检查令牌是否过期）。

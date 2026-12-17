@@ -306,7 +306,7 @@ func mcpSpec(name string, s config.MCPServer, getenv func(string) string) mcp.Sp
 		spec.Timeout = time.Duration(s.TimeoutSeconds) * time.Second
 	}
 	if o := s.OAuth; o != nil {
-		spec.OAuth = &mcp.OAuthSpec{ClientID: expandEnv(o.ClientID, getenv), Scopes: o.Scopes, CallbackPort: o.CallbackPort}
+		spec.OAuth = &mcp.OAuthSpec{ClientID: expandEnv(o.ClientID, getenv), ClientMetadataURL: expandEnv(o.ClientMetadataURL, getenv), Keyring: o.Keyring, Scopes: o.Scopes, CallbackPort: o.CallbackPort}
 	}
 	return spec
 }
