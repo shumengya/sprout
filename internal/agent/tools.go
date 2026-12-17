@@ -40,7 +40,7 @@ func (t *turn) execTool(ctx context.Context, call ToolCall, background bool, rea
 		ctx = context.WithValue(ctx, childKey{}, child)
 	}
 	// 先把工具 panic 转为结果，再通知观察者，最后释放子任务的取消句柄。
-	defer func() { t.afterTool(ctx, call, fin, content, background) }()
+	defer func() { content = t.afterTool(ctx, call, tl, fin, content, background) }()
 	defer func() {
 		if r := recover(); r != nil {
 			// 工具实现的 bug 不能拖垮整个进程，也不该作废整轮：当作一次工具失败告诉模型。

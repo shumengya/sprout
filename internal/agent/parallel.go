@@ -16,15 +16,16 @@ const DefaultMaxParallelTools = 4
 // 中间可能夹着若干条 progress（工具通过 tool.Call.Emit 转发的事件，如子代理的进度）。
 // 转入后台的调用只有一条 started（background 为 true），由主 goroutine 收到后启动并当场给出占位结果。
 type toolMsg struct {
-	idx        int
-	started    bool     // true：开始执行；false：终态（fin/content 有效）
-	background bool     // started 时：这次调用转入后台
-	exec       ToolCall // 后台实际收到的调用
-	rewritten  string   // 改写后的完整参数，保留后台开关
-	fin        event.ToolFinished
-	content    string
-	skipped    bool        // 终态里表示“根本没执行”（本轮在它开始前就被取消了）
-	progress   event.Event // 非 nil：工具执行中转发的事件，原样发给 sink
+	idx         int
+	started     bool     // true：开始执行；false：终态（fin/content 有效）
+	background  bool     // started 时：这次调用转入后台
+	exec        ToolCall // 后台实际收到的调用
+	hookContext string
+	rewritten   string // 改写后的完整参数，保留后台开关
+	fin         event.ToolFinished
+	content     string
+	skipped     bool        // 终态里表示“根本没执行”（本轮在它开始前就被取消了）
+	progress    event.Event // 非 nil：工具执行中转发的事件，原样发给 sink
 }
 
 // planBackground 只看经过 Hook 改写的参数，避免被拒绝的调用已经派到后台。
@@ -85,7 +86,8 @@ func (t *turn) runTools(calls []ToolCall) error {
 			// 独占调用必须等前一项（含 AfterTool）结束后，才能检查当前的工作区。
 			start := toolMsg{idx: i, started: true, exec: call}
 			if known {
-				effective, err := t.beforeTool(call)
+				effective, extra, err := t.beforeTool(call, tl)
+				start.hookContext = extra
 				if t.ctx.Err() != nil {
 					release()
 					msgs <- toolMsg{idx: i, skipped: true}
@@ -121,6 +123,7 @@ func (t *turn) runTools(calls []ToolCall) error {
 					SavePath: t.a.savePath(exec.ID),
 				}), exec, false, nil)
 				fin.EffectiveArguments = start.rewritten
+				content = withToolContext(content, start.hookContext)
 				msgs <- toolMsg{idx: i, fin: fin, content: content}
 			}()
 		}
@@ -163,7 +166,7 @@ func (t *turn) runTools(calls []ToolCall) error {
 			}
 			t.out.Emit(event.ToolRequested{Call: event.ToolCall{ID: call.ID, Name: call.Name, Arguments: call.Arguments}})
 			if m.background {
-				reply := t.startBackground(m.exec)
+				reply := withToolContext(t.startBackground(m.exec), m.hookContext)
 				if m.rewritten != "" {
 					reply = rewrittenNotice + reply
 				}

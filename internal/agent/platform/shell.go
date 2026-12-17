@@ -38,6 +38,7 @@ type Problem struct {
 
 // Shells 是探测结果：Bash / PowerShell 为 nil 表示不可用，原因在 Problems 里。
 type Shells struct {
+	Windows    bool
 	Ripgrep    string
 	Bash       *Shell
 	PowerShell *Shell
@@ -46,6 +47,7 @@ type Shells struct {
 
 func DetectShells(cfgBash, cfgPS string) Shells {
 	s := detectShells(cfgBash, cfgPS)
+	s.Windows = runtime.GOOS == "windows"
 	if path, err := exec.LookPath("rg"); err == nil {
 		s.Ripgrep = path
 	}

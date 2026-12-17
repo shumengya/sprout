@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/agent/hook"
 )
 
 // summaryFormat 是摘要的格式要求，新摘要和合并摘要共用：接手的助手看不到原对话，只能靠这份摘要接着做，
@@ -111,8 +112,11 @@ func (a *Agent) Compact(ctx context.Context, opts CompactOptions, sink event.Sin
 		}
 	}
 	t := &turn{a: a, ctx: ctx, out: event.Multi(sink, a.cfg.Recorder)}
+	t.initHooks(false)
 	before := a.requestTokens()
-
+	if err := t.compactHook(hook.PreCompact, "manual", ""); err != nil {
+		return err
+	}
 	text, err := t.foldSummary(a.history[:cut], opts.Focus, false)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -130,6 +134,7 @@ func (a *Agent) Compact(ctx context.Context, opts CompactOptions, sink event.Sin
 	t.out.Emit(event.Compacted{
 		Mode: event.CompactSummary, TokensBefore: before, TokensAfter: a.requestTokens(), Dropped: cut, Summary: text, Manual: true,
 	})
+	_ = t.compactHook(hook.PostCompact, "manual", text)
 	return nil
 }
 
@@ -302,6 +307,13 @@ func CutHistory(history []Message, cut int, split bool) []Message {
 
 func (t *turn) summarizeAndCut(cut int, split bool, before int) bool {
 	a := t.a
+	if err := t.compactHook(hook.PreCompact, "auto", ""); err != nil {
+		t.compactFailed = true
+		if t.ctx.Err() == nil {
+			t.out.Emit(event.Compacted{Mode: event.CompactSummary, TokensBefore: before, TokensAfter: before, Err: err.Error()})
+		}
+		return false
+	}
 	text, err := t.foldSummary(a.history[:cut], "", split)
 	if err != nil {
 		if t.ctx.Err() != nil {
@@ -325,6 +337,7 @@ func (t *turn) summarizeAndCut(cut int, split bool, before int) bool {
 		Mode: event.CompactSummary, TokensBefore: before, TokensAfter: a.requestTokens(), Dropped: cut, Summary: text,
 		SplitTurn: split,
 	})
+	_ = t.compactHook(hook.PostCompact, "auto", text)
 	return true
 }
 
@@ -391,7 +404,7 @@ func (t *turn) askSummary(system, input string) (string, error) {
 		Messages:       []Message{NewTextMessage(RoleUser, input)},
 	}
 	resp, err := t.retrying(func(func()) (Response, error) {
-		return a.cfg.Provider.Stream(t.ctx, req, func(Chunk) error { return t.ctx.Err() })
+		return t.streamAttempt(req, func(Chunk) error { return t.ctx.Err() })
 	})
 	if err != nil {
 		return "", err

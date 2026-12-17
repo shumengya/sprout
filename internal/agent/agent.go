@@ -21,6 +21,7 @@ var ErrMaxSteps = errors.New("超过最大工具调用轮数")
 type Config struct {
 	Provider        Provider
 	Hooks           hook.Set
+	HookSession     *hook.Session
 	HookMeta        func() hook.Meta
 	Model           string
 	System          string
@@ -79,6 +80,9 @@ func New(cfg Config) (*Agent, error) {
 	}
 	if cfg.Model == "" {
 		return nil, errors.New("agent: 必须指定 Model")
+	}
+	if len(cfg.Hooks) > 0 && cfg.HookSession == nil {
+		cfg.HookSession = &hook.Session{}
 	}
 	a := &Agent{cfg: cfg, log: cfg.Logger, retry: DefaultRetry, thinking: cfg.Thinking, window: cfg.ContextWindow}
 	if cfg.Retry != nil {
@@ -214,7 +218,16 @@ func (a *Agent) Run(ctx context.Context, in Input, sink event.Sink) (err error) 
 	}
 	t := &turn{a: a, ctx: ctx, out: out, subs: in.Subagents, child: in.child, base: len(a.history), reason: event.ReasonStop, queued: in.Queued,
 		bg: newBackground(ctx), planContext: in.PlanContext}
+	t.initHooks(in.PlanID != "")
+	promptErr := t.submit(&in)
 	t.out.Emit(event.TurnStarted{Prompt: in.Text, Images: eventImages(in.Images), PlanID: in.PlanID})
+	if a.cfg.HookMeta != nil && len(a.cfg.Hooks) > 0 {
+		meta := a.cfg.HookMeta()
+		t.hookMeta.Transcript, t.hookMeta.AgentTranscript = meta.Transcript, meta.AgentTranscript
+		if t.hookMeta.AgentID == "" {
+			a.cfg.HookSession.SetTranscript(meta.Transcript)
+		}
+	}
 
 	defer func() {
 		r := recover()
@@ -245,6 +258,11 @@ func (a *Agent) Run(ctx context.Context, in Input, sink event.Sink) (err error) 
 	}()
 
 	a.history = append(a.history, in.Message())
-	t.initHooks()
+	if promptErr != nil {
+		if ctx.Err() != nil {
+			return t.cancelled()
+		}
+		return t.fail(promptErr)
+	}
 	return t.loop()
 }

@@ -43,12 +43,13 @@
 surface 可以依赖下面这些规则，内核和测试保证它们成立。
 
 - 每轮以一个 `turn.started` 开始，以一个 `turn.finished` 结束，各有且仅有一次。`turn.finished` 是判断“这一轮结束了”的唯一依据。panic 也会被 recover，并以 `turn.finished(error)` 收尾。
-- `TurnStarted.PlanID` 关联 TUI 正在讨论的 Markdown 文档。`Prompt` 仍是本轮输入，给模型的计划要求和磁盘快照不重复写进事件。仅 TUI 恢复此模式，不改变 RPC 的可用方法或事件字段。确认后开始的是普通轮次，输入含本次确认的全文，`PlanID` 为空。
+- `TurnStarted.PlanID` 关联 TUI 正在讨论的 Markdown 文档。`Prompt` 是经过 `UserPromptSubmit` 检查的本轮输入，给模型的计划要求和磁盘快照不重复写进事件。仅 TUI 恢复此模式，不改变 RPC 的可用方法或事件字段。确认后开始的是普通轮次，输入含本次确认的全文，`PlanID` 为空。
 - 一轮里可以有多次模型调用（中间夹着工具往返）。每次调用的顺序是：零或多个 `reasoning.delta` / `message.delta`，然后一个 `message.completed`，紧接着一个 `usage`。`usage` 和它前面的 `message.completed` 属于同一次调用，中间不会插别的事件。有后台调用在跑时，它们转发的 `subagent` 事件可能夹在增量之间（不会夹在 `message.completed` 与 `usage` 之间）。
 - `error` 之后一定跟着 `turn.finished`，`Reason` 为 `error` 或 `max_steps`。
 - `interrupted` 之后一定跟着 `turn.finished`，`Reason` 为 `cancelled` 或 `error`。
 - 同一批工具调用并行执行（上限 `Config.MaxParallelTools`，默认 4；声明不可并行的工具如 `write` / `edit` / `delete` 独占执行，见 `docs/tools.md`「并行」）：`tool.requested` 按调用顺序发出，`tool.finished` 按完成顺序发出，用 `ID` 配对。被取消而没来得及执行的调用只有 `tool.finished`（`Cancelled` 为 true），没有 `tool.requested`。
-- 子代理收到补充任务时也可在最终回答后发出内层 `user.queued` 并继续请求模型。主代理的 `user.queued` 只出现在一批工具的 `tool.finished` 全部发完之后、下一次模型调用之前，或者内核等后台调用的时候，属于当前这一轮，不会另起 `turn.started`。同一批取到几条就连发几条，顺序与排队顺序一致。
+- 子代理收到补充任务时也可在最终回答后发出内层 `user.queued` 并继续请求模型。主代理的真实排队输入只出现在一批工具的 `tool.finished` 全部发完之后、下一次模型调用之前，或者内核等后台调用的时候，属于当前这一轮，不会另起 `turn.started`。同一批取到几条就连发几条，顺序与排队顺序一致。
+- [Agent Hooks](hooks.md) 在 `turn.started` / `user.queued` 前检查主代理的用户输入。被拒绝时事件只带拦截说明，不含原文和图片；首条被拒绝的轮次不会请求模型。`Stop` / `SubagentStop` 的继续理由也可在最终回答之后作为 `user.queued` 出现（前缀 `[Stop Hook]` / `[SubagentStop Hook]`），不再交给 `UserPromptSubmit`，每轮最多 3 次。
 - 后台调用（见第 4 节 `ToolFinished.Background`）：`tool.requested` 之后立即是一个 `Background` 为 true 的 `tool.finished`，之后这次调用可能转发的 `subagent` 事件，最后是同一 `ID` 的 `background.finished`。轮内任务的 `background.finished` 只在三个时刻发出：一批工具的 `tool.finished` 全部发完之后（排在同一时刻的 `user.queued` 之前）；模型给出没有工具调用的回答、内核等待后台调用的时候；一轮因取消、出错或超过步数结束、内核终止后台调用的时候（排在 `interrupted` / `error` 之前）。交互会话的后台子代理不受这个轮次限制：其 `subagent` 和 `background.finished` 可以出现在发起轮的 `turn.finished` 之后，按调用 ID 对应到原卡片。
 - `retrying` 只在本次调用还没向界面输出任何内容时出现，所以重试不会让 surface 收到重复的增量。
 - `compacted` 可能出现在一轮中间（自动压缩，`Manual` 为 false），也可能由 `Agent.Compact` 在两轮之间发出（`Manual` 为 true）。手动压缩不是一轮，前后没有 `turn.started` / `turn.finished`。历史被改动就一定有这个事件，压缩从不静默发生。

@@ -50,12 +50,13 @@ type Recorder struct {
 	log  *slog.Logger
 	now  func() time.Time
 
-	mu     sync.Mutex
-	f      *os.File
-	path   string
-	failed bool // 已经失败过：不再重试，也不再重复刷日志
-	err    error
-	closed bool
+	mu        sync.Mutex
+	f         *os.File
+	path      string
+	pendingID string
+	failed    bool // 已经失败过：不再重试，也不再重复刷日志
+	err       error
+	closed    bool
 	// fixed 非空表示这是子代理的记录器：文件就建在这个路径，不进 meta.json 索引。
 	fixed string
 }
@@ -106,6 +107,20 @@ func callFileName(callID string) string {
 	return name
 }
 
+// HookIdentity 允许在检查首条用户消息前取得会话标识，不提前创建空文件。
+func (r *Recorder) HookIdentity() (string, string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.path != "" {
+		_, id, _ := strings.Cut(strings.TrimSuffix(filepath.Base(r.path), ".jsonl"), "_")
+		return id, r.path
+	}
+	if r.pendingID == "" {
+		r.pendingID = newID()
+	}
+	return r.pendingID, ""
+}
+
 // Path 返回会话文件路径；尚未创建时为空。
 func (r *Recorder) Path() string {
 	r.mu.Lock()
@@ -148,6 +163,7 @@ func (r *Recorder) Reset(info Info) {
 	if r.f != nil {
 		r.f.Close()
 	}
+	r.pendingID = ""
 	r.f, r.path, r.failed, r.err, r.closed, r.info = nil, "", false, nil, false, info
 }
 
@@ -296,7 +312,10 @@ func (r *Recorder) open() bool {
 	if r.fixed != "" {
 		return r.openFixed()
 	}
-	id := newID()
+	id := r.pendingID
+	if id == "" {
+		id = newID()
+	}
 	started := r.now()
 	file := fmt.Sprintf("%s_%s.jsonl", started.Format("20060102-150405"), id)
 

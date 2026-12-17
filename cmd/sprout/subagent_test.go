@@ -198,13 +198,24 @@ func TestHookSessionProcess(t *testing.T) {
 		return
 	}
 	var in struct {
-		Agent   string `json:"agent_id"`
-		Session string `json:"session_id"`
-		Turn    string `json:"turn_id"`
-		Cwd     string `json:"cwd"`
+		Event      string `json:"hook_event_name"`
+		Type       string `json:"agent_type"`
+		Transcript string `json:"transcript_path"`
+		Child      string `json:"agent_transcript_path"`
+		Agent      string `json:"agent_id"`
+		Session    string `json:"session_id"`
+		Turn       string `json:"turn_id"`
+		Cwd        string `json:"cwd"`
 	}
 	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil || in.Cwd == "" || in.Turn == "" || in.Session == "" {
 		os.Exit(2)
+	}
+	if in.Event != "" {
+		data, _ := json.Marshal(in)
+		if err := os.WriteFile(in.Event+".json", data, 0600); err != nil {
+			os.Exit(4)
+		}
+		os.Exit(0)
 	}
 	data, _ := json.Marshal(map[string]string{"appendSystem": "session-hook:" + in.Session + ":" + in.Agent + ":" + in.Turn})
 	os.Stdout.Write(data)
@@ -220,8 +231,10 @@ func TestHookForRealSubagentAndParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	quoted, _ := json.Marshal(exe)
-	cfg := `{"hooks":{"BeforeModelRequest":[{"command":` + string(quoted) + `,"args":["-test.run=^TestHookSessionProcess$","--","sprout-test-session-hook"]}]}}`
-	if err := os.WriteFile(config.HookPath(dir), []byte(cfg), 0600); err != nil {
+	command := `"command":` + string(quoted) + `,"args":["-test.run=^TestHookSessionProcess$","--","sprout-test-session-hook"]`
+	group := `[{"matcher":"^explore$","hooks":[{"type":"command",` + command + `}]}]`
+	cfg := `{"hooks":{"BeforeModelRequest":[{` + command + `}],"SubagentStart":` + group + `,"SubagentStop":` + group + `,"SessionEnd":[{"hooks":[{"type":"command",` + command + `}]}]}}`
+	if err := os.WriteFile(config.HooksPath(dir), []byte(cfg), 0600); err != nil {
 		t.Fatal(err)
 	}
 	code, _, errOut := run("--data-dir", dir, "run", "帮我找标记")
@@ -233,6 +246,19 @@ func TestHookForRealSubagentAndParent(t *testing.T) {
 		t.Fatal(files)
 	}
 	id := readJSONL(t, files[0])[0]["id"].(string)
+	for _, name := range []string{"SubagentStart", "SubagentStop", "SessionEnd"} {
+		b, err := os.ReadFile(filepath.Join(dir, name+".json"))
+		var in map[string]string
+		if err != nil || json.Unmarshal(b, &in) != nil || in["session_id"] != id || in["transcript_path"] != files[0] || in["hook_event_name"] != name {
+			t.Fatal(name, err, string(b))
+		}
+		if name != "SessionEnd" && (in["agent_id"] != "call_1" || in["agent_type"] != "explore") {
+			t.Fatal(in)
+		}
+		if name == "SubagentStop" && filepath.Base(in["agent_transcript_path"]) != "call_1.jsonl" {
+			t.Fatal(in)
+		}
+	}
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	if len(srv.kids) != 1 || len(srv.main) != 2 || !strings.Contains(srv.kids[0], "session-hook:"+id+":call_1:") || !strings.Contains(srv.main[0], "session-hook:"+id+"::") {

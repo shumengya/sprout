@@ -42,7 +42,7 @@
 | --- | --- | --- |
 | `session` | 文件创建时 | `id`、`cwd`、`provider`、`model`、`tools`、`version`（省略）、`agent`（省略；只有子代理记录才有） |
 | `user` | `turn.started` | `content`、`images`（省略）、`plan_id`（仅计划讨论轮） |
-| `user_queued` | `user.queued` | `content`、`images`；一轮中途接进来的排队输入，属于当前这一轮 |
+| `user_queued` | `user.queued` | `content`、`images`；排队输入或 Stop / SubagentStop Hook 的继续理由，属于当前这一轮 |
 | `assistant` | `message.completed` | `content`、`reasoning`（省略）、`tool_calls: [{id, name, arguments}]`（省略）、`stop_reason`（省略）、`native`（省略） |
 | `tool` | `tool.finished` | `tool_call_id`、`name`、`command`、`stdout`、`stderr`、`exit_code`、`truncated`、`timed_out`、`cancelled`、`duration_ms`、`error`、`content`、`images`、`background`、`change`、`effective_arguments`；除 `tool_call_id`、`name`、`exit_code`、`duration_ms` 外都省略零值。`change` 只在 `edit`、`write` 成功时出现：`{path, created?, added, removed, hunks: [{old_start, new_start, lines}], truncated?}`，`lines` 每行以 `+` / `-` / 空格开头，只用于恢复后的界面展示，不参与重放历史；旧版本程序读到它会忽略。`background` 为 true 表示这次调用转入了后台，`content` 是占位说明，结果在之后的 `background` 记录里 |
 | `background` | `background.finished` | 同 `tool`（没有 `images`、`background`），另有 `message`：作为用户消息写进历史的完整文本。写在送达的那一刻：一批工具的 `tool` 记录之后、模型给出答案之后，一轮收尾的 `interrupted` / `error` 之前，或者交互会话的两轮之间 |
@@ -91,7 +91,8 @@
 - `compact` 按当初的方式重做：summary 丢弃前 `dropped` 条消息并换上摘要（手动压缩保留最近一轮时 `dropped` 小于历史条数，留下的就是那一轮；`split_turn` 为 true 时在留下的历史前面补上被丢部分最后一条用户消息的副本，与运行时同用 `agent.CutHistory`）；prune 用纯函数 `agent.PruneToolOutputs` 按 `prune_version` 的策略从最旧的开始裁同样多条。没有 `prune_version` 的旧记录按版本 1（统一保留开头 200 字符）裁，与当年的结果一致。
 - `interrupted` 还原成一条 assistant 消息，内容与当初写进历史的一致。
 - `user_queued` 先把上一批工具结果按调用顺序补齐，再追加一条用户消息（运行时它就接在整批结果之后），不开始新的一轮，不计入 `Turns`，也不参与第 6 节的轮号编号。旧版本程序读到它会当作未知类型忽略，恢复出的历史少这条消息，但仍然合法。
-- [BeforeTool Hook](hooks.md) 改写参数时，`tool.effective_arguments` 保存改写后的 JSON 字符串（后台调用记在占位 `tool` 上）。重放 `ToolRequested` 时优先展示这个值；模型历史仍使用 `assistant.tool_calls` 原参数及原生签名。恢复会话不会重跑 Hook。
+- [UserPromptSubmit](hooks.md) 拒绝的原始消息和图片不写入 `user` / `user_queued`，只记录拦截说明。临时注入系统提示词的上下文不另行落盘；随工具结果返回的补充信息和要求继续的理由会随原有记录恢复。
+- [PreToolUse Hook](hooks.md)（含旧版 `BeforeTool`）改写参数时，`tool.effective_arguments` 保存改写后的 JSON 字符串（后台调用记在占位 `tool` 上）。重放 `ToolRequested` 时优先展示这个值；模型历史仍使用 `assistant.tool_calls` 原参数及原生签名。恢复会话不会重跑 Hook。
 - `background` 先把上一批工具结果按调用顺序补齐，再把 `message` 追加成一条用户消息（运行时它就接在整批结果之后），发出 `event.BackgroundFinished`；带 `background` 标记的 `tool` 记录照常还原成 tool 消息（内容是占位说明），重放出的 `ToolFinished.Background` 为 true。它们都不开始新的一轮。跨轮子代理的 `background` 与 `subagent_usage` 可出现在后续轮次或 `turn` 与下一条 `user` 之间；补充消息以 `user_queued` 记在子会话中。恢复时没有报告也没有活跃任务的卡片标记为中断，不重新派出。旧版本程序读到 `background` 会当作未知类型忽略，恢复出的历史少这条结果，但仍然合法。
 - `subagent_usage` 还原成内层为 `Usage` 的 `event.Subagent`，不动历史（它夹在 `agent` 调用的 `assistant` 与 `tool` 记录之间，后台调用则在占位与结果之间）。旧版本程序读到它会当作未知类型忽略，只是恢复后的花费少算子代理那部分。
 - 图片按 `file` 读回，`tool` 记录的图片跟在结果文本后面（与运行时的 tool 消息顺序一致）；文件丢失或损坏时换成“（图片无法恢复：路径）”文本块，不让整轮无法恢复。

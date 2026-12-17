@@ -123,7 +123,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | kind | 字段 |
 | --- | --- |
 | `turn.started` | `prompt`、`images: [{name, mediaType, bytes, path?, source?}]`（不含 base64） |
-| `user.queued` | 同 `turn.started`。`turn/queue` 排进去的输入被内核取走时推送；`session/resume` 重放排队过的会话时也会有 |
+| `user.queued` | 同 `turn.started`。`turn/queue` 排进去的输入被内核取走时推送；[Stop Hook](hooks.md) 要求继续时也会推送带 `[Stop Hook]` 前缀的反馈；`session/resume` 重放排队过的会话时也会有 |
 | `message.delta` / `reasoning.delta` | `text` |
 | `message.completed` | `content`、`reasoning`、`toolCalls: [{id, name, arguments}]`、`stopReason`、`reasoningTokensEst` |
 | `tool.requested` | `id`、`name`、`arguments`（JSON 字符串；[Hook](hooks.md) 改写时显示改写后的参数，`message.completed` 仍是模型原始调用） |

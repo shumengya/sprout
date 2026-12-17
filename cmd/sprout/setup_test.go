@@ -446,7 +446,7 @@ func TestAppHookConfigOnlyFromDataDir(t *testing.T) {
 	if err := os.MkdirAll(project, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(config.HookPath(project), []byte(`{"hooks":{"BeforeModelRequest":[{"command":"must-not-run-project-command"}]}}`), 0600); err != nil {
+	if err := os.WriteFile(config.HooksPath(project), []byte(`{"hooks":{"BeforeModelRequest":[{"command":"must-not-run-project-command"}]}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	a, err := buildApp(dir, e, nil)
@@ -457,7 +457,7 @@ func TestAppHookConfigOnlyFromDataDir(t *testing.T) {
 		t.Fatal("不应自动启用项目里的命令")
 	}
 	a.close()
-	if err := os.WriteFile(config.HookPath(dir), []byte(`{"hooks":{"BeforeModelRequest":[{"command":"./missing-hook"}]}}`), 0600); err != nil {
+	if err := os.WriteFile(config.HooksPath(dir), []byte(`{"hooks":{"BeforeModelRequest":[{"command":"./missing-hook"}]}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	a, err = buildApp(dir, e, nil)

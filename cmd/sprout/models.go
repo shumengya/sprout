@@ -119,7 +119,8 @@ func (a *app) useModel(sel config.Selection, key string, strip bool) (oldEffort 
 	a.info.ContextWindow = a.contextWindow(sel)
 	a.info.Price = tuiPrice(sel.Model.Price)
 	a.info.Effort = effortLabel(sel, a.effort)
-	reg, err := a.registerTools(a.cfg, a.env)
+	shells := a.env.detect(a.cfg.Shell.BashPath, a.cfg.Shell.PowerShellPath)
+	reg, err := a.registerTools(shells, a.env)
 	if err != nil {
 		restore()
 		return oldEffort, 0, err

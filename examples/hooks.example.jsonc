@@ -1,0 +1,30 @@
+{
+  // 全局 Agent Hooks。仅运行可信命令，修改后重启。示例及返回协议见 docs/hooks.md。
+  // 分组 timeout 单位为秒。command 是 shell 命令；带 args 数组时直接启动程序。
+  "hooks": {
+    "SessionStart": [],
+    "UserPromptSubmit": [],
+    "PreToolUse": [
+      // {
+      //   "matcher": "^(Write|Edit)$",
+      //   "hooks": [
+      //     { "type": "command", "command": "pwsh", "args": ["-NoProfile", "-File", "./hooks/check.ps1"], "timeout": 10 }
+      //   ]
+      // }
+    ],
+    "PostToolUse": [],
+    "PostToolUseFailure": [],
+    "PreModelRequest": [],
+    "PostModelRequest": [],
+    "PreCompact": [],
+    "PostCompact": [],
+    "SubagentStart": [],
+    "SubagentStop": [],
+    "Stop": [],
+    "Interrupt": [],
+    "SessionEnd": [],
+    // Sprout 扩展：逻辑请求前追加系统上下文、整轮结束后通知。
+    "BeforeModelRequest": [],
+    "TurnFinished": []
+  }
+}

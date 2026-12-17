@@ -185,7 +185,8 @@ func (a *app) applyMCP() (tui.Info, []string) {
 
 	// registerTools 会重写 info.Tools / Unavailable；失败时退回原样，不留半截状态。
 	tools, unavailable := a.info.Tools, a.info.Unavailable
-	reg, err := a.registerTools(a.cfg, a.env)
+	shells := a.env.detect(a.cfg.Shell.BashPath, a.cfg.Shell.PowerShellPath)
+	reg, err := a.registerTools(shells, a.env)
 	if err == nil {
 		var ag *agent.Agent
 		if ag, err = a.buildAgent(a.sel, a.key, reg, a.rec, a.env, a.log); err == nil {

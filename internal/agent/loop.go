@@ -13,13 +13,15 @@ import (
 
 // turn 是一次 Run 的运行状态。
 type turn struct {
-	a           *Agent
-	ctx         context.Context
-	out         event.Sink
-	base        int // 本轮开始前的历史长度，不含本轮的用户消息
-	planContext string
-	hookMeta    hook.Meta
-	reason      string
+	a            *Agent
+	ctx          context.Context
+	out          event.Sink
+	base         int // 本轮开始前的历史长度，不含本轮的用户消息
+	planContext  string
+	hookMeta     hook.Meta
+	hookContext  string
+	stopAttempts int
+	reason       string
 	// partial 是最近一次模型调用里已经流式收到的文本与思维链。
 	// 调用被取消或中途失败时，它连同中断原因一起补进历史：中断的那段话仍是用户看到过的内容，
 	// 下一次请求要让模型知道“我说过这些，然后被打断了”，否则用户说“继续”时模型会从零开始。
@@ -46,7 +48,7 @@ func (t *turn) stream() (Response, error) {
 		if extra != "" {
 			req.System += "\n\n" + extra
 		}
-		return t.a.cfg.Provider.Stream(t.ctx, req, func(c Chunk) error {
+		return t.streamAttempt(req, func(c Chunk) error {
 			// 后台调用的进度趁每个增量转发一次：流式接收期间主 goroutine 没有别的空当。
 			// 它们不是这次调用的输出，不调用 started，不影响重试判断。
 			t.bg.flushEvents(t.out)
@@ -66,6 +68,16 @@ func (t *turn) stream() (Response, error) {
 			return t.ctx.Err()
 		})
 	})
+}
+
+func (t *turn) streamAttempt(req Request, emit func(Chunk) error) (Response, error) {
+	t.modelHook(hook.PreModelRequest, nil, nil)
+	if err := t.ctx.Err(); err != nil {
+		return Response{}, err
+	}
+	resp, err := t.a.cfg.Provider.Stream(t.ctx, req, emit)
+	t.modelHook(hook.PostModelRequest, &resp, err)
+	return resp, err
 }
 
 // loop 是 ReAct 主循环：调用模型 → 有 tool call 就执行并把结果回给模型 → 直到没有 tool call。
@@ -145,7 +157,7 @@ func (t *turn) loop() error {
 				}
 				continue
 			}
-			if t.child != nil && t.appendQueued(t.child.take(true)) {
+			if t.child != nil && t.appendQueued(t.child.take(false)) {
 				continue
 			}
 			if t.subs != nil && t.a.deliver(t.subs.bg, t.out) {
@@ -153,6 +165,16 @@ func (t *turn) loop() error {
 			}
 			if resp.StopReason == StopLength {
 				t.reason = event.ReasonLength
+			} else if t.stopHook(msg.Text()) {
+				continue
+			}
+			if t.child != nil && t.appendQueued(t.child.take(true)) {
+				t.reason = event.ReasonStop
+				continue
+			}
+			if t.ctx.Err() != nil {
+				t.reason = event.ReasonCancelled
+				return t.ctx.Err()
 			}
 			return nil
 		}
@@ -186,6 +208,7 @@ func (t *turn) takeQueued() bool {
 
 func (t *turn) appendQueued(ins []Input) bool {
 	for _, in := range ins {
+		_ = t.submit(&in)
 		t.a.history = append(t.a.history, in.Message())
 		t.out.Emit(event.UserQueued{Prompt: in.Text, Images: eventImages(in.Images)})
 	}

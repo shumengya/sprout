@@ -93,6 +93,7 @@ func (a *app) attach(path string) (*session.State, string, error) {
 	if err := a.rec.Attach(st.Path); err != nil {
 		return nil, "", err
 	}
+	a.hookSession.End(a.hooks, "other", "resume", a.log)
 	a.ag.Restore(st.History, st.Summary)
 	return st, notice, nil
 }
@@ -128,6 +129,7 @@ func (a *app) newSession() error {
 	if a.tasks != nil {
 		a.tasks.Stop()
 	}
+	a.hookSession.End(a.hooks, "clear", "clear", a.log)
 	a.rec.Reset(session.Info{
 		Provider: a.sel.ProviderName, Model: a.sel.ModelName, Cwd: a.cwd,
 		Tools: a.reg.Names(), Version: a.env.version,

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -52,15 +51,16 @@ type env struct {
 
 // app 是装配好的运行时。ag 为 nil 表示当前不能对话，原因在 disabled 里。
 type app struct {
-	dataDir string
-	cwd     string
-	cfg     *config.File
-	tools   *config.ToolsFile // /tools 面板会在后台换掉它，由 mu 保护；读用 toolsFile
-	mcpCfg  *config.MCPFile
-	hooks   hook.Set
-	prompt  *agent.PromptTemplate // SYSTEMPROMPT.md；切模型、/new 时按同一份模板重新渲染
-	instr   []agent.Instruction   // AGENTS.md：启动时读一次，切模型时按同一份重新拼接
-	skills  []skills.Skill        // 注册表里已加载的技能；/skills 重新扫描时整体替换
+	dataDir     string
+	cwd         string
+	cfg         *config.File
+	tools       *config.ToolsFile // /tools 面板会在后台换掉它，由 mu 保护；读用 toolsFile
+	mcpCfg      *config.MCPFile
+	hooks       hook.Set
+	hookSession hook.Session
+	prompt      *agent.PromptTemplate // SYSTEMPROMPT.md；切模型、/new 时按同一份模板重新渲染
+	instr       []agent.Instruction   // AGENTS.md：启动时读一次，切模型时按同一份重新拼接
+	skills      []skills.Skill        // 注册表里已加载的技能；/skills 重新扫描时整体替换
 	// skillCfg 是数据目录与项目的技能注册表；skillsDirty 表示改过、等待空闲时重建 agent。
 	skillCfg    *skillRegistry
 	skillsDirty bool
@@ -112,6 +112,7 @@ func (a *app) close() {
 	if a.tasks != nil && a.ag != nil {
 		a.tasks.Stop()
 	}
+	a.hookSession.End(a.hooks, "other", "", a.log)
 	if a.rec != nil {
 		a.rec.Close()
 	}
@@ -162,7 +163,8 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 		return nil, err
 	}
 
-	hooks, err := config.LoadHooks(config.HookPath(dataDir))
+	shells := e.detect(cfg.Shell.BashPath, cfg.Shell.PowerShellPath)
+	hooks, err := config.LoadHooks(config.HooksPath(dataDir), shells)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +293,7 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 	if sel.Model.SupportsTools() && len(mcpCfg.Servers) > 0 {
 		a.startMCP(mcpCfg)
 	}
-	reg, err := a.registerTools(cfg, e)
+	reg, err := a.registerTools(shells, e)
 	if err != nil {
 		return nil, err
 	}
@@ -318,8 +320,7 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 // 开关只表达“想不想用这个工具”，不表达“本机有没有”：bash / powershell 还必须探测到可执行文件。
 // 已启用但本机不可用的工具不进注册表（模型看不到），原因写进 info.Unavailable 供 /tools 展示；
 // 被关掉的工具同样记一笔，让用户知道它为什么不见了。
-func (a *app) registerTools(cfg *config.File, e env) (*tool.Registry, error) {
-	shells := e.detect(cfg.Shell.BashPath, cfg.Shell.PowerShellPath)
+func (a *app) registerTools(shells platform.Shells, e env) (*tool.Registry, error) {
 	shellProblems := map[string]string{}
 	for _, p := range shells.Problems {
 		shellProblems[string(p.Kind)] = p.Reason
@@ -481,7 +482,7 @@ func (a *app) buildAgent(sel config.Selection, key string, reg *tool.Registry, r
 	if err != nil {
 		return nil, err
 	}
-	return a.newAgent(sel, key, reg, system, thinkingFor(sel, a.effort), rec, e, log, "")
+	return a.newAgent(sel, key, reg, system, thinkingFor(sel, a.effort), rec, e, log, "", "")
 }
 
 // systemPrompt 按 SYSTEMPROMPT.md、AGENTS.md 和技能目录拼出系统提示词。子代理也用它，只是工具表不同。
@@ -508,7 +509,7 @@ func (a *app) systemParts(sel config.Selection, reg *tool.Registry, e env) (base
 }
 
 // newAgent 用拼好的系统提示词构造 agent。rec 为 nil 表示不落盘。
-func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, system string, th agent.Thinking, rec *session.Recorder, e env, log *slog.Logger, agentID string) (*agent.Agent, error) {
+func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, system string, th agent.Thinking, rec *session.Recorder, e env, log *slog.Logger, agentID, agentType string) (*agent.Agent, error) {
 	prov, err := newProvider(sel, key, e, log)
 	if err != nil {
 		return nil, err
@@ -532,10 +533,13 @@ func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, sys
 		parent = a.rec
 	}
 	return agent.New(agent.Config{
-		Hooks: a.hooks, HookMeta: func() hook.Meta {
-			meta := hook.Meta{Cwd: e.cwd, AgentID: agentID}
+		Hooks: a.hooks, HookSession: &a.hookSession, HookMeta: func() hook.Meta {
+			meta := hook.Meta{Cwd: e.cwd, AgentID: agentID, AgentType: agentType}
+			if agentID != "" && rec != nil {
+				meta.AgentTranscript = rec.Path()
+			}
 			if parent != nil {
-				_, meta.SessionID, _ = strings.Cut(strings.TrimSuffix(filepath.Base(parent.Path()), ".jsonl"), "_")
+				meta.SessionID, meta.Transcript = parent.HookIdentity()
 			}
 			return meta
 		},
