@@ -85,7 +85,7 @@ func Compile(dir string, rules map[string][]Rule, shells platform.Shells) (Set, 
 			return nil, fmt.Errorf("未知事件 %q", name)
 		}
 		for i, r := range list {
-			label := fmt.Sprintf("hooks.jsonc: hooks.%s[%d]", name, i)
+			label := fmt.Sprintf("%s: hooks.%s[%d]", filepath.Join(dir, "hooks.jsonc"), name, i)
 			g := group{sequential: r.Sequential}
 			if r.Matcher != "" {
 				switch name {

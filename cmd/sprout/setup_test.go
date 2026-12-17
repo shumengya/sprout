@@ -436,7 +436,7 @@ func TestMissingBuiltinEntryIsReportedWithHowToAdd(t *testing.T) {
 	}
 }
 
-func TestAppHookConfigOnlyFromDataDir(t *testing.T) {
+func TestAppProjectHookAndGlobalPrecedence(t *testing.T) {
 	dir := t.TempDir()
 	srv := newEchoServer(t)
 	writeServerConfig(t, dir, srv.URL)
@@ -446,17 +446,21 @@ func TestAppHookConfigOnlyFromDataDir(t *testing.T) {
 	if err := os.MkdirAll(project, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(config.HooksPath(project), []byte(`{"hooks":{"BeforeModelRequest":[{"command":"must-not-run-project-command"}]}}`), 0600); err != nil {
+	if err := os.WriteFile(config.HooksPath(project), []byte(`{"hooks":{"BeforeModelRequest":[{"command":"./missing-project-hook"}]}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	a, err := buildApp(dir, e, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.hooks) != 0 {
-		t.Fatal("不应自动启用项目里的命令")
+	if len(a.hooks["BeforeModelRequest"]) != 1 {
+		t.Fatal("项目规则未自动加载")
 	}
+	err = a.ag.Run(t.Context(), agent.Input{Text: "项目拦截"}, nil)
 	a.close()
+	if err == nil || !strings.Contains(err.Error(), config.HooksPath(project)) {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(config.HooksPath(dir), []byte(`{"hooks":{"BeforeModelRequest":[{"command":"./missing-hook"}]}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -465,7 +469,10 @@ func TestAppHookConfigOnlyFromDataDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.close()
-	if err := a.ag.Run(t.Context(), agent.Input{Text: "不要发送"}, nil); err == nil || !strings.Contains(err.Error(), "BeforeModelRequest[0]") {
+	if len(a.hooks["BeforeModelRequest"]) != 2 {
+		t.Fatal("同名事件应追加而不是覆盖")
+	}
+	if err := a.ag.Run(t.Context(), agent.Input{Text: "不要发送"}, nil); err == nil || !strings.Contains(err.Error(), config.HooksPath(dir)+": hooks.BeforeModelRequest[0]") {
 		t.Fatal(err)
 	}
 	srv.mu.Lock()

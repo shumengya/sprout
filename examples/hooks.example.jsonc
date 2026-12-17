@@ -1,5 +1,5 @@
 {
-  // 全局 Agent Hooks。仅运行可信命令，修改后重启。示例及返回协议见 docs/hooks.md。
+  // Agent Hooks。仅运行可信命令，修改后重启。示例及返回协议见 docs/hooks.md。
   // 分组 timeout 单位为秒。command 是 shell 命令；带 args 数组时直接启动程序。
   "hooks": {
     "SessionStart": [],

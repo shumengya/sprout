@@ -14,7 +14,7 @@ import (
 )
 
 const HooksTemplate = `{
-  // 全局 Agent Hooks。仅运行可信命令，修改后重启。示例及返回协议见 docs/hooks.md。
+  // Agent Hooks。仅运行可信命令，修改后重启。示例及返回协议见 docs/hooks.md。
   // 分组 timeout 单位为秒。command 是 shell 命令；带 args 数组时直接启动程序。
   "hooks": {
     "SessionStart": [],
@@ -47,7 +47,7 @@ const HooksTemplate = `{
 
 func HooksPath(dataDir string) string { return joinDataDir(dataDir, "hooks.jsonc") }
 
-// LoadHooks 只从用户指定的数据目录加载命令，避免进入陌生项目就执行仓库里的脚本。
+// LoadHooks 只为全局配置创建模板、回退到旧文件；项目配置不能走这条路径。
 func LoadHooks(path string, shells platform.Shells) (hook.Set, error) {
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && info.Size() == 0 {
@@ -65,6 +65,22 @@ func LoadHooks(path string, shells platform.Shells) (hook.Set, error) {
 			return nil, fmt.Errorf("创建 Hook 配置模板失败: %w", err)
 		}
 	}
+	return readHooks(path, shells)
+}
+
+// LoadProjectHooks 只读取已有的项目配置，不创建模板或回退到旧文件。
+func LoadProjectHooks(path string, shells platform.Shells) (hook.Set, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && info.Size() == 0 {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return readHooks(path, shells)
+}
+
+func readHooks(path string, shells platform.Shells) (hook.Set, error) {
 	var raw json.RawMessage
 	if err := decodeJSONC(path, &raw); err != nil {
 		return nil, err

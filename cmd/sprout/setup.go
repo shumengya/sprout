@@ -168,6 +168,15 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
+	if dir := projectDir(dataDir, e.cwd); dir != "" {
+		project, err := config.LoadProjectHooks(config.HooksPath(dir), shells)
+		if err != nil {
+			return nil, err
+		}
+		for event, groups := range project {
+			hooks[event] = append(hooks[event], groups...)
+		}
+	}
 
 	// SYSTEMPROMPT.md 是系统提示词模板；缺失或为空时补上内置模板。
 	prompt, err := loadSystemPrompt(config.SystemPromptPath(dataDir))

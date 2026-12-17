@@ -1,14 +1,30 @@
 # Agent Hooks：hooks.jsonc
 
-在 `sprout datadir` 显示的数据目录中编辑 **`hooks.jsonc`**，重启生效。[默认模板](../examples/hooks.example.jsonc) 不执行任何命令。TUI、`sprout run`、JSON-RPC、WebUI 共用同一套内核规则。主、子代理共用配置；恢复会话只重放记录，不重跑历史 Hook。
+支持两层配置：`sprout datadir` 显示的**数据目录下的 `hooks.jsonc`**，以及**当前工作目录的 `.sprout/hooks.jsonc`**。[默认模板](../examples/hooks.example.jsonc) 不执行任何命令。TUI、`sprout run`、JSON-RPC、WebUI 共用同一套内核规则。主、子代理共用配置；恢复会话只重放记录，不重跑历史 Hook。
 
-- **从旧版升级**：新文件缺失或为零字节时，若同目录的 `hook.jsonc` 非空，继续只读旧文件；否则生成新模板。新文件有内容时只读新文件，不合并、不回退到旧文件掩盖配置错误。可以直接把旧文件改名，扁平规则仍有效。要明确关闭所有 Hook，写 `{"hooks":{}}`。
-- **从 Claude Code / Codex 迁入**：取出 `hooks` 对象，按下表核对事件、工具参数和返回值。支持分组式 `command`，不是完整的设置文件导入器。可保留顶层 `$schema`（不下载）。不读取项目 `.sprout/hooks.jsonc`、其他 Agent 的配置或插件；不支持 `http`、`prompt`、`agent`、`mcp_tool` 处理器和交互审批。
+- **全局配置从旧版升级**：新文件缺失或为零字节时，若同目录的 `hook.jsonc` 非空，继续只读旧文件；否则生成新模板。新文件有内容时只读新文件，不合并、不回退到旧文件掩盖配置错误。可以直接把旧文件改名，扁平规则仍有效。要关闭全局规则，写 `{"hooks":{}}`；项目规则仍会生效。
+- **从 Claude Code / Codex 迁入**：取出 `hooks` 对象，按下表核对事件、工具参数和返回值。支持分组式 `command`，不是完整的设置文件导入器。可保留顶层 `$schema`（不下载）。不读取其他 Agent 的配置或插件；不支持 `http`、`prompt`、`agent`、`mcp_tool` 处理器和交互审批。
 - **信任边界**：Hook 是以当前用户身份启动的进程，继承环境变量，不是沙箱。只用可信的数据目录、脚本和解释器。不要在全局命令里运行相对项目的脚本，也不要把 stdin 内容拼成可执行代码。工具输入、输出、提示词和错误可能含敏感数据；不要把密钥放进拒绝理由、日志或注入的上下文。避免递归启动使用同一套 Hook 的 Sprout。
+
+## 项目级 Hook
+
+项目根目录下手动创建 `.sprout/hooks.jsonc`，格式与全局配置相同，可以和 `.sprout/hooks/` 下的脚本一起提交到 Git。只检查启动时的工作目录，不向父目录搜索，不创建项目模板，也不读取 `hooks.local.jsonc` 或项目的 `hook.jsonc`。如果 `.sprout` 本身就是数据目录，只按全局加载一次。
+
+```text
+项目目录/
+└── .sprout/
+    ├── hooks.jsonc
+    └── hooks/
+        └── check.ps1
+```
+
+**启动时默认加载项目配置，无需授权。** 文件缺失或为零字节时只用全局规则；配置有误时启动报错并指出文件位置。修改配置后重启 Sprout 生效。
+
+同一事件先执行全局组，再执行项目组。项目组可以接着处理全局组改写的参数和追加的上下文，不会替换全局组，也不会让全局组重复执行。原有事件顺序不变，例如 `BeforeTool` 仍先于 `PreToolUse`。
 
 ## 示例：阻止直接编辑生成文件
 
-在数据目录内保存 `hooks/check.ps1`（PowerShell 7）：
+在 `hooks.jsonc` 所在目录保存 `hooks/check.ps1`（PowerShell 7）。项目级对应 `.sprout/hooks/check.ps1`：
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -51,7 +67,7 @@ if ($ev.tool_input.file_path -like '*.generated.go') {
 
 - `matcher` 是区分大小写的 Go 正则，默认可匹配子串，精确匹配请写 `^…$`。省略、空串、`*` 匹配全部。各事件可匹配的值见下表；标为「—」的事件不要写 `matcher`。
 - `type` 必须为 `command`。不写 `args` 时，`command` 是在**项目工作目录**运行的命令行，可用 `shell: "bash"` 或 `"powershell"`。沿用 `models.jsonc` 中的 shell 路径和平台探测，默认优先 Bash，再选 PowerShell。Windows 可用 `commandWindows` 覆盖命令，覆盖时默认用 PowerShell。
-- Sprout 扩展：带 `args` 数组（包括 `[]`）时直接启动 `command`，不经 shell，不插值，不能再指定 `shell`。此时进程工作目录为**数据目录**；可执行文件裸名按 PATH 查找，带目录的相对路径相对数据目录。两种模式都设置 `SPROUT_HOOK_DIR`（数据目录）和 `CLAUDE_PROJECT_DIR`（项目工作目录）。
+- Sprout 扩展：带 `args` 数组（包括 `[]`）时直接启动 `command`，不经 shell，不插值，不能再指定 `shell`。此时进程工作目录为 **`hooks.jsonc` 所在目录**；可执行文件裸名按 PATH 查找，带目录的相对路径相对该目录。两种模式都设置 `SPROUT_HOOK_DIR`（全局为数据目录，项目为工作目录下的 `.sprout`）和 `CLAUDE_PROJECT_DIR`（项目工作目录）。
 - `timeout` 单位为**秒**，省略或 `0` 为 600，最大 600。stdout 上限 1 MiB，stderr 上限 256 KiB。`name` 用于定位命令，`enable: false` 禁用，`statusMessage` 写入日志。启动时校验事件、字段、正则和超时。
 - `async: true` 在后台执行，输出不能参与决策或注入上下文；顺序组也不会等待它。`UserPromptSubmit`、`PreToolUse`、`PreCompact`、`BeforeTool`、`BeforeModelRequest`、`SessionEnd`、`Interrupt` 不接受异步。切换或退出会话时给异步命令共 2 秒收尾，之后取消；`SessionEnd` 另有共 2 秒预算。
 
