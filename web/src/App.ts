@@ -2,6 +2,7 @@ import { connectEvents } from "./api/events";
 import { rpc } from "./api/rpc";
 import { composer } from "./components/composer/Composer";
 import { submitter } from "./components/composer/submit";
+import { taskDialogs } from "./components/dialogs/Tasks";
 import { requestDialog } from "./components/dialogs/RequestDialog";
 import { settings, type SettingsPage } from "./components/dialogs/Settings";
 import { shell } from "./components/Shell";
@@ -33,8 +34,9 @@ export function mountApp(host: HTMLElement) {
   system.addEventListener("change", apply);
   apply();
 
-  const ui = shell({ open: openSidebar, settings: () => openSettings("appearance"), workspace: () => openSettings("workspace"), theme: toggleTheme });
+  const ui = shell({ cron: () => tasks.cron("").catch(e => error(e.message)), open: openSidebar, settings: () => openSettings("appearance"), workspace: () => openSettings("workspace"), theme: toggleTheme });
   const error = (message: string) => ui.notify(message, true);
+  const tasks = taskDialogs(ui.root, ui.notify);
   const dialog = settings({ close() { dialog.hide(); settingsOpen = false; }, update: configure, changeTheme });
   const status = statusBar();
   const create = () => changeSession({ path: "" });
@@ -46,7 +48,8 @@ export function mountApp(host: HTMLElement) {
     settings: () => openSettings("appearance"), error,
   });
   const box = composer({
-    submit: submitter({ busy, create, compacting: on => dispatch({ type: "compacting", on }), settings: openSettings,
+    workflow: (kind, args) => tasks.workflow(kind, args).catch(e => error(e.message)),
+    submit: submitter({ ...tasks, busy, create, compacting: on => dispatch({ type: "compacting", on }), settings: openSettings,
       sidebar(view) { side.show(view); openSidebar(); }, theme: toggleTheme, notify: ui.notify }),
     cancel: () => rpc.cancel().catch(e => error(e.message)), unqueue: () => rpc.unqueue().catch(e => error(e.message)),
     model: () => openSettings("model"),
@@ -83,6 +86,7 @@ export function mountApp(host: HTMLElement) {
     request = undefined;
     ui.main.inert = ui.side.inert = state.requests.length > 0;
     if (state.requests.length) {
+      tasks.close();
       if (settingsOpen) dialog.hide();
       request = requestDialog(state.requests[0], error);
       ui.root.append(request);

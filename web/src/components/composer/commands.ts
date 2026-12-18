@@ -8,6 +8,10 @@ export interface SlashCommand {
 
 export const slashCommands: SlashCommand[] = [
   { name: "new", hint: "", desc: "开始新会话，旧会话仍可在侧栏找回" },
+  { name: "goal", hint: "目标", desc: "自动推进目标，最多 10 轮；stop 停止" },
+  { name: "plan", hint: "[任务]", desc: "只读调研和修订计划；run 查看并确认执行" },
+  { name: "loop", hint: "间隔 任务", desc: "在当前会话重复执行，例如 5m 检查构建；stop 停止" },
+  { name: "cron", hint: "[时间 任务]", desc: "管理后台定时任务，例如 daily 08:00 整理日报" },
   { name: "compact", hint: "[-k] [说明]", desc: "把前面的对话总结成摘要；-k 保留最近一轮原文，说明告诉模型摘要要保留什么" },
   { name: "model", hint: "", desc: "切换模型" },
   { name: "effort", hint: "", desc: "调整思考程度" },
@@ -27,9 +31,15 @@ export function parseSlash(text: string): { name: string; args: string } | null 
 }
 
 // slashMatches 是输入框里正在输入命令名时的候选。
-export function slashMatches(text: string): SlashCommand[] {
+export function slashMatches(text: string, skills: string[] = []): SlashCommand[] {
   const m = /^\/(\S*)$/.exec(text);
   if (!m) return [];
   const q = m[1].toLowerCase();
-  return slashCommands.filter((c) => c.name.startsWith(q));
+  const matches = slashCommands.filter(c => c.name.startsWith(q));
+  for (const name of skills) {
+    if (name.toLowerCase().startsWith(q) && !slashCommands.some(c => c.name === name.toLowerCase())) {
+      matches.push({ name, hint: "[任务]", desc: "使用技能" });
+    }
+  }
+  return matches;
 }

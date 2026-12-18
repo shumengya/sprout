@@ -8,6 +8,7 @@ import (
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/media"
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
 // 排队：一轮进行中提交的输入先放进队列，内核在一批工具执行完后经 Input.Queued 取走；
@@ -15,8 +16,9 @@ import (
 
 // inputParams 是 turn/start 与 turn/queue 共用的参数。
 type inputParams struct {
-	Text   string `json:"text"`
-	Images []struct {
+	InvokeSkill bool   `json:"invokeSkill"`
+	Text        string `json:"text"`
+	Images      []struct {
 		Path string `json:"path"`
 		Data string `json:"data"` // base64，不含 data: 前缀；浏览器这类拿不到本地路径的客户端用它
 		Name string `json:"name"`
@@ -24,7 +26,7 @@ type inputParams struct {
 }
 
 // parseInput 把参数整理成内核的输入。图片读不了时整个请求失败，不会只发出一部分。
-func parseInput(params json.RawMessage) (agent.Input, *Error) {
+func (s *Server) parseInput(params json.RawMessage) (agent.Input, *Error) {
 	var p inputParams
 	if err := decodeParams(params, &p); err != nil {
 		return agent.Input{}, err
@@ -33,6 +35,15 @@ func parseInput(params json.RawMessage) (agent.Input, *Error) {
 		return agent.Input{}, errorf(CodeInvalidParams, "text 与 images 不能都为空")
 	}
 	in := agent.Input{Text: p.Text}
+	if p.InvokeSkill {
+		text, name, err := workflow.SkillInvocation(p.Text, s.b.TriggerSkill)
+		if err != nil {
+			return agent.Input{}, errorf(CodeInvalidParams, "%v", err)
+		}
+		if name != "" {
+			in.Text = text
+		}
+	}
 	for i, im := range p.Images {
 		path, data := strings.TrimSpace(im.Path), strings.TrimSpace(im.Data)
 		switch {
@@ -68,12 +79,18 @@ func parseInput(params json.RawMessage) (agent.Input, *Error) {
 // queueTurn 实现 turn/queue：忙碌时排进队列，空闲时等同 turn/start。
 // 客户端以为还在忙、其实这一轮刚结束的情况很常见，直接开始比返回错误让它重发更省事。
 func (s *Server) queueTurn(params json.RawMessage) (any, func(), *Error) {
-	in, perr := parseInput(params)
+	s.mu.Lock()
+	discussing := s.planRunning
+	s.mu.Unlock()
+	if discussing {
+		return nil, nil, errorf(CodeBusy, "请等本轮计划讨论结束后再发送")
+	}
+	in, perr := s.parseInput(params)
 	if perr != nil {
 		return nil, nil, perr
 	}
 	if !s.busy() {
-		return s.launchChecked(in)
+		return s.launchChecked(in, nil)
 	}
 	s.qmu.Lock()
 	s.queue = append(s.queue, in)
@@ -143,7 +160,7 @@ func (s *Server) startQueued() {
 		return
 	}
 	s.notifyQueue()
-	if _, run, err := s.launchChecked(in); err != nil {
+	if _, run, err := s.launchChecked(in, nil); err != nil {
 		// 只有不可用会走到这里（比如热加载后丢了 API Key）。剩下的排队内容同样发不出去，一起丢掉并告诉客户端。
 		s.unqueue()
 		s.notify("notice", map[string]string{"message": "排队的提问没能发出：" + err.Message})

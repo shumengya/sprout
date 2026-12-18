@@ -4,7 +4,7 @@ import { icon, seedling } from "./icons";
 import { baseName } from "./sidebar/groups";
 import s from "../App.module.css";
 
-export function shell(actions: { open: () => void; settings: () => void; workspace: () => void; theme: () => void }) {
+export function shell(actions: { open: () => void; cron: () => void; settings: () => void; workspace: () => void; theme: () => void }) {
   const side = el("div", s.sideWrap);
   const scrim = el("div", s.scrim);
   scrim.hidden = true;
@@ -17,7 +17,7 @@ export function shell(actions: { open: () => void; settings: () => void; workspa
   theme.title = "切换浅色 / 深色（/theme）";
   theme.ariaLabel = "切换浅色 / 深色";
   const header = el("header", s.header, iconButton("打开侧栏", icon("Panel", 19), actions.open, s.menu), cwd, notices,
-    theme, iconButton("设置", icon("Settings", 19), actions.settings, s.menu));
+    iconButton("定时任务", icon("Clock", 18), actions.cron), theme, iconButton("设置", icon("Settings", 19), actions.settings, s.menu));
   const banner = el("div", s.banner);
   banner.hidden = true;
   const welcome = el("div", s.welcome, seedling(), el("h1", "", "今天想做点什么？"));

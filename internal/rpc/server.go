@@ -13,6 +13,7 @@ import (
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
 	"github.com/shumengya/sprout/internal/cron"
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
 // ProtocolVersion 是本协议的版本号，initialize 返回给客户端。字段只增不改时不升级。
@@ -23,6 +24,7 @@ const ProtocolVersion = 1
 // 会替换 agent 或历史的方法（Prepare、NewSession、ResumeSession、NavigateSession、SwitchModel）只在没有一轮进行时调用。
 type Backend interface {
 	Info() Info
+	TriggerSkill(name, task string) (string, error)
 	// Prepare 在空闲时调用（开始一轮之前、initialize 时），把后台连好的 MCP 工具等接进 agent，
 	// 返回要告知客户端的提示。
 	Prepare() []string
@@ -95,15 +97,17 @@ type Restored struct {
 
 // Info 是 initialize 的结果。
 type Info struct {
-	ProtocolVersion int      `json:"protocolVersion"`
-	Version         string   `json:"version"`
-	Model           string   `json:"model"`
-	Provider        string   `json:"provider"`
-	Cwd             string   `json:"cwd"`
-	DataDir         string   `json:"dataDir"`
-	Tools           []string `json:"tools"`
-	Vision          bool     `json:"vision"`
-	Effort          string   `json:"effort"` // 当前思考档位；模型没有声明 effort 时为空
+	Workflow        *WorkflowInfo `json:"workflow,omitempty"`
+	Skills          []string      `json:"skills,omitempty"`
+	ProtocolVersion int           `json:"protocolVersion"`
+	Version         string        `json:"version"`
+	Model           string        `json:"model"`
+	Provider        string        `json:"provider"`
+	Cwd             string        `json:"cwd"`
+	DataDir         string        `json:"dataDir"`
+	Tools           []string      `json:"tools"`
+	Vision          bool          `json:"vision"`
+	Effort          string        `json:"effort"` // 当前思考档位；模型没有声明 effort 时为空
 	// Available 为 false 表示当前不能对话（缺 API Key 等），原因在 Disabled 里；turn/start 会返回 -32002。
 	Available bool     `json:"available"`
 	Disabled  string   `json:"disabled,omitempty"`
@@ -130,10 +134,13 @@ type Server struct {
 	closed    chan struct{} // Serve 返回时关闭，让还在等客户端回答的请求结束
 	closeOnce sync.Once
 
-	mu     sync.Mutex
-	turn   int
-	cancel context.CancelFunc
-	done   chan struct{} // 非 nil 表示有一轮在进行；Run 返回后关闭
+	mu          sync.Mutex
+	auto        *workflow.Auto
+	plan        *workflow.Plan // 仅由读循环替换；执行中的讨论持有自己的引用
+	planRunning bool
+	turn        int
+	cancel      context.CancelFunc
+	done        chan struct{} // 非 nil 表示有一轮在进行；Run 返回后关闭
 
 	// 排队（见 queue.go）：queue 由读循环追加、agent 主 goroutine 取走，所以单独加锁；
 	// 一轮结束时还有剩下的，就往 kick 里放信号，由读循环开始下一轮（Backend 的方法只能在读循环里调用）。
@@ -182,6 +189,7 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, wait time.Duration) er
 	defer s.stop(wait)
 	// 先于 stop 执行：进行中的一轮可能正卡在等客户端回答，得先放它走，stop 才等得到它结束。
 	defer s.closeOnce.Do(func() { close(s.closed) })
+	var autoWake <-chan time.Time
 	for {
 		var childWake <-chan struct{}
 		if s.Subagents != nil && !s.busy() {
@@ -202,6 +210,9 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, wait time.Duration) er
 			}
 		case <-s.kick:
 			s.startQueued()
+			autoWake = s.scheduleAuto()
+		case <-autoWake:
+			autoWake = s.scheduleAuto()
 		}
 	}
 }
@@ -290,6 +301,10 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return nil, nil, errorf(CodeMethodNotFound, "未知管理方法 %q", method)
 	}
 	switch method {
+	case "workflow/start", "workflow/status", "workflow/stop", "plan/read", "plan/execute":
+		return s.workflowCommand(method, params)
+	case "cron/parse":
+		return parseCron(params)
 	case "subagent/list", "subagent/send", "subagent/cancel":
 		if s.Subagents == nil {
 			return nil, nil, errorf(CodeUnavailable, "当前无法管理子代理")
@@ -349,6 +364,7 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		info := s.b.Info() // Prepare 之后再取：接入 MCP 后工具列表会变
 		info.Notices = append(info.Notices, prepared...)
 		info.ProtocolVersion = ProtocolVersion
+		info.Workflow = s.workflowInfo()
 		return info, nil, nil
 	case "turn/start":
 		return s.startTurn(params)
@@ -376,6 +392,7 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		if err := s.b.NewSession(); err != nil {
 			return nil, nil, errorf(CodeInternal, "新建会话失败: %v", err)
 		}
+		s.RestoreWorkflow(nil)
 		return struct{}{}, nil, nil
 	case "shutdown":
 		return struct{}{}, nil, nil
@@ -398,14 +415,13 @@ func (s *Server) begin() (context.Context, func(last func())) {
 	return ctx, func(last func()) {
 		s.mu.Lock()
 		s.cancel, s.done = nil, nil
+		s.planRunning = false
 		s.mu.Unlock()
 		cancel()
 		last()
 		close(done)
 		// 排队的输入在这一轮（或压缩）结束后接着发：信号交给读循环，由它开始下一轮。
-		if s.Subagents != nil || s.queueLen() > 0 {
-			s.kickQueue()
-		}
+		s.kickQueue()
 	}
 }
 
@@ -416,18 +432,18 @@ func (s *Server) busy() bool {
 }
 
 func (s *Server) startTurn(params json.RawMessage) (any, func(), *Error) {
-	in, perr := parseInput(params)
+	in, perr := s.parseInput(params)
 	if perr != nil {
 		return nil, nil, perr
 	}
 	if s.busy() {
 		return nil, nil, errBusy()
 	}
-	return s.launchChecked(in)
+	return s.launchChecked(in, nil)
 }
 
 // launchChecked 在确认可用后开始一轮，返回 {turn} 与启动函数。调用方已确认空闲，且在读循环里调用。
-func (s *Server) launchChecked(in agent.Input) (any, func(), *Error) {
+func (s *Server) launchChecked(in agent.Input, owner *workflow.Auto) (any, func(), *Error) {
 	if info := s.b.Info(); !info.Available {
 		return nil, nil, errorf(CodeUnavailable, "%s", info.Disabled)
 	}
@@ -438,6 +454,8 @@ func (s *Server) launchChecked(in agent.Input) (any, func(), *Error) {
 	in.Subagents = s.Subagents
 
 	s.mu.Lock()
+	plan := s.plan
+	s.planRunning = plan != nil
 	s.turn++
 	n := s.turn
 	s.mu.Unlock()
@@ -447,13 +465,25 @@ func (s *Server) launchChecked(in agent.Input) (any, func(), *Error) {
 		// turn.finished 压到 Run 返回、忙碌状态清掉之后再发：客户端一收到它就可能发下一个请求，
 		// 这时还没结束的 Run 会被当成 busy；会话记录器也要在它之后才写完这一轮。
 		var finished map[string]any
+		var reason string
 		// 新输入落入历史之前可能先送达上一轮的子代理报告，不能把它算成本轮事件。
 		turn := 0
 		sink := event.SinkFunc(func(e event.Event) {
 			if e.Kind() == event.KindTurnStarted {
 				turn = n
 			}
+			if owner != nil {
+				switch v := e.(type) {
+				case event.MessageCompleted:
+					owner.Observe(v.Content)
+				case event.TurnFinished:
+					reason = v.Reason
+				}
+			}
 			w := wireEvent(turn, e)
+			if owner != nil && e.Kind() == event.KindTurnStarted {
+				w["automatic"] = true
+			}
 			switch {
 			case w == nil:
 			case e.Kind() == event.KindTurnFinished:
@@ -462,8 +492,28 @@ func (s *Server) launchChecked(in agent.Input) (any, func(), *Error) {
 				s.notify("event", w)
 			}
 		})
-		if err := s.b.Run(ctx, in, sink); err != nil {
+		var err error
+		if plan != nil {
+			err = plan.Discuss(ctx, s.b, in, sink)
+		} else {
+			err = s.b.Run(ctx, in, sink)
+		}
+		if err != nil {
 			s.log.Info("本轮以错误结束", "turn", n, "error", err.Error())
+		}
+		if owner != nil {
+			s.mu.Lock()
+			var note string
+			if s.auto == owner {
+				note = owner.Finish(reason, time.Now())
+				if note != "" {
+					s.auto = nil
+				}
+			}
+			s.mu.Unlock()
+			if note != "" {
+				s.notify("notice", map[string]string{"message": note})
+			}
 		}
 		finish(func() {
 			if finished != nil {

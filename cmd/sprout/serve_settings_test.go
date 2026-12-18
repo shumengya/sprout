@@ -50,12 +50,21 @@ func TestRuntimeSettings(t *testing.T) {
 	if len(s.Skills) != 1 || s.Skills[0].Scope != "项目" || !s.Skills[0].Enabled {
 		t.Fatalf("技能: %+v", s.Skills)
 	}
+	if names := b.Info().Skills; len(names) != 1 || names[0] != "demo" {
+		t.Fatal(names)
+	}
+	if prompt, err := b.TriggerSkill("DEMO", "检查"); err != nil || !strings.Contains(prompt, "任务：检查") {
+		t.Fatal(prompt, err)
+	}
 	old := a.ag
 	if _, err := b.SetEnabled("skill", "demo", "", false); err != nil {
 		t.Fatal(err)
 	}
 	if a.ag == old || len(a.activeSkills()) != 0 || b.Settings().Skills[0].Enabled {
 		t.Fatal("未按新技能目录重建 agent")
+	}
+	if _, err := b.TriggerSkill("demo", "检查"); err == nil || len(b.Info().Skills) != 0 {
+		t.Fatal("停用的技能仍可触发或出现在补全中")
 	}
 	reg, err := loadSkillRegistry(dir, cwd)
 	if err != nil {

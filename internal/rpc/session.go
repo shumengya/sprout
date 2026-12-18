@@ -50,6 +50,7 @@ func (s *Server) resumeSession(params json.RawMessage) (any, func(), *Error) {
 	if err != nil {
 		return nil, nil, errorf(CodeSession, "%v", err)
 	}
+	s.RestoreWorkflow(r.Events)
 	return restoredResult(r), nil, nil
 }
 
@@ -102,6 +103,7 @@ func (s *Server) navigateSession(params json.RawMessage) (any, func(), *Error) {
 	if err != nil {
 		return nil, nil, errorf(CodeSession, "%v", err)
 	}
+	s.RestoreWorkflow(r.Events)
 	return restoredResult(r), nil, nil
 }
 

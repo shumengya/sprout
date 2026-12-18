@@ -1,12 +1,13 @@
 package tui
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
 // SkillPanel 让 TUI 读取并修改技能的开关，由 main 提供实现。
@@ -36,7 +37,7 @@ type SkillPanel interface {
 
 // ErrUnknownSkill 表示输入里那个 /名字 既不是内置命令也不是已注册的技能。
 // TUI 据此把整段输入当作普通提问交给模型，而不是报错。
-var ErrUnknownSkill = errors.New("没有这个技能")
+var ErrUnknownSkill = workflow.ErrUnknownSkill
 
 // skillPicker 是 /skills 的技能面板：替换输入框，↑↓ 选择，空格开关，n 添加，d 删除，r 重新扫描。
 type skillPicker struct {

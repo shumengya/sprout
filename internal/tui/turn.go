@@ -42,11 +42,7 @@ func (m *Model) startTurn(in agent.Input) tea.Cmd {
 	// 本轮进行中排队的消息由内核在每批工具执行完后来取，不必等整轮结束。
 	in.Subagents = m.opts.Subagents
 	plan := m.plan
-	if plan == nil {
-		in.Queued = m.queue.take
-	} else {
-		in.PlanID = plan.id
-	}
+	in.Queued = m.queue.take
 	m.turn++
 	turn := m.turn
 	m.started = m.now()
@@ -73,7 +69,7 @@ func (m *Model) startTurn(in agent.Input) tea.Cmd {
 				}
 			}()
 			if plan != nil {
-				plan.discuss(ctx, runner, in, sink)
+				plan.Discuss(ctx, runner, in, sink)
 			} else {
 				_ = runner.Run(ctx, in, sink) // 失败已作为 Error 事件发出
 			}
@@ -140,10 +136,8 @@ func (m *Model) onEvent(e event.Event) {
 		m.cur.text += e.Text
 		m.cur.touch()
 	case event.MessageCompleted:
-		if a := m.auto; a != nil && a.running {
-			// 只认最后一次模型回答的独立末行，不从流式片段、工具结果或中间步骤推断完成。
-			text := strings.TrimSpace(e.Content)
-			a.lastLine = strings.TrimSpace(text[strings.LastIndexByte(text, '\n')+1:])
+		if a := m.auto; a != nil && a.Running {
+			a.Observe(e.Content)
 		}
 		m.endCall()
 		m.awaitingBg = len(e.ToolCalls) == 0
@@ -372,8 +366,8 @@ func (m *Model) finishTurn(reason string) {
 	}
 	m.stats = turnStats{} // 恢复会话重放时没有 startTurn，靠这里把各轮分开
 	m.finishAutoTurn(reason)
-	if p := m.plan; p != nil && reason == event.ReasonStop && p.reviewed != "" {
-		m.add(&entry{kind: kindNotice, text: "计划已保存：" + p.path})
+	if p := m.plan; p != nil && reason == event.ReasonStop && p.Reviewed != "" {
+		m.add(&entry{kind: kindNotice, text: "计划已保存：" + p.Path})
 		if !m.panelOpen() && m.in.Value() == "" {
 			m.confirmPlan()
 		}

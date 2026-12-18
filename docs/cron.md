@@ -1,5 +1,7 @@
 # 定时任务 `/cron`
 
+WebUI 顶栏时钟和 `/cron` 打开同一任务表，可创建、暂停、恢复、立即运行、查看日志或确认删除。`sprout web start` 自动启动或复用常驻服务；前台 `sprout web` 需另行启动 `sprout serve start`。下面的 `/cron` 命令也可直接在网页输入。
+
 在 Sprout 的 TUI 里先启动常驻服务，再创建任务：
 
 ```text

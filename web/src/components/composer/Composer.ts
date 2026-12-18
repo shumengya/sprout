@@ -1,4 +1,4 @@
-import type { Info, QueueItem } from "../../protocol/types";
+import type { Info, QueueItem, WorkflowKind } from "../../protocol/types";
 import { el, button } from "../../lib/dom";
 import { icon } from "../icons";
 import { attachments, type Attachment, type Draft } from "./attachments";
@@ -16,6 +16,7 @@ interface Actions {
   cancel: () => void;
   unqueue: () => void;
   model: () => void;
+  workflow: (kind: WorkflowKind, args: string) => void;
 }
 
 export function composer(actions: Actions) {
@@ -24,7 +25,9 @@ export function composer(actions: Actions) {
   const menu = el("div", s.menu);
   menu.hidden = true;
   menu.role = "listbox";
-  root.append(queue, menu);
+  const task = el("div", s.task);
+  root.append(task, queue, menu);
+  let skills: string[] | undefined, workflow: Info["workflow"];
   const input = el("textarea", s.input);
   input.rows = 1;
   input.ariaLabel = "输入消息";
@@ -96,7 +99,7 @@ export function composer(actions: Actions) {
     if (value) input.style.height = `${input.scrollHeight}px`;
     checkSend();
     if (!matches.length && !value.startsWith("/")) return;
-    matches = slashMatches(value);
+    matches = slashMatches(value, skills);
     menu.hidden = !matches.length;
     menu.replaceChildren(...matches.map((cmd, i) => {
       const btn = button(s.menuItem, () => complete(i), el("span", s.cmd, `/${cmd.name} ${cmd.hint}`), el("span", s.cmdDesc, cmd.desc));
@@ -119,6 +122,9 @@ export function composer(actions: Actions) {
     } else if (enter) {
       e.preventDefault();
       void submit();
+    } else if (e.key === "Escape" && !running && workflow && workflow.kind !== "plan") {
+      e.preventDefault();
+      actions.workflow(workflow.kind, "stop");
     } else if (e.key === "Escape" && running) {
       e.preventDefault();
       actions.cancel();
@@ -127,15 +133,38 @@ export function composer(actions: Actions) {
 
   function update(info: Info | null, busy: boolean, empty: boolean, modifierEnter: boolean, items: QueueItem[], changing: boolean, editingBranch: boolean) {
     if (running !== busy || !send.hasChildNodes()) send.replaceChildren(busy ? "排队" : icon("Arrow", 21));
+    if (skills !== info?.skills) {
+      skills = info?.skills;
+      if (input.value.startsWith("/")) setText(input.value);
+    }
+    workflow = info?.workflow;
+    task.hidden = !workflow;
+    task.replaceChildren();
+    if (workflow) {
+      const { kind, label, path, task: prompt, next } = workflow;
+      const title = next ? `下次 ${new Date(next).toLocaleString()}` : label;
+      const detail = el("span", "", prompt || path || "");
+      detail.title = detail.textContent;
+      task.append(el("strong", "", title), detail);
+      if (kind === "plan") {
+        const review = button("", () => actions.workflow(kind, "run"), "查看计划");
+        review.disabled = busy || changing;
+        task.append(review);
+      }
+      const end = button("", () => actions.workflow(kind, "stop"), kind === "plan" ? "退出计划" : "停止任务");
+      end.disabled = changing;
+      task.append(end);
+    }
     running = busy;
     modifier = modifierEnter;
     switching = changing;
     const disabled = info && !info.available ? info.disabled || "当前不能对话" : "";
     input.placeholder = disabled || (running ? "继续输入以排队，Esc 停止当前任务" : "描述任务，或输入 / 查看命令");
+    if (!disabled && workflow?.kind === "plan") input.placeholder = running ? "正在修订计划，Esc 取消本轮" : "输入任务或修改意见，确认计划前只读调研";
     input.readOnly = editingBranch;
     input.disabled = !!disabled;
     media.add.disabled = changing || !!disabled;
-    suggestions.hidden = !empty;
+    suggestions.hidden = !empty || !!workflow;
     suggestions.querySelectorAll("button").forEach(btn => btn.disabled = changing || !!disabled);
     if (!modelName.textContent || model.title !== (info?.model ?? "")) {
       modelName.textContent = info?.model.split("/").slice(1).join("/") || info?.model || "选择模型";

@@ -71,6 +71,7 @@ internal/
   media/                 图片读取、类型嗅探与大小限制
   tui/                   Bubble Tea v2 终端界面
   cli/                   非交互 CLI
+  workflow/              TUI 和 RPC 共用的目标、循环、计划与技能触发规则
   webui/                 WebUI 后端（sprout web：鉴权、JSON-RPC 转发、SSE、嵌入前端）
   rpc/                   JSON-RPC 服务（sprout serve，stdio）
 web/                     WebUI 前端（原生 DOM + TypeScript + CSS Modules；pnpm / Vite 构建，产物嵌进程序）
@@ -165,7 +166,9 @@ sprout update          # 更新到 GitHub Releases 上的最新版本（校验�
 
 后台服务按数据目录共用一个进程。`sprout serve start` 启动定时调度，不自动开放 Web 端口；需要时在项目目录执行 `sprout web start`。不带子命令的 `sprout serve` 仍供其他程序通过 stdin / stdout 上的 JSON-RPC 2.0 驱动 Sprout，协议见 `docs/rpc.md`。
 
-想先讨论方案再改代码，在 TUI 输入 `/plan 任务`。Sprout 只读调研，把方案存到 `<数据目录>/plans/` 下的 Markdown 文档。可以直接在对话里提修改意见，也可以用编辑器改同一份文件；用 `/plan run` 查看并确认后才执行。见 [计划模式](docs/slash-commands.md#计划模式)。
+TUI 与 WebUI 都可以用 `/goal 目标`、`/loop 5m 任务`、`/技能名 任务`，也可以用 `/cron` 管理同一数据目录的定时任务。自动任务属于当前会话，关闭浏览器不会停止服务端的循环；用 `/loop stop` 主动结束。
+
+想先讨论方案再改代码，在 TUI 或 WebUI 输入 `/plan 任务`。Sprout 只读调研，把方案存到 `<数据目录>/plans/` 下的 Markdown 文档。可以直接在对话里提修改意见，也可以用编辑器改同一份文件；用 `/plan run` 查看并确认后才执行。见 [计划模式](docs/slash-commands.md#计划模式)。
 
 需要定时执行任务时，在 TUI 输入 `/serve start`（或在终端运行 `sprout serve start`），再输入 `/cron daily 08:00 搜索今天的 AI 新闻`。关闭 TUI 后仍会按时执行，每次生成独立会话。`/cron` 打开管理面板；`/serve` 查看状态，`/serve stop` 停止服务。Windows 下用 `/autostart` 切换登录自启，也可以用 `/autostart on` 开启、`/autostart off` 关闭。见 [定时任务](docs/cron.md)。
 

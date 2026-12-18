@@ -194,3 +194,10 @@
   .box { padding-block: 6px; }
   .toolbar { margin-top: 2px; }
 }
+
+.task { display: flex; align-items: center; gap: 10px; padding: 7px 10px; margin-bottom: 7px; background: var(--accent-soft); border-radius: var(--radius); font-size: 13px; }
+.task strong { color: var(--accent); font-weight: 500; }
+.task span { flex: 1; min-width: 0; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; color: var(--text-muted); }
+.task button { background: none; border: 0; color: var(--accent); padding: 4px; border-radius: var(--radius-sm); white-space: nowrap; }
+.task button:hover:not(:disabled) { background: var(--bg-elev); }
+@media (max-width: 600px) { .task { gap: 4px; font-size: 12px; } .cmd { overflow-wrap: anywhere; max-width: 70%; } }

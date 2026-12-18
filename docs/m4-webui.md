@@ -310,7 +310,15 @@ web/
 
 外观与对话偏好、桌面侧栏开合状态保存在本浏览器的 `localStorage`，不改服务端配置；浏览器不允许存储时仅当前页面生效。主题变量在 `styles/global.css`，图标和首页插画在 `components/icons.ts`，动效遵循系统的减弱动态效果设置。
 
-### 7.4 开发流程
+### 7.4 交互任务
+
+输入 `/` 补全命令和当前启用的技能，内置命令优先。`/技能名 任务` 由服务端展开，`/etc/hosts` 等未知输入仍作为普通提问。`/goal`、`/loop`、`/plan` 经 [RPC](rpc.md) 调用与 TUI 相同的 Go 逻辑，任务栏显示进度和停止入口。服务端负责续轮，**关掉标签页不会停止任务**，不需要保持浏览器唤醒。可用 `/goal stop` 或 `/loop stop` 结束。
+
+计划模式下输入任务或修改意见只读调研，点「查看计划」或输入 `/plan run` 阅读磁盘全文，默认继续讨论。确认执行时服务端复核原文，外部编辑后需重新打开。`/plan stop` 退出并保留文件。
+
+顶栏时钟或 `/cron` 打开定时任务面板。列表、新建、暂停、恢复、立即运行、日志和删除走已有的 `cron/*`；带参数的命令用 Go 解析，删除前确认。前台 Web 需要另有常驻服务，`sprout web start` 会自动启动或复用它。
+
+### 7.5 开发流程
 
 ```bash
 go run ./cmd/sprout web --data-dir ./data/.sprout --open=false   # 后端；webui.jsonc 的 allowOrigins 里加上 http://localhost:5173

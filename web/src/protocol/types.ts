@@ -55,7 +55,7 @@ export interface UsageFields {
 
 // event 通知的 params。实时推送带 turn；session/current、session/resume 重放出的没有。
 export type WireEvent = { turn?: number } & (
-  | { kind: "turn.started"; prompt: string; images: WireImage[] }
+  | { kind: "turn.started"; automatic?: boolean; prompt: string; images: WireImage[] }
   | { kind: "user.queued"; prompt: string; images: WireImage[] }
   | { kind: "message.delta"; text: string }
   | { kind: "reasoning.delta"; text: string }
@@ -91,7 +91,25 @@ export type WireEvent = { turn?: number } & (
 
 export type EventKind = WireEvent["kind"];
 
+export type WorkflowKind = "goal" | "loop" | "plan";
+export interface WorkflowInfo {
+  kind: WorkflowKind;
+  label: string;
+  task?: string;
+  path?: string;
+  next?: string;
+}
+
+export type CronMethod = "cron/list" | "cron/create" | "cron/pause" | "cron/resume" | "cron/run" | "cron/delete" | "cron/logs";
+export interface CronRequest { id?: number; schedule?: string; prompt?: string; timezone?: string }
+export interface CronResult {
+  jobs: { id: number; prompt: string; schedule: string; timezone?: string; cwd: string; enable: boolean; running: boolean; next?: string }[];
+  logs?: { started: string; finished: string; session?: string; error?: string }[];
+}
+
 export interface Info {
+  workflow?: WorkflowInfo;
+  skills?: string[];
   protocolVersion: number;
   version: string;
   model: string;

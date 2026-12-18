@@ -23,13 +23,22 @@ type rpcBackend struct {
 	mcpApplied bool // 后台连接结束后接入过一次
 }
 
+func (b *rpcBackend) TriggerSkill(name, task string) (string, error) {
+	return (skillStore{b.a}).Trigger(name, task)
+}
+
 func (b *rpcBackend) Info() rpc.Info {
 	a := b.a
 	tools := make([]string, 0, len(a.info.Tools))
 	for _, t := range a.info.Tools {
 		tools = append(tools, t.Name)
 	}
+	var names []string
+	for _, sk := range a.activeSkills() {
+		names = append(names, sk.Name)
+	}
 	return rpc.Info{
+		Skills:  names,
 		Version: a.env.version, Model: a.sel.Ref(), Provider: a.sel.ProviderName,
 		Cwd: a.cwd, DataDir: a.dataDir, Tools: tools, Vision: a.info.Vision, Effort: a.info.Effort,
 		Available: a.ag != nil, Disabled: a.disabled,
@@ -201,24 +210,32 @@ var _ rpc.Backend = (*rpcBackend)(nil)
 // runServe 实现 sprout serve：stdin / stdout 只走协议消息，日志写文件，启动失败写 stderr。
 // 带 -c / --resume 时先恢复会话，失败是错误（和 run 一致：客户端期望的是接着上次的上下文）。
 func runServe(ap *app, resume string, stdin io.Reader, stdout, stderr io.Writer) int {
+	var history []event.Event
 	if resume != "" {
-		_, notice, err := ap.resume(resume)
+		st, notice, err := ap.resume(resume)
 		if err != nil {
 			fmt.Fprintln(stderr, "错误: 恢复会话失败:", err)
 			return cli.ExitError
 		}
+		history = st.Events
 		ap.notices = append(ap.notices, notice)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	srv := newConversationServer(ap, stdout, history)
+	if err := srv.Serve(ctx, stdin, 5*time.Second); err != nil {
+		return cli.ExitCancelled
+	}
+	return cli.ExitOK
+}
+
+func newConversationServer(ap *app, stdout io.Writer, history []event.Event) *rpc.Server {
 	srv := rpc.NewServer(&rpcBackend{a: ap}, stdout, ap.log)
 	srv.Subagents = ap.tasks
 	srv.Cron = cronClient(ap.dataDir, ap.cwd)
 	if ap.input != nil {
 		ap.input.setForward(rpcForward(srv))
 	}
-	if err := srv.Serve(ctx, stdin, 5*time.Second); err != nil {
-		return cli.ExitCancelled
-	}
-	return cli.ExitOK
+	srv.RestoreWorkflow(history)
+	return srv
 }

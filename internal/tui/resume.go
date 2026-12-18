@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
 // SessionInfo 是会话浏览器里的一行。
@@ -164,10 +165,9 @@ func (m *Model) onResumed(msg resumeDoneMsg) {
 // 用户提问不走 onEvent（实时流程里它是 submit 时直接加的条目），这里单独补上。
 func (m *Model) replay(events []event.Event) {
 	m.plan = nil
-	var planID string
+	planID := workflow.LastPlanID(events)
 	for _, e := range events {
 		if ts, ok := e.(event.TurnStarted); ok {
-			planID = ts.PlanID
 			m.add(&entry{kind: kindUser, text: ts.Prompt, images: imageMarks(ts.Images)})
 			continue
 		}

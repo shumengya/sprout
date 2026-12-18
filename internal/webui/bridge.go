@@ -147,7 +147,8 @@ func (b *bridge) handleLine(line []byte) {
 		b.mu.Unlock()
 	case p.Method == "event":
 		var e struct {
-			Kind string `json:"kind"`
+			Automatic bool   `json:"automatic"`
+			Kind      string `json:"kind"`
 		}
 		_ = json.Unmarshal(p.Params, &e)
 		b.mu.Lock()
@@ -159,6 +160,8 @@ func (b *bridge) handleLine(line []byte) {
 		b.mu.Unlock()
 		if e.Kind == "turn.finished" {
 			go b.refresh(false)
+		} else if e.Automatic {
+			go b.refreshInfo()
 		}
 	case p.Method == "request/cancelled":
 		// 后台子代理的输入请求能跨轮，只按请求编号关闭，不能在主轮结束时一并清空。
@@ -213,7 +216,7 @@ func (b *bridge) handleResponse(line []byte, p probe) {
 			go b.refreshInfo()
 		case "session/compact":
 			go b.refresh(true)
-		case "model/switch", "effort/set", "settings/set", "initialize":
+		case "workflow/start", "workflow/stop", "plan/execute", "model/switch", "effort/set", "settings/set", "initialize":
 			go b.refreshInfo()
 		}
 	}

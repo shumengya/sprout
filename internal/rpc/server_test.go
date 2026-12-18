@@ -33,6 +33,10 @@ type fakeBackend struct {
 	effort    string
 }
 
+func (f *fakeBackend) TriggerSkill(name, task string) (string, error) {
+	return "技能:" + name + ":" + task, nil
+}
+
 func (f *fakeBackend) Info() Info {
 	model := "p/m"
 	if f.model != "" {

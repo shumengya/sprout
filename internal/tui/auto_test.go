@@ -10,6 +10,7 @@ import (
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
 func TestGoalThroughProgram(t *testing.T) {
@@ -41,12 +42,12 @@ func TestGoalQueueAndLimit(t *testing.T) {
 	submit(m, "/goal 推进")
 	submit(m, "优先处理这条")
 	apply(m, event.TurnFinished{Reason: event.ReasonStop})
-	if !m.running || m.auto.running || m.queue.count() != 0 {
+	if !m.running || m.auto.Running || m.queue.count() != 0 {
 		t.Fatal("应先处理用户队列")
 	}
 	apply(m, event.MessageCompleted{Content: "[GOAL_DONE]"}, event.TurnFinished{Reason: event.ReasonStop})
-	for i := 2; i <= goalLimit; i++ {
-		if m.auto == nil || !m.auto.running || m.auto.round != i {
+	for i := 2; i <= workflow.GoalLimit; i++ {
+		if m.auto == nil || !m.auto.Running || m.auto.Round != i {
 			t.Fatalf("应继续第 %d 轮，得到 %+v", i, m.auto)
 		}
 		apply(m, event.MessageCompleted{Content: "继续"}, event.TurnFinished{Reason: event.ReasonStop})
@@ -91,11 +92,11 @@ func TestLoopTimingAndOrdinaryTurn(t *testing.T) {
 	submit(m, "普通问题")
 	clk.add(10 * time.Minute)
 	m.Update(resourceMsg{})
-	if m.turn != 2 || m.auto.running {
+	if m.turn != 2 || m.auto.Running {
 		t.Fatal("到点应等普通对话结束")
 	}
 	apply(m, event.MessageCompleted{Content: "[LOOP_STOP]"}, event.TurnFinished{Reason: event.ReasonStop})
-	if m.turn != 3 || !m.auto.running || m.auto.round != 2 {
+	if m.turn != 3 || !m.auto.Running || m.auto.Round != 2 {
 		t.Fatal("普通对话的输出不应停止任务")
 	}
 	apply(m, event.TurnFinished{Reason: event.ReasonStop})
@@ -118,7 +119,7 @@ func TestAutoStopCancelsOnlyOwnedTurn(t *testing.T) {
 	m.cancel = func() { cancelled = true }
 	submit(m, "/loop stop")
 	submit(m, "/loop 1s 新任务")
-	if cancelled || m.auto.name != "/goal" || m.turn != 1 {
+	if cancelled || m.auto.Name != "/goal" || m.turn != 1 {
 		t.Fatal("另一命令不应替换或停止当前任务")
 	}
 	submit(m, "/goal stop")

@@ -17,6 +17,7 @@ import (
 	"github.com/shumengya/sprout/internal/agent/event"
 	"github.com/shumengya/sprout/internal/agent/memory"
 	"github.com/shumengya/sprout/internal/cron"
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
 // Runner 是 TUI 眼中的内核：处理一条输入，过程以事件发给 sink。*agent.Agent 满足它。
@@ -212,12 +213,12 @@ type Model struct {
 	sug        suggestState    // 输入 / 开头时输入框上方的命令候选
 
 	running    bool
-	resuming   bool      // 正在恢复会话：此时不能发送，否则新提问会和恢复的历史交错
-	switching  bool      // 正在切换模型：同上，禁止发送
-	compacting bool      // 正在手动压缩上下文（/compact）：同上，且可用 Ctrl+C 取消
-	chore      *chore    // 正在后台让模型处理会话（/title、/tidy）：同上
-	auto       *autoTask // /goal 或 /loop；两次执行之间不占用 agent
-	plan       *planState
+	resuming   bool           // 正在恢复会话：此时不能发送，否则新提问会和恢复的历史交错
+	switching  bool           // 正在切换模型：同上，禁止发送
+	compacting bool           // 正在手动压缩上下文（/compact）：同上，且可用 Ctrl+C 取消
+	chore      *chore         // 正在后台让模型处理会话（/title、/tidy）：同上
+	auto       *workflow.Auto // /goal 或 /loop；两次执行之间不占用 agent
+	plan       *workflow.Plan
 	mcpDone    bool      // 等待重建 agent（MCP 连好、/mcp 或 /skills 改了开关）；忙时推迟到本轮结束
 	reloadDue  bool      // models.jsonc 改过、等待重新读取；忙时同样推迟
 	started    time.Time // 本轮开始时间，状态行显示已耗时

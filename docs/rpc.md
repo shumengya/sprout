@@ -28,7 +28,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | 方法 | 参数 | 结果 |
 | --- | --- | --- |
 | `initialize` | `{capabilities?: {elicitation?, elicitationUrl?, sampling?}}` | 见下 |
-| `turn/start` | `{text, images?: [{path} \| {data, name?}]}` | `{turn}`：本轮编号，从 1 递增 |
+| `turn/start` | `{text, invokeSkill?, images?: [{path} \| {data, name?}]}` | `{turn}`：本轮编号，从 1 递增 |
 | `turn/queue` | 同 `turn/start` | 一轮进行中：`{queued}`，排进队列后队列里共有几条；空闲时等同 `turn/start`，结果是 `{turn}` |
 | `turn/unqueue` | 无 | `{removed}`：清空排队、还没交给模型的输入 |
 | `subagent/list` | 无 | `{tasks: [{id, description, background}]}`：当前会话仍可接收消息的子代理 |
@@ -51,6 +51,12 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `settings/list` | 无 | 当前运行时的 `{mcp, skills, hooks, instructions}`，不重新扫描磁盘 |
 | `settings/set` | `{kind, name, enabled, tool?}` | `{notice}`：修改 MCP 服务端、工具或技能开关，保留原文件注释与会话历史 |
 | `shutdown` | 无 | `{}`，随后退出 |
+| `workflow/start` | `{kind, text?}` | 启动 `goal`、`loop` 或进入 `plan`；有提问时返回 `{turn}`，仅进入计划模式返回 `{}` |
+| `workflow/status` | 无 | `{workflow}`，无任务时为 `null` |
+| `workflow/stop` | `{kind}` | `{}`，只停止指定类型的当前任务；类型不匹配返回 `-32602` |
+| `plan/read` | 无 | `{id, path, text}`：当前计划文件快照，展示给用户确认 |
+| `plan/execute` | `{id, text}` | 明确确认后提交刚展示的完整原文；返回 `{turn}` |
+| `cron/parse` | `{text}` | 解析 `/cron` 后的参数，返回 `{method, params}`，不执行；客户端确认删除后再调用 `cron/delete` |
 | `cron/create` | `{schedule, prompt, timezone?}` | 新建定时任务，工作目录取当前服务端的目录 |
 | `cron/list` | 无 | 列出同一数据目录的任务 |
 | `cron/pause` / `cron/resume` | `{id}` | 暂停或恢复后续执行 |
@@ -83,7 +89,17 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 
 `subagent/*` 在生成中和空闲时都能用。`id` 是启动子代理的工具调用编号。任务不存在、已结束、发送空消息或单独取消前台任务返回 `-32602`。取消主轮只影响该轮派出的任务。切换会话或分支会终止原会话的任务。
 
+`initialize` 可带 `skills`（已启用的技能名）和 `workflow`（当前交互任务，含 `kind`、`label`，按类型附带 `task`、`next` 或 `path`）。只查询任务可以用 `workflow/status`。
+
+**交互任务**（与 [TUI 命令](slash-commands.md) 同一套规则）：
+
+- `workflow/start` 示例：`{"kind":"goal","text":"修好失败的测试并验证"}`、`{"kind":"loop","text":"5m 查看构建状态"}`。目标最多 10 轮，循环间隔至少 1 秒，从上一轮结束起算，不积压；用户队列优先。服务端负责调度，自动续轮直接发送事件。切换会话、分支或关闭该 RPC 服务都会停止自动任务；恢复不会重启循环。`workflow/stop` 不打断等待期间另开的普通对话。
+- `{"kind":"plan"}` 可附 `text` 发起首轮讨论。计划与自动任务互斥。后续普通输入保持只读；讨论中 `turn/queue` 返回 `-32001`，`turn/cancel` 仅取消本轮。退出用 `workflow/stop`。恢复会话时根据最后一轮重新关联计划，不自动执行。
+- 先 `plan/read`，用户确认后调用 `plan/execute`。服务端重新读取文件，标识或正文不一致返回 `-32602`，需重新查看确认；确认成功才恢复普通工具并执行。没有可读文档时返回 `-32003`。
+
 `turn/start`：
+
+- `invokeSkill: true` 时按 `/技能名 任务` 展开单行输入。未知名称、多行文本保持原样；已停用或读取失败的技能返回 `-32602`。默认不展开，`turn/queue` 同样适用。
 
 - `text` 与 `images` 不能都为空。图片每一项二选一：`path` 是本地路径（相对路径以服务进程的工作目录为准）；`data` 是 base64（不含 `data:` 前缀），给拿不到本地路径的客户端（如浏览器）用，`name` 只用于展示。
   两者都按内容嗅探类型，超过 3 MB 或长边超过 2000 像素时自动缩放压缩（规则见 `docs/m2-vision.md` §6.1）；读不了、两者都给或都没给时整个请求返回 `-32602`，不会开始这一轮。文本里写的图片路径**不会**自动附加（与 TUI / `run` 不同），程序调用方应显式放进 `images`。
@@ -141,7 +157,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 
 | kind | 字段 |
 | --- | --- |
-| `turn.started` | `prompt`、`images: [{name, mediaType, bytes, path?, source?}]`（不含 base64） |
+| `turn.started` | 自动任务实时轮次附带 `automatic: true`；`prompt`、`images: [{name, mediaType, bytes, path?, source?}]`（不含 base64） |
 | `user.queued` | 同 `turn.started`。`turn/queue` 排进去的输入被内核取走时推送；[Stop Hook](hooks.md) 要求继续时也会推送带 `[Stop Hook]` 前缀的反馈；`session/resume` 重放排队过的会话时也会有 |
 | `message.delta` / `reasoning.delta` | `text` |
 | `message.completed` | `content`、`reasoning`、`toolCalls: [{id, name, arguments}]`、`stopReason`、`reasoningTokensEst` |

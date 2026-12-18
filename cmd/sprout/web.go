@@ -10,8 +10,9 @@ import (
 	"time"
 
 	"github.com/shumengya/sprout/internal/agent/config"
+	"github.com/shumengya/sprout/internal/agent/event"
 	"github.com/shumengya/sprout/internal/cli"
-	"github.com/shumengya/sprout/internal/rpc"
+
 	"github.com/shumengya/sprout/internal/webui"
 )
 
@@ -87,11 +88,13 @@ func prepareWeb(ap *app, a args) (webLaunch, func(context.Context) error, error)
 		open = *a.webOpen
 	}
 
+	var history []event.Event
 	if a.resume != "" {
-		_, notice, err := ap.resume(a.resume)
+		st, notice, err := ap.resume(a.resume)
 		if err != nil {
 			return webLaunch{}, nil, fmt.Errorf("恢复会话失败: %w", err)
 		}
+		history = st.Events
 		ap.notices = append(ap.notices, notice)
 	}
 
@@ -102,12 +105,7 @@ func prepareWeb(ap *app, a args) (webLaunch, func(context.Context) error, error)
 
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	srv := rpc.NewServer(&rpcBackend{a: ap}, outW, ap.log)
-	srv.Subagents = ap.tasks
-	srv.Cron = cronClient(ap.dataDir, ap.cwd)
-	if ap.input != nil {
-		ap.input.setForward(rpcForward(srv))
-	}
+	srv := newConversationServer(ap, outW, history)
 	rpcDone := make(chan struct{})
 	ws, err := webui.New(ln, inW, outR, webui.Options{
 		AllowOrigins: cfg.AllowOrigins, SessionsDir: config.SessionsDir(ap.dataDir), Log: ap.log,

@@ -1,13 +1,15 @@
 import { rpc, RpcError } from "../../api/rpc";
 import { fmtTokens } from "../../lib/format";
 import { rememberPreviews } from "../../lib/previews";
-import { CodeBusy } from "../../protocol/types";
+import { CodeBusy, type WorkflowKind } from "../../protocol/types";
 import type { SettingsPage } from "../dialogs/Settings";
 import type { SideView } from "../sidebar/Sidebar";
 import type { Attachment } from "./attachments";
 import { parseSlash } from "./commands";
 
 interface Actions {
+  workflow: (kind: WorkflowKind, args: string) => Promise<void>;
+  cron: (args: string) => Promise<void>;
   busy: () => boolean;
   create: () => Promise<boolean>;
   compacting: (on: boolean) => void;
@@ -20,6 +22,8 @@ interface Actions {
 export function submitter(actions: Actions) {
   async function runSlash(name: string, args: string) {
     switch (name) {
+      case "goal": case "plan": case "loop": await actions.workflow(name, args); break;
+      case "cron": await actions.cron(args); break;
       case "new": return actions.create();
       case "compact": {
         const words = args.split(/\s+/).filter(Boolean);
@@ -41,11 +45,14 @@ export function submitter(actions: Actions) {
   }
   return async (text: string, images: Attachment[]) => {
     try {
-      const slash = images.length ? null : parseSlash(text);
-      if (slash) return await runSlash(slash.name, slash.args);
+      const slash = parseSlash(text);
+      if (slash && images.length && ["plan", "goal", "loop", "cron"].includes(slash.name)) {
+        throw new Error("任务命令不接收附件。请先进入计划模式，再发送图片。");
+      }
+      if (slash && !images.length) return await runSlash(slash.name, slash.args);
       // turn.started 可能比 HTTP 响应先到。
       rememberPreviews(text, images.map(a => a.url));
-      const params = { text, images: images.map(({ data, name }) => ({ data, name })) };
+      const params = { text, ...(text.startsWith("/") ? { invokeSkill: true } : {}), images: images.map(({ data, name }) => ({ data, name })) };
       if (actions.busy()) await rpc.queueTurn(params);
       else {
         try { await rpc.startTurn(params); }

@@ -18,6 +18,11 @@ vi.mock("./api/rpc", () => ({ rpc: {
   setEnabled: vi.fn(async () => ({ notice: "已保存" })),
   efforts: vi.fn(async () => ({ current: "low", levels: [{ name: "high", detail: "" }] })),
   setEffort: vi.fn(async () => ({ notice: "已切换" })),
+  startWorkflow: vi.fn(async () => ({ turn: 1 })),
+  stopWorkflow: vi.fn(async () => ({})),
+  readPlan: vi.fn(async () => ({ id: "abc", text: "# 已审阅\n正文", path: "abc.md" })),
+  executePlan: vi.fn(async () => ({ turn: 2 })),
+  cron: vi.fn(), parseCron: vi.fn(),
   startTurn: vi.fn(async () => ({ turn: 1 })),
 } }));
 
@@ -34,6 +39,7 @@ beforeEach(() => {
   vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  Object.assign(HTMLElement.prototype, { scrollIntoView: vi.fn() });
   // jsdom 还没有原生模态框方法；焦点与 Esc 在浏览器中验证。
   Object.assign(HTMLDialogElement.prototype, { showModal: vi.fn(), close: vi.fn() });
   vi.mocked(connectEvents).mockImplementation((send) => {
@@ -48,6 +54,7 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   host.remove();
+  Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
   Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   vi.unstubAllGlobals();
@@ -333,4 +340,53 @@ it("流式增量只替换正在生成的行，保留上方已完成的回答和�
   expect(host.querySelector("main form input")).toBe(input);
   expect(input.value).toBe("补充");
   expect(form.querySelector<HTMLButtonElement>('button[type="button"]')?.hidden).toBe(false);
+});
+
+it("工作流由服务端驱动，计划只能在阅读全文后明确确认", async () => {
+  dispose = mountApp(host);
+  const input = host.querySelector("textarea")!;
+  input.value = "/goal 验证构建";
+  input.dispatchEvent(new Event("input"));
+  await click("发送");
+  expect(rpc.startWorkflow).toHaveBeenCalledWith("goal", "验证构建");
+  expect(rpc.startTurn).not.toHaveBeenCalled();
+  dispatch({ type: "info", info: { ...info, workflow: { kind: "goal", label: "第 1 轮", task: "验证构建" } } });
+  await click("停止任务");
+  expect(rpc.stopWorkflow).toHaveBeenCalledWith("goal");
+  dispatch({ type: "info", info: { ...info, workflow: { kind: "plan", label: "只读调研", path: "abc.md" } } });
+  await click("查看计划");
+  expect(host.querySelector("dialog pre")?.textContent).toBe("# 已审阅\n正文");
+  await click("继续讨论");
+  expect(rpc.executePlan).not.toHaveBeenCalled();
+  await click("查看计划");
+  await click("确认执行");
+  expect(rpc.executePlan).toHaveBeenCalledWith("abc", "# 已审阅\n正文");
+});
+
+it("技能候选尊重内置命令，发送保留原文供服务端展开", async () => {
+  dispose = mountApp(host);
+  dispatch({ type: "info", info: { ...info, skills: ["demo:check", "goal"] } });
+  const input = host.querySelector("textarea")!;
+  input.value = "/";
+  input.dispatchEvent(new Event("input"));
+  expect(host.textContent?.match(/\/goal /g)).toHaveLength(1);
+  expect(host.textContent).toContain("/demo:check");
+  input.value = "/demo:check 审查";
+  input.dispatchEvent(new Event("input"));
+  await click("发送");
+  expect(rpc.startTurn).toHaveBeenCalledWith({ text: "/demo:check 审查", images: [], invokeSkill: true });
+});
+
+it("定时任务复用 cron 接口、取消删除不提交请求", async () => {
+  const job = { id: 7, prompt: "整理日报", schedule: "daily 08:00", enable: true, running: false, cwd: "/project" };
+  vi.mocked(rpc.cron).mockResolvedValue({ jobs: [job] });
+  vi.stubGlobal("confirm", vi.fn(() => false));
+  dispose = mountApp(host);
+  await click("定时任务");
+  expect(host.querySelector("dialog")?.textContent).toContain("整理日报");
+  await click("删除");
+  expect(window.confirm).toHaveBeenCalled();
+  expect(rpc.cron).toHaveBeenCalledTimes(1);
+  await click("暂停");
+  expect(rpc.cron).toHaveBeenLastCalledWith("cron/pause", { id: 7 });
 });

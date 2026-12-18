@@ -1,4 +1,4 @@
-import type { EffortList, ModelInfo, RuntimeSettings, SessionInfo, SettingChange, Tree } from "../protocol/types";
+import type { CronMethod, CronRequest, CronResult, WorkflowInfo, WorkflowKind, EffortList, ModelInfo, RuntimeSettings, SessionInfo, SettingChange, Tree } from "../protocol/types";
 
 export class RpcError extends Error {
   constructor(
@@ -56,12 +56,20 @@ export interface InputImage {
 }
 
 export interface TurnParams {
+  invokeSkill?: boolean;
   text: string;
   images?: InputImage[];
 }
 
 // 按 docs/rpc.md 的方法逐个封装，参数和结果都有类型。
 export const rpc = {
+  startWorkflow: (kind: WorkflowKind, text: string) => call<{ turn?: number }>("workflow/start", { kind, text }),
+  stopWorkflow: (kind: WorkflowKind) => call<object>("workflow/stop", { kind }),
+  workflow: () => call<{ workflow: WorkflowInfo | null }>("workflow/status"),
+  readPlan: () => call<{ id: string; text: string; path: string }>("plan/read"),
+  executePlan: (id: string, text: string) => call<{ turn: number }>("plan/execute", { id, text }),
+  parseCron: (text: string) => call<{ method: CronMethod; params: CronRequest }>("cron/parse", { text }),
+  cron: (method: CronMethod, params?: CronRequest) => call<CronResult>(method, params),
   startTurn: (p: TurnParams) => call<{ turn: number }>("turn/start", p),
   queueTurn: (p: TurnParams) => call<{ queued?: number; turn?: number }>("turn/queue", p),
   unqueue: () => call<{ removed: number }>("turn/unqueue"),

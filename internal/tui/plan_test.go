@@ -11,6 +11,7 @@ import (
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
 func TestPlanDiscussEditAndConfirm(t *testing.T) {
@@ -30,7 +31,7 @@ func TestPlanDiscussEditAndConfirm(t *testing.T) {
 		t.Fatal("计划应只读并默认继续讨论", inputs)
 	}
 	path := filepath.Join(dir, "plans", inputs[0].PlanID+".md")
-	if got, err := readPlan(path); err != nil || got != "# 初稿\n第一步\n" {
+	if got, err := workflow.ReadPlan(path); err != nil || got != "# 初稿\n第一步\n" {
 		t.Fatal(got, err)
 	}
 	m.Update(keyEnter)
@@ -45,7 +46,7 @@ func TestPlanDiscussEditAndConfirm(t *testing.T) {
 	if inputs[1].PlanID != inputs[0].PlanID || !strings.Contains(inputs[1].PlanContext, "人工修订") || inputs[1].Text != "只改文档" {
 		t.Fatal(inputs[1])
 	}
-	if got, err := readPlan(path); err != nil || got != "# 修订\n只改文档\n" {
+	if got, err := workflow.ReadPlan(path); err != nil || got != "# 修订\n只改文档\n" {
 		t.Fatal(got, err)
 	}
 	if err := os.WriteFile(path, []byte("# 最新版\n只改 README"), 0600); err != nil {
@@ -72,15 +73,15 @@ func TestPlanPreservesDocument(t *testing.T) {
 		{"非计划", event.ReasonStop, "请说明你的要求"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := &planState{path: filepath.Join(t.TempDir(), "plan.md")}
+			p := &workflow.Plan{Path: filepath.Join(t.TempDir(), "plan.md")}
 			want := "# 原稿"
-			if err := os.WriteFile(p.path, []byte(want), 0600); err != nil {
+			if err := os.WriteFile(p.Path, []byte(want), 0600); err != nil {
 				t.Fatal(err)
 			}
 			r := fakeRunner{run: func(_ context.Context, _ agent.Input, sink event.Sink) error {
 				if tc.name == "外部编辑" {
 					want = "# 保留手改"
-					if err := os.WriteFile(p.path, []byte(want), 0600); err != nil {
+					if err := os.WriteFile(p.Path, []byte(want), 0600); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -88,8 +89,8 @@ func TestPlanPreservesDocument(t *testing.T) {
 				sink.Emit(event.TurnFinished{Reason: tc.reason})
 				return nil
 			}}
-			p.discuss(t.Context(), r, agent.Input{}, event.SinkFunc(func(event.Event) {}))
-			if got, err := readPlan(p.path); err != nil || got != want || p.reviewed != "" {
+			p.Discuss(t.Context(), r, agent.Input{}, event.SinkFunc(func(event.Event) {}))
+			if got, err := workflow.ReadPlan(p.Path); err != nil || got != want || p.Reviewed != "" {
 				t.Fatal(got, err)
 			}
 		})
@@ -123,16 +124,16 @@ func TestPlanCommandsAndResume(t *testing.T) {
 	}
 	events := []event.Event{event.TurnStarted{Prompt: "任务", PlanID: "abc"}, event.MessageCompleted{Content: "# 原文"}, event.TurnFinished{Reason: event.ReasonStop}}
 	m.onResumed(resumeDoneMsg{res: &Restored{Events: events}})
-	if m.plan == nil || m.plan.path != filepath.Join(info.DataDir, "plans", "abc.md") || m.popup != nil || m.running {
+	if m.plan == nil || m.plan.Path != filepath.Join(info.DataDir, "plans", "abc.md") || m.popup != nil || m.running {
 		t.Fatal("恢复讨论不应弹窗或执行")
 	}
-	if err := m.plan.save("", "# 修改版"); err != nil {
+	if err := m.plan.Save("", "# 修改版"); err != nil {
 		t.Fatal(err)
 	}
 	m.in.SetValue("/plan run")
 	_, cmd := m.Update(keyEnter)
 	runCmd(m, cmd)
-	if m.popup == nil || m.running || m.plan.reviewed != "# 修改版" {
+	if m.popup == nil || m.running || m.plan.Reviewed != "# 修改版" {
 		t.Fatal("/plan run 应先读取文档并确认")
 	}
 	m.Update(keyEsc)

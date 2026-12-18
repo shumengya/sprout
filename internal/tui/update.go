@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -13,6 +12,7 @@ import (
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
 	"github.com/shumengya/sprout/internal/media"
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
 // Update 只改状态、返回 Cmd，不做 IO。每条消息处理完都让对话区高度跟上底部：
@@ -349,7 +349,7 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.clearSel() // 内容已经在选中时复制过了；继续操作就让高亮消失
 	switch k.String() {
 	case "ctrl+c", "esc":
-		if m.auto != nil && (m.auto.running || !m.busy()) {
+		if m.auto != nil && (m.auto.Running || !m.busy()) {
 			m.stopAuto()
 			m.refresh()
 			return m, nil
@@ -582,20 +582,7 @@ func (m *Model) skillInvocation(text string) (invocation, name string, err error
 	if m.opts.Skills == nil {
 		return "", "", nil
 	}
-	cmd, task, _ := strings.Cut(text, " ")
-	// 多行输入不当作触发：技能名后面跟一大段粘贴内容时，更可能是在提问。
-	if !strings.HasPrefix(cmd, "/") || len(cmd) < 2 || strings.ContainsAny(text, "\r\n") {
-		return "", "", nil
-	}
-	name = strings.TrimPrefix(cmd, "/")
-	out, err := m.opts.Skills.Trigger(name, task)
-	if errors.Is(err, ErrUnknownSkill) {
-		return "", "", nil
-	}
-	if err != nil {
-		return "", "", err
-	}
-	return out, name, nil
+	return workflow.SkillInvocation(text, m.opts.Skills.Trigger)
 }
 
 func firstLine(s string) string {
