@@ -38,6 +38,10 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		} else {
 			w.Header().Set("Cache-Control", "no-cache")
 		}
+		// 部分系统将 .svg 注册为 image/svg，浏览器无法按 SVG 解码。
+		if strings.EqualFold(path.Ext(name), ".svg") {
+			w.Header().Set("Content-Type", "image/svg+xml")
+		}
 		http.ServeFileFS(w, r, s.dist, name)
 		return
 	}

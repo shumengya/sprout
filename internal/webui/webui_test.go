@@ -634,8 +634,16 @@ func TestStatic(t *testing.T) {
 	dist := fstest.MapFS{
 		"index.html":      {Data: []byte("<html>app</html>")},
 		"assets/app-1.js": {Data: []byte("console.log(1)")},
+		"sprout.svg":      {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)},
+		"favicon.svg":     {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)},
 	}
 	e2 := newTestEnv(t, Options{Dist: dist})
+	for _, name := range []string{"sprout.svg", "favicon.svg"} {
+		r := e2.get("/"+name, false)
+		if body := readBody(t, r); body != string(dist[name].Data) || r.Header.Get("Content-Type") != "image/svg+xml" {
+			t.Errorf("%s 应以 image/svg+xml 返回原图，实际为 %s", name, r.Header.Get("Content-Type"))
+		}
+	}
 	if body := readBody(t, e2.get("/route", false)); body != "<html>app</html>" {
 		t.Errorf("单页回退应返回 index.html: %q", body)
 	}
