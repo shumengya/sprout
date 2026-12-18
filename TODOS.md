@@ -155,6 +155,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
   - [x] 前端 `web/`（原生 DOM + TypeScript + CSS Modules，fetch / EventSource，pnpm / Vite 构建）：对话区（Markdown 与代码高亮、思维链、工具卡片、子代理与后台任务）、输入框（图片粘贴拖拽、斜杠命令、排队条）、会话列表与会话树、模型与思考档位、MCP 表单与采样确认、浅色 / 深色、手机宽度；
   - [x] 长对话按视口分块渲染，流式输出只更新变化的条目；最近会话预览、草稿和滚动位置恢复，列表与会话树切换时复用面板；
   - [x] 工作台与 `/settings` 设置弹窗：可折叠侧栏、首页任务草稿、复制回答、主题跟随系统、字号与宽屏阅读、发送快捷键、思考和工具预览、用量开关、模型与工作区详情；
+  - [x] 设置里的模型按供应商分组、筛选与搜索；独立的 MCP、Skills、Hooks、AGENTS.md 页面，支持切换 MCP 服务、工具与技能开关；
   - [x] `tools/release` 与 CI 构建前端，`build.cmd` 在有 pnpm 时一起构建。
 - [ ] **扩展（M5）**：
   - [x] Anthropic Messages 协议（`internal/provider/anthropic`，已实现并测试）；

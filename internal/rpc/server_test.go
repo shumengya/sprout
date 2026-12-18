@@ -135,6 +135,44 @@ func (f *fakeBackend) ListModels() []ModelInfo {
 	return []ModelInfo{{Ref: "p/m", Provider: "p", Model: "m", Tools: true, Current: f.model == ""}, {Ref: "p/n", Provider: "p", Model: "n"}}
 }
 
+func (f *fakeBackend) Settings() Settings {
+	return Settings{Skills: []SkillSetting{{Name: "demo", Enabled: true}}}
+}
+
+func (f *fakeBackend) SetEnabled(kind, name, tool string, enabled bool) (string, error) {
+	return fmt.Sprintf("%s/%s/%s=%t", kind, name, tool, enabled), nil
+}
+
+func TestSettings(t *testing.T) {
+	h := start(t, &fakeBackend{block: true})
+	h.send(`{"jsonrpc":"2.0","id":1,"method":"settings/list"}`)
+	if got := h.next()["result"].(map[string]any)["skills"].([]any); len(got) != 1 || got[0].(map[string]any)["name"] != "demo" {
+		t.Fatalf("技能列表: %v", got)
+	}
+	for _, p := range []string{`{"kind":"skill","name":"demo"}`, `{"kind":"hooks","name":"x","enabled":true}`, `{"kind":"skill","name":"demo","tool":"x","enabled":true}`} {
+		h.send(`{"jsonrpc":"2.0","id":2,"method":"settings/set","params":` + p + `}`)
+		if got := h.next(); errCode(got) != CodeInvalidParams {
+			t.Fatalf("非法参数未拒绝: %v", got)
+		}
+	}
+	change := `{"jsonrpc":"2.0","id":3,"method":"settings/set","params":{"kind":"mcp","name":"fs","tool":"read","enabled":false}}`
+	h.send(change)
+	if got := h.next()["result"].(map[string]any)["notice"]; got != "mcp/fs/read=false" {
+		t.Fatalf("开关参数: %v", got)
+	}
+	h.send(`{"jsonrpc":"2.0","id":4,"method":"turn/start","params":{"text":"测试"}}`)
+	h.next()
+	h.send(change)
+	for {
+		if got := h.next(); got["id"] != nil {
+			if errCode(got) != CodeBusy {
+				t.Fatalf("运行中不应改开关: %v", got)
+			}
+			break
+		}
+	}
+}
+
 func (f *fakeBackend) SwitchModel(ref string) (string, error) {
 	switch ref {
 	case "p/n":

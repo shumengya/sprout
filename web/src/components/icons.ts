@@ -25,6 +25,11 @@ const shapes = {
   Code: `<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16" />`,
   Info: `<circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9v.5" />`,
   Check: `<path d="m5 12 4.5 4.5L19 7" />`,
+  Plug: `<path d="m14 4 2-2m4 8 2-2m-10 4 4 4 3-3a5 5 0 0 0-7-7l-3 3 3 3Zm-4-2-4 4a4 4 0 0 0 6 6l4-4M2 22l3-3m2-10 8 8" />`,
+  Book: `<path d="M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14" />`,
+  Hook: `<path d="M15 7v9a5 5 0 0 1-10 0v-4l3 3" /><circle cx="15" cy="4.5" r="2.5" />`,
+  File: `<path d="M13 3H5v18h14V9l-6-6Zm0 0v6h6M8 13h8m-8 4h6" />`,
+  Refresh: `<path d="M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5m-4 4a8 8 0 0 0 14 5l3-3m0 5v-5h-5" />`,
 };
 
 export function icon(name: keyof typeof shapes, size = 16) {

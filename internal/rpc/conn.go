@@ -24,6 +24,7 @@ const (
 	CodeCancelled     = -32005 // 操作被 turn/cancel 取消
 	CodeCompactFailed = -32006 // 没有可压缩的对话，或生成摘要失败
 	CodeCron          = -32007 // 定时任务操作失败
+	CodeSettings      = -32008 // 修改扩展设置失败
 )
 
 // Error 是响应里的 error 对象。

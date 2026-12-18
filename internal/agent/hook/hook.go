@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -63,7 +65,7 @@ type Handler struct {
 }
 
 type command struct {
-	label, status         string
+	label, status, name   string
 	opts                  shell.Options
 	legacy, async, direct bool
 }
@@ -75,6 +77,30 @@ type group struct {
 }
 
 type Set map[string][]group
+
+// Description 只公开已编译的处理器元数据，命令、参数和环境变量可能包含凭证。
+type Description struct {
+	Event, Name, Dir, Matcher string
+	Timeout                   time.Duration
+	Async, Sequential         bool
+}
+
+func (s Set) Describe() []Description {
+	var out []Description
+	for _, event := range slices.Sorted(maps.Keys(s)) {
+		for _, g := range s[event] {
+			matcher := "*"
+			if g.match != nil {
+				matcher = g.match.String()
+			}
+			for _, c := range g.commands {
+				out = append(out, Description{Event: event, Name: c.name, Dir: c.opts.Dir, Matcher: matcher,
+					Timeout: c.opts.Timeout, Async: c.async, Sequential: g.sequential})
+			}
+		}
+	}
+	return out
+}
 
 // SetPluginEnv 只修改当前包编译出的命令，不污染其他插件或宿主进程。
 func (s Set) SetPluginEnv(root, data string) {
@@ -149,7 +175,7 @@ func Compile(dir string, rules map[string][]Rule, shells platform.Shells) (Set, 
 				if err != nil {
 					return nil, fmt.Errorf("%s: %w", id, err)
 				}
-				g.commands = append(g.commands, command{label: id, status: h.StatusMessage, opts: opts, legacy: legacy, async: h.Async, direct: h.Args != nil})
+				g.commands = append(g.commands, command{label: id, name: h.Name, status: h.StatusMessage, opts: opts, legacy: legacy, async: h.Async, direct: h.Args != nil})
 			}
 			if len(g.commands) > 0 {
 				set[name] = append(set[name], g)

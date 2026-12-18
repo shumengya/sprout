@@ -1,4 +1,4 @@
-import type { EffortList, ModelInfo, SessionInfo, Tree } from "../protocol/types";
+import type { EffortList, ModelInfo, RuntimeSettings, SessionInfo, SettingChange, Tree } from "../protocol/types";
 
 export class RpcError extends Error {
   constructor(
@@ -78,6 +78,8 @@ export const rpc = {
   compact: (focus: string, keepLast: boolean) =>
     call<{ tokensBefore: number; tokensAfter: number; dropped: number }>("session/compact", { focus, keepLast }),
   models: () => call<{ models: ModelInfo[] }>("model/list"),
+  settings: () => call<RuntimeSettings>("settings/list"),
+  setEnabled: (change: SettingChange) => call<{ notice: string }>("settings/set", change),
   switchModel: (ref: string) => call<{ model: string; effort: string; notice: string }>("model/switch", { ref }),
   efforts: () => call<EffortList>("effort/list"),
   setEffort: (name: string) => call<{ effort: string; notice: string }>("effort/set", { name }),

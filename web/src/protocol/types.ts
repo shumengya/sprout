@@ -156,6 +156,24 @@ export interface EffortList {
   unsupported?: string;
 }
 
+export interface RuntimeSettings {
+  mcp: {
+    name: string; scope: string; transport: string; version: string; enabled: boolean;
+    status: "connected" | "connecting" | "disconnected" | "failed" | "disabled" | "unsupported";
+    tools: { name: string; enabled: boolean }[];
+  }[];
+  skills: { name: string; scope: string; description: string; path: string; enabled: boolean; broken: string }[];
+  hooks: { event: string; name: string; scope: string; dir: string; matcher: string; async: boolean; sequential: boolean; timeoutMs: number }[];
+  instructions: { scope: string; path: string; text: string }[];
+}
+
+export interface SettingChange {
+  kind: "mcp" | "skill";
+  name: string;
+  tool?: string;
+  enabled: boolean;
+}
+
 // 服务端发给页面的请求（MCP 的 elicitation / sampling），见 docs/rpc.md「服务端请求」。
 export interface ElicitField {
   name: string;

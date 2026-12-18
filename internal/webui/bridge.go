@@ -213,7 +213,7 @@ func (b *bridge) handleResponse(line []byte, p probe) {
 			go b.refreshInfo()
 		case "session/compact":
 			go b.refresh(true)
-		case "model/switch", "effort/set", "initialize":
+		case "model/switch", "effort/set", "settings/set", "initialize":
 			go b.refreshInfo()
 		}
 	}

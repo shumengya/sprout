@@ -43,6 +43,8 @@ type Backend interface {
 	// Compact 把历史总结成摘要（opts.KeepLast 时保留最近一轮原文）。和 Run 一样在后台调用，可被取消。
 	Compact(ctx context.Context, opts agent.CompactOptions, sink event.Sink) error
 	ListModels() []ModelInfo
+	Settings() Settings
+	SetEnabled(kind, name, tool string, enabled bool) (string, error)
 	// SwitchModel 切换到 ref（provider/model），对话历史带过去，返回给用户看的说明。
 	// 模型不存在时返回 NotFoundError；失败时保持原模型。
 	SwitchModel(ref string) (string, error)
@@ -329,6 +331,10 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return s.compact(id, params)
 	case "model/list":
 		return s.listModels()
+	case "settings/list":
+		return s.b.Settings(), nil, nil
+	case "settings/set":
+		return s.setEnabled(params)
 	case "model/switch":
 		return s.switchModel(params)
 	case "effort/list":

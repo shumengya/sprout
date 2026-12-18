@@ -12,7 +12,10 @@ vi.mock("./api/rpc", () => ({ rpc: {
   tree: vi.fn(async () => ({ current: 0, nodes: [] })),
   navigate: vi.fn(async () => ({ notice: "" })),
   newSession: vi.fn(async () => ({})),
-  models: vi.fn(async () => ({ models: [{ ref: "test/model", current: true, contextWindow: 10000 }] })),
+  models: vi.fn(async () => ({ models: [{ ref: "test/model", provider: "test", model: "model", current: true, contextWindow: 10000 }] })),
+  switchModel: vi.fn(async () => ({ notice: "已切换" })),
+  settings: vi.fn(),
+  setEnabled: vi.fn(async () => ({ notice: "已保存" })),
   efforts: vi.fn(async () => ({ current: "low", levels: [{ name: "high", detail: "" }] })),
   setEffort: vi.fn(async () => ({ notice: "已切换" })),
   startTurn: vi.fn(async () => ({ turn: 1 })),
@@ -102,6 +105,60 @@ it("运行中禁止切换模型，仍可切换思考档位；MCP 请求优先显
   expect(host.textContent).toContain("拒绝");
   dispatch({ type: "resolved", id: "q" });
   expect(host.querySelector("dialog")?.textContent).toContain("切换模型");
+});
+
+it("模型按供应商分组，筛选和搜索组合后用完整引用切换同名模型", async () => {
+  dispose = mountApp(host);
+  vi.mocked(rpc.models).mockResolvedValueOnce({ models: ["one/a", "two/a", "two/b"].map(ref => ({
+    ref, provider: ref.split("/")[0], model: ref.split("/")[1], protocol: "openai-chat", contextWindow: 1000, maxOutput: 100,
+    tools: true, vision: false, current: ref === "one/a",
+  })) });
+  await click("切换模型");
+  const section = host.querySelector("dialog section")!;
+  expect(section.querySelectorAll("details")).toHaveLength(2);
+  const provider = section.querySelector("select")!;
+  provider.value = "two";
+  provider.dispatchEvent(new Event("change"));
+  const search = section.querySelector("input")!;
+  search.value = "A";
+  search.dispatchEvent(new Event("input"));
+  const matches = section.querySelectorAll("details button");
+  expect(matches).toHaveLength(1);
+  (matches[0] as HTMLButtonElement).click();
+  expect(rpc.switchModel).toHaveBeenCalledWith("two/a");
+});
+
+it("扩展设置按需加载，开关写回后刷新；Hooks 和 AGENTS.md 只读、正文按纯文本显示", async () => {
+  const data = {
+    mcp: [{ name: "fs", transport: "stdio", version: "v1", scope: "项目", enabled: true, status: "connected" as const, tools: [{ name: "read", enabled: true }] }],
+    skills: [{ name: "demo", path: "demo/SKILL.md", description: "演示技能", enabled: true, scope: "全局", broken: "" }],
+    hooks: [{ event: "PreToolUse", name: "检查", matcher: "read", scope: "项目", dir: "/work/.sprout", timeoutMs: 5000, async: false, sequential: false }],
+    instructions: [{ scope: "项目", path: "/work/AGENTS.md", text: "<img src=x>规则" }],
+  };
+  vi.mocked(rpc.settings).mockResolvedValue(data);
+  dispose = mountApp(host);
+  await click("设置");
+  expect(rpc.settings).not.toHaveBeenCalled();
+  const section = host.querySelector("dialog section")!;
+  await click("MCP");
+  expect(section.textContent).toContain("已连接");
+  section.querySelector<HTMLInputElement>('input[aria-label="fs / read"]')!.click();
+  expect(rpc.setEnabled).toHaveBeenCalledWith({ kind: "mcp", name: "fs", tool: "read", enabled: false });
+  await vi.waitFor(() => expect(section.textContent).toContain("已保存"));
+  await click("Skills");
+  expect(section.textContent).toContain("演示技能");
+  dispatch({ type: "compacting", on: true });
+  expect(section.querySelector("input")!.disabled).toBe(true);
+  dispatch({ type: "compacting", on: false });
+  section.querySelector("input")!.click();
+  expect(rpc.setEnabled).toHaveBeenLastCalledWith({ kind: "skill", name: "demo", enabled: false });
+  await click("Hooks");
+  expect(section.textContent).toContain("PreToolUse");
+  expect(section.querySelector("input")).toBeNull();
+  await click("AGENTS.md");
+  expect(section.querySelector("pre")?.textContent).toBe("<img src=x>规则");
+  expect(section.querySelector("img")).toBeNull();
+  expect(rpc.settings).toHaveBeenCalledTimes(3);
 });
 
 it("读偏好时忽略损坏的 JSON 和无效字号，保留有效开关", () => {

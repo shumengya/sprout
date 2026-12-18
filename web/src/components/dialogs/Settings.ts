@@ -4,10 +4,12 @@ import type { Theme } from "../../lib/theme";
 import type { Info } from "../../protocol/types";
 import { icon } from "../icons";
 import { modelSettings } from "./Models";
+import { runtimeSettings } from "./Runtime";
 import s from "./Settings.module.css";
 
 const pages = {
   appearance: ["外观", "Sun"], chat: ["对话", "Chat"], model: ["模型", "Model"], workspace: ["工作区", "Folder"],
+  mcp: ["MCP", "Plug"], skills: ["Skills", "Book"], hooks: ["Hooks", "Hook"], instructions: ["AGENTS.md", "File"],
 } as const;
 export type SettingsPage = keyof typeof pages;
 const themes = { system: "跟随系统", light: "浅色", dark: "深色" };
@@ -47,6 +49,7 @@ export function settings(actions: Actions) {
   }
   let current: SettingsPage, prefs: Preferences, theme: Theme, info: Info | null, busy: boolean;
   let models: ReturnType<typeof modelSettings> | undefined;
+  let runtime: ReturnType<typeof runtimeSettings> | undefined;
   function toggle(key: "wide" | "expandThinking" | "previewTools" | "showUsage", label: string, hint: string) {
     const input = el("input");
     input.type = "checkbox";
@@ -64,6 +67,11 @@ export function settings(actions: Actions) {
     section.scrollTop = 0;
     section.replaceChildren(el("h2", "", pages[page][0]));
     if (page === "workspace") return workspace(section, info);
+    if (page === "mcp" || page === "skills" || page === "hooks" || page === "instructions") {
+      runtime ??= runtimeSettings();
+      section.append(runtime.open(page, busy));
+      return;
+    }
     if (page === "model") {
       models = modelSettings(section);
       return models(info, busy);
@@ -109,6 +117,7 @@ export function settings(actions: Actions) {
     busy = running;
     if (!dialog.isConnected) return;
     if (changed && models) models(info, busy);
+    if (changed && runtime) runtime.sync(busy);
     if ((changed && current === "workspace") || (appearance && current === "appearance")) {
       const focus = Array.from(section.querySelectorAll("button,input")).indexOf(document.activeElement!);
       const scroll = section.scrollTop;
@@ -126,6 +135,7 @@ export function settings(actions: Actions) {
   function hide() {
     dialog.close();
     dialog.remove();
+    runtime = undefined;
   }
   return { show, hide, sync };
 }

@@ -42,6 +42,8 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `model/switch` | `{ref}` | `{model, effort, notice}`：切换模型，对话历史带过去 |
 | `effort/list` | 无 | `{current, levels: [{name, detail}], unsupported?}` |
 | `effort/set` | `{name}` | `{effort, notice}`：下一次请求生效 |
+| `settings/list` | 无 | 当前运行时的 `{mcp, skills, hooks, instructions}`，不重新扫描磁盘 |
+| `settings/set` | `{kind, name, enabled, tool?}` | `{notice}`：修改 MCP 服务端、工具或技能开关，保留原文件注释与会话历史 |
 | `shutdown` | 无 | `{}`，随后退出 |
 | `cron/create` | `{schedule, prompt, timezone?}` | 新建定时任务，工作目录取当前服务端的目录 |
 | `cron/list` | 无 | 列出同一数据目录的任务 |
@@ -115,6 +117,17 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 - `effort/set` 的 `name` 不区分大小写。只改思考参数、不重建 agent，所以**一轮进行中也能调**，从下一次模型请求起生效。
   档位不存在或模型不支持 effort 返回 `-32004`。
 - `model/list`、`effort/list` 随时可调；`model/switch`、`effort/set` 不可用时返回 `-32002`。
+
+### 扩展设置
+
+`settings/list` 返回四个数组。`scope` 标记来源（全局、项目或插件）。
+
+- `mcp`：`{name, scope, enabled, transport, version, status, tools: [{name, enabled}]}`。状态为 `connecting`、`connected`、`disconnected`、`disabled`、`failed` 或 `unsupported`。不返回 URL、认证信息或启动命令。
+- `skills`：`{name, scope, enabled, description, path, broken}`。`broken` 非空时表示注册后加载失败。
+- `hooks`：`{event, name, scope, dir, matcher, async, sequential, timeoutMs}`。只列已生效的命令处理器，不返回命令内容或参数。
+- `instructions`：`{scope, path, text}`，按系统提示词的拼接顺序列出启动时实际加载的 AGENTS.md，遵循相同的截断规则。
+
+`settings/set` 的 `enabled` 必须显式传布尔值。`kind: "skill"` 按注册名开关技能；`kind: "mcp"` 按服务端名开关服务，附带 `tool` 则只修改对应的原始工具名。写回条目所属的全局或项目配置，插件条目只读。对话或压缩期间返回 `-32001`；后台子代理未结束时不修改 MCP。启用服务端时即使连接失败，开关也可能已写回，可再调用 `settings/list` 查看状态。
 
 ## 通知
 
@@ -202,6 +215,7 @@ MCP 服务端可以在工具调用中途向用户要输入（elicitation）或�
 | `-32005` | 操作被 `turn/cancel` 取消（目前只有 `session/compact`） |
 | `-32006` | 压缩失败：没有可压缩的对话（含 `keepLast` 时只有一轮），或生成摘要失败；历史保持原样 |
 | `-32007` | 定时任务操作失败：常驻服务未运行、时间无效、编号不存在或任务状态不允许等 |
+| `-32008` | 修改扩展设置失败，例如配置写入失败、插件托管的条目、MCP 连接失败 |
 
 ## 会话与 MCP
 
