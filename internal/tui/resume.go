@@ -1,34 +1,13 @@
 package tui
 
 import (
-	"time"
-
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/shumengya/sprout/internal/agent/event"
 	"github.com/shumengya/sprout/internal/workflow"
 )
 
-// SessionInfo 是会话浏览器里的一行。
-type SessionInfo struct {
-	ID      string
-	Path    string // 会话文件；恢复、重命名、删除都按它定位
-	Prompt  string // 第一条提问
-	Name    string // 用户起的名字，没起过为空
-	Cwd     string // 会话所属的工作目录
-	Model   string
-	Updated time.Time
-	Turns   int
-	Current bool // 是当前正在写的会话
-}
-
-// Title 是列表里显示的标题：起过名字用名字，否则用第一条提问。
-func (s SessionInfo) Title() string {
-	if s.Name != "" {
-		return s.Name
-	}
-	return s.Prompt
-}
+type SessionInfo = workflow.SessionInfo
 
 // Restored 是恢复会话的结果：用来重建对话区的事件流，以及一句说明。
 type Restored struct {

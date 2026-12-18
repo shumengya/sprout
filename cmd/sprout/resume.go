@@ -172,7 +172,7 @@ func (s sessionStore) List(all bool) ([]tui.SessionInfo, error) {
 	out := make([]tui.SessionInfo, len(list))
 	for i, b := range list {
 		out[i] = tui.SessionInfo{
-			ID: b.ID, Path: b.Path, Prompt: b.Prompt, Name: b.Name, Cwd: b.Cwd, Model: b.Model,
+			ID: b.ID, Path: b.Path, Prompt: b.Prompt, Name: b.Name, Cwd: b.Cwd, Provider: b.Provider, Model: b.Model,
 			Updated: b.Updated, Turns: b.Turns, Current: active != "" && platform.SamePath(b.Path, active),
 		}
 	}
@@ -217,7 +217,7 @@ func (s sessionStore) ListArchived(all bool) ([]tui.SessionInfo, error) {
 	out := make([]tui.SessionInfo, len(list))
 	for i, b := range list {
 		out[i] = tui.SessionInfo{
-			ID: b.ID, Path: b.Path, Prompt: b.Prompt, Name: b.Name, Cwd: b.Cwd, Model: b.Model,
+			ID: b.ID, Path: b.Path, Prompt: b.Prompt, Name: b.Name, Cwd: b.Cwd, Provider: b.Provider, Model: b.Model,
 			Updated: b.Updated, Turns: b.Turns,
 		}
 	}

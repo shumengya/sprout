@@ -214,7 +214,7 @@
   display: none;
 }
 .item:is(:hover, :focus-within) .itemMain {
-  padding-right: 60px;
+  padding-right: 86px;
 }
 .actions button {
   display: inline-flex;
@@ -314,6 +314,11 @@
   cursor: default;
 }
 
+@media (hover: none) {
+  .item .actions { display: flex; }
+  .item .itemMain { padding-right: 86px; }
+  .item .itemAge { display: none; }
+}
 @media (max-width: 860px) {
   .search input { font-size: 16px; }
   .nodeActions {

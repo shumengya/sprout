@@ -29,11 +29,12 @@ export function sessions(actions: Actions) {
   const root = el("div", s.body, el("label", s.search, icon("Search"), search), list);
   let items: SessionInfo[] = [], groups: SessionGroup[] = [];
   let active = "", cwd = "", busy = false, generation = 0;
+  let archived = false;
   let open = loadOpen();
   const rows = new Map<string, HTMLDivElement>();
   function load() {
     const id = ++generation;
-    rpc.listSessions(true).then(result => {
+    rpc.listSessions(true, archived).then(result => {
       if (generation !== id) return;
       items = result.sessions;
       const current = items.find(x => x.current);
@@ -62,7 +63,10 @@ export function sessions(actions: Actions) {
     row.classList.toggle(s.current, current);
     const main = row.querySelector<HTMLButtonElement>(`.${s.itemMain}`);
     if (main) {
-      main.disabled = busy && !current;
+      main.disabled = archived || (busy && !current);
+      const move = row.querySelector<HTMLButtonElement>("button[data-move]")!;
+      move.hidden = current;
+      move.disabled = busy;
       main.ariaCurrent = current ? "true" : null;
       row.querySelector<HTMLButtonElement>('button[aria-label="删除"]')!.hidden = current;
     }
@@ -72,7 +76,15 @@ export function sessions(actions: Actions) {
       el("span", s.itemTitle, x.name || x.prompt || "（空会话）"), el("span", s.itemAge, shortAge(x.updated)));
     main.title = `${x.prompt}\n${x.turns} 轮 · ${x.model}`;
     const row = el("div", s.item, main);
-    row.append(el("div", s.actions,
+    const move = iconButton(archived ? "移回会话" : "归档会话", icon(archived ? "Refresh" : "Archive", 14), () => {
+      move.disabled = true;
+      (archived ? rpc.unarchive(x.path) : rpc.archive(x.path)).then(load, e => {
+        move.disabled = busy;
+        actions.error(e.message);
+      });
+    });
+    move.dataset.move = "";
+    row.append(el("div", s.actions, move,
       iconButton("重命名", icon("Pencil", 14), () => rename(x, row)),
       iconButton("删除", icon("Trash", 14), () => remove(x))));
     rows.set(x.path, row);
@@ -101,14 +113,14 @@ export function sessions(actions: Actions) {
       group.ariaExpanded = String(expanded);
       const head = el("div", s.groupHead, group);
       head.title = g.cwd;
-      if (g.current) {
+      if (g.current && !archived) {
         head.classList.add(s.groupCurrent);
         const add = iconButton("在这个工作目录开始新会话", icon("Plus", 15), actions.create, s.groupAdd);
         add.disabled = busy;
         head.append(add);
       } else head.append(el("span", s.groupCount, String(matches.length)));
       const block = el("div", s.group, head);
-      if (expanded && !matches.length) block.append(el("div", s.groupEmpty, "还没有会话"));
+      if (expanded && !matches.length) block.append(el("div", s.groupEmpty, archived ? "没有归档会话" : "还没有会话"));
       if (expanded) for (const x of matches) block.append(sessionRow(x));
       fragment.append(block);
     }
@@ -136,5 +148,15 @@ export function sessions(actions: Actions) {
     }
     if (reload || !generation) load();
   }
-  return { root, update };
+  function showArchive(on: boolean) {
+    if (on === archived) return;
+    archived = on;
+    search.placeholder = on ? "搜索归档会话" : "搜索会话";
+    groups = [];
+    items = [];
+    rows.clear();
+    list.replaceChildren();
+    load();
+  }
+  return { root, update, showArchive, load };
 }

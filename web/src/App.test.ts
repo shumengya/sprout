@@ -8,6 +8,9 @@ import type { Info, Snapshot } from "./protocol/types";
 vi.mock("./api/events", () => ({ connectEvents: vi.fn() }));
 vi.mock("./api/rpc", () => ({ rpc: {
   listSessions: vi.fn(async () => ({ sessions: [] })),
+  title: vi.fn(async () => ({ notice: "已生成标题", failed: null })),
+  tidy: vi.fn(async () => ({ notice: "整理完成", failed: null })),
+  archive: vi.fn(async () => ({})), unarchive: vi.fn(async () => ({})),
   resume: vi.fn(async () => ({ notice: "" })),
   tree: vi.fn(async () => ({ current: 0, nodes: [] })),
   navigate: vi.fn(async () => ({ notice: "" })),
@@ -428,4 +431,35 @@ it("上下文按需获取，子代理只允许取消后台任务", async () => {
   expect(rpc.sendSubagent).toHaveBeenCalledWith("a", "补充内容");
   await click("取消任务");
   expect(rpc.cancelSubagent).toHaveBeenCalledWith("b");
+});
+
+it("归档区单独加载，只移回不直接恢复对话", async () => {
+  const row = { path: "old", id: "old", prompt: "旧对话", cwd: info.cwd, name: "", provider: "p", model: "m",
+    turns: 1, current: false, updated: "2026-12-18T12:00:00Z" };
+  vi.mocked(rpc.listSessions).mockResolvedValueOnce({ sessions: [row] }).mockResolvedValueOnce({ sessions: [] })
+    .mockResolvedValueOnce({ sessions: [{ ...row, path: "archived/old" }] });
+  dispose = mountApp(host);
+  await Promise.resolve();
+  await click("归档会话");
+  expect(rpc.archive).toHaveBeenCalledWith("old");
+  await click("归档");
+  expect(rpc.listSessions).toHaveBeenLastCalledWith(true, true);
+  await click("移回会话");
+  expect(rpc.unarchive).toHaveBeenCalledWith("archived/old");
+  expect(rpc.resume).not.toHaveBeenCalled();
+});
+
+it("批量标题不作为聊天发送，结束时刷新会话", async () => {
+  dispose = mountApp(host);
+  const input = host.querySelector("textarea")!;
+  input.value = "/title all";
+  input.dispatchEvent(new Event("input"));
+  await click("发送");
+  expect(rpc.title).toHaveBeenCalledWith(true);
+  expect(rpc.startTurn).not.toHaveBeenCalled();
+  dispatch({ type: "chore", name: "生成标题" });
+  dispatch({ type: "progress", done: 2, total: 3 });
+  expect(host.textContent).toContain("生成标题 2/3");
+  dispatch({ type: "chore", name: "" });
+  expect(rpc.listSessions).toHaveBeenCalledTimes(2);
 });

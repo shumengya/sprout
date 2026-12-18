@@ -1,26 +1,16 @@
 package tui
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
-// Tidier 让模型挑出当前工作目录下没用的会话并归档（/tidy），由 main 提供实现。
-type Tidier interface {
-	// Tidy 阻塞到处理完或 ctx 取消；progress(done, total) 报告已经判断过的会话数，在后台 goroutine 里调用。
-	Tidy(ctx context.Context, progress func(done, total int)) (TidyResult, error)
-}
-
-// TidyResult 是 /tidy 的结果。
-type TidyResult struct {
-	Candidates int           // 符合条件、要交给模型判断的会话数
-	Checked    int           // 模型实际判断过的会话数
-	Archived   []SessionInfo // 已归档的会话
-	Failed     []string      // 读取、判断或归档失败的说明，每项一行
-}
+type Tidier = workflow.Tidier
+type TidyResult = workflow.TidyResult
 
 type tidyDoneMsg struct {
 	res       TidyResult

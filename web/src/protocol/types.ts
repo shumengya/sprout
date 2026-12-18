@@ -110,6 +110,7 @@ export interface CronResult {
 export interface Info {
   contextWindow?: number;
   cost?: string;
+  chore?: string;
   workflow?: WorkflowInfo;
   skills?: string[];
   protocolVersion: number;

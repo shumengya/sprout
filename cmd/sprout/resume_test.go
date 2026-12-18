@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/shumengya/sprout/internal/agent/session"
 )
@@ -141,6 +142,14 @@ func TestResumeBySelector(t *testing.T) {
 	dir := t.TempDir()
 	writeServerConfig(t, dir, srv.URL)
 	run("--data-dir", dir, "run", "第一个会话")
+	// 文件系统可能给连续写入相同的修改时间，显式建立序号 2 所需的先后关系。
+	files, err := filepath.Glob(filepath.Join(dir, "sessions", "*", "*.jsonl"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("首个会话：%v, %v", files, err)
+	}
+	if err := os.Chtimes(files[0], time.Time{}, time.Now().Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 	run("--data-dir", dir, "run", "第二个会话")
 
 	// 序号 2 是更早的那个（列表按最近使用排序，第二个会话最近）。

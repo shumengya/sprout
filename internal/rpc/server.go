@@ -58,19 +58,7 @@ type Backend interface {
 	SetEffort(name string) (string, error)
 }
 
-// SessionInfo 是 session/list 里的一项。会话按 Path 定位：重命名、删除都用它。
-type SessionInfo struct {
-	ID       string    `json:"id"`
-	Path     string    `json:"path"`
-	Prompt   string    `json:"prompt"` // 第一条提问
-	Name     string    `json:"name"`   // 用户起的名字，没起过为空
-	Cwd      string    `json:"cwd"`
-	Provider string    `json:"provider"`
-	Model    string    `json:"model"`
-	Updated  time.Time `json:"updated"`
-	Turns    int       `json:"turns"`
-	Current  bool      `json:"current"` // 是当前正在写的会话
-}
+type SessionInfo = workflow.SessionInfo
 
 // Restored 是恢复会话的结果。Events 是按会话记录重放出的事件，客户端用它画出历史对话。
 // Tree 是 session/tree 的结果。
@@ -99,6 +87,7 @@ type Restored struct {
 
 // Info 是 initialize 的结果。
 type Info struct {
+	Chore           string        `json:"chore,omitempty"`
 	Price           event.Price   `json:"-"`
 	Cost            string        `json:"cost"`
 	ContextWindow   int           `json:"contextWindow"`
@@ -121,6 +110,13 @@ type Info struct {
 
 // Server 在一对读写流上服务一个客户端。同一时刻最多一轮在进行，进行中再 turn/start 返回 busy。
 type Server struct {
+	Archives interface {
+		ListArchived(bool) ([]SessionInfo, error)
+		Archive(string) error
+		Unarchive(string) error
+	}
+	Titler   workflow.Titler
+	Tidier   workflow.Tidier
 	Contexts interface {
 		Usage() workflow.ContextReport
 		Set(string) (string, error)
@@ -149,6 +145,7 @@ type Server struct {
 	auto        *workflow.Auto
 	plan        *workflow.Plan // 仅由读循环替换；执行中的讨论持有自己的引用
 	planRunning bool
+	chore       string
 	cost        workflow.Cost
 	turn        int
 	cancel      context.CancelFunc
@@ -343,6 +340,10 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 			return nil, nil, errorf(CodeInvalidParams, "%v", err)
 		}
 		return struct{}{}, nil, nil
+	case "session/archive", "session/unarchive":
+		return s.archiveSession(method, params)
+	case "session/title", "session/tidy":
+		return s.sessionChore(id, method, params)
 	case "session/list":
 		return s.listSessions(params)
 	case "session/resume":
@@ -351,9 +352,16 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return s.sessionTree()
 	case "session/navigate":
 		return s.navigateSession(params)
-	case "session/rename":
-		return s.renameSession(params)
-	case "session/delete":
+	case "session/rename", "session/delete":
+		s.mu.Lock()
+		working := s.chore != ""
+		s.mu.Unlock()
+		if working {
+			return nil, nil, errBusy()
+		}
+		if method == "session/rename" {
+			return s.renameSession(params)
+		}
 		return s.deleteSession(params)
 	case "session/compact":
 		return s.compact(id, params)
@@ -387,6 +395,7 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		info.Workflow = s.workflowInfo()
 		s.mu.Lock()
 		info.Cost = s.cost.String()
+		info.Chore = s.chore
 		s.mu.Unlock()
 		return info, nil, nil
 	case "turn/start":
@@ -439,6 +448,7 @@ func (s *Server) begin() (context.Context, func(last func())) {
 		s.mu.Lock()
 		s.cancel, s.done = nil, nil
 		s.planRunning = false
+		s.chore = ""
 		s.mu.Unlock()
 		cancel()
 		last()

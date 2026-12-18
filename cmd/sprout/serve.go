@@ -10,7 +10,6 @@ import (
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
-	"github.com/shumengya/sprout/internal/agent/platform"
 	"github.com/shumengya/sprout/internal/agent/session"
 	"github.com/shumengya/sprout/internal/cli"
 	"github.com/shumengya/sprout/internal/rpc"
@@ -77,18 +76,7 @@ func (b *rpcBackend) Run(ctx context.Context, in agent.Input, sink event.Sink) e
 func (b *rpcBackend) NewSession() error { return b.a.newSession() }
 
 func (b *rpcBackend) ListSessions(all bool) ([]rpc.SessionInfo, error) {
-	list, active, err := b.a.listSessions(all)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]rpc.SessionInfo, len(list))
-	for i, s := range list {
-		out[i] = rpc.SessionInfo{
-			ID: s.ID, Path: s.Path, Prompt: s.Prompt, Name: s.Name, Cwd: s.Cwd, Provider: s.Provider, Model: s.Model,
-			Updated: s.Updated, Turns: s.Turns, Current: active != "" && platform.SamePath(s.Path, active),
-		}
-	}
-	return out, nil
+	return (sessionStore{b.a}).List(all)
 }
 
 func (b *rpcBackend) ResumeSession(selector string) (rpc.Restored, error) {
@@ -231,6 +219,9 @@ func runServe(ap *app, resume string, stdin io.Reader, stdout, stderr io.Writer)
 
 func newConversationServer(ap *app, stdout io.Writer, history []event.Event) *rpc.Server {
 	srv := rpc.NewServer(&rpcBackend{a: ap}, stdout, ap.log)
+	srv.Archives = sessionStore{ap}
+	srv.Titler = titler{ap}
+	srv.Tidier = tidier{ap}
 	srv.Contexts = contextStore{ap}
 	srv.Memories = ap.memories
 	srv.OrganizeMemory = ap.organizeMemory

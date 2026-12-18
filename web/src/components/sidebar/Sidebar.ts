@@ -4,7 +4,7 @@ import { sessions } from "./Sessions";
 import { sessionTree } from "./Tree";
 import s from "./Sidebar.module.css";
 
-export type SideView = "sessions" | "tree";
+export type SideView = "sessions" | "tree" | "archive";
 
 interface Actions {
   create: () => void;
@@ -27,17 +27,20 @@ export function sidebar(actions: Actions) {
   create.title = "开始新会话（/new）";
   const chats = button(s.tabOn, () => show("sessions"), icon("Chat"), " 会话");
   const branches = button("", () => show("tree"), icon("Branch"), " 会话树");
+  const archive = button("", () => show("archive"), icon("Archive"), " 归档");
   const list = sessions(actions), tree = sessionTree(actions.navigate);
   tree.root.hidden = true;
   const root = el("aside", s.side,
     el("div", s.top, el("span", s.brand, logo(36), "Sprout"), close), create,
-    el("div", s.tabs, chats, branches), list.root, tree.root,
+    el("div", s.tabs, chats, branches, archive), list.root, tree.root,
     el("div", s.footer, button("", actions.settings, icon("Settings", 18), "设置")));
   let busy = false;
   function show(view: SideView) {
     chats.classList.toggle(s.tabOn, view === "sessions");
     branches.classList.toggle(s.tabOn, view === "tree");
-    list.root.hidden = view !== "sessions";
+    archive.classList.toggle(s.tabOn, view === "archive");
+    list.root.hidden = view === "tree";
+    if (view !== "tree") list.showArchive(view === "archive");
     tree.root.hidden = view !== "tree";
     tree.update(busy, false);
   }
@@ -47,5 +50,5 @@ export function sidebar(actions: Actions) {
     list.update(cwd, path, running, finished);
     tree.update(busy, snapshot || finished);
   }
-  return { root, update, show };
+  return { root, update, show, refresh: list.load };
 }

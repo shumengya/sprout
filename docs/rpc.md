@@ -36,7 +36,10 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `subagent/cancel` | `{id}` | `{}`：请求取消指定后台子代理；结果仍发 `background.finished` |
 | `turn/cancel` | 无 | `{cancelled}`：有一轮在进行时为 true |
 | `session/new` | 无 | `{}`：开始空白会话，旧会话文件保留 |
-| `session/list` | `{all?}` | `{sessions: [...]}`：当前工作目录的会话（`all` 为 true 时是全部目录），最近使用的在前 |
+| `session/archive` / `session/unarchive` | `{path}` | `{}`：移入归档区或移回，连同图片、子代理记录和完整输出一起移动。当前会话不能归档 |
+| `session/title` | `{all?}` | `{notice, names, failed}`：给当前会话起标题；`all: true` 补齐当前目录未命名且有对话的会话，`names` 按路径给出新标题 |
+| `session/tidy` | 无 | `{notice, archived, failed}`：模型检查当前目录未命名、不超过三轮的非当前会话，将判定无用的会话归档 |
+| `session/list` | `{all?, archived?}` | `{sessions: [...]}`：当前工作目录的会话（`all` 为 true 时是全部目录），最近使用的在前 |
 | `session/resume` | `{selector}` | `{id, path, notice, turns, events}`：恢复会话，`events` 是重放出的历史事件 |
 | `session/current` | 无 | 同 `session/resume`：按会话文件重放当前会话，只读；还没有任何记录落盘时 `events` 为空数组，`id`、`path` 为空串 |
 | `session/tree` | 无 | `{current, nodes: [{turn, parent, prompt, reply, images, time}]}`：当前会话的轮次树，所有分支都在同一个会话文件里 |
@@ -95,6 +98,8 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 `available` 为 false 时（缺 API Key 等）服务照常运行，`disabled` 是原因；此时 `turn/start` 与 `session/new` 返回 `-32002`。
 `initialize` 不要求先调用，可以随时调用以刷新信息。`capabilities` 声明客户端愿意回答哪几类服务端请求（见「服务端请求」），
 每次 `initialize` 都以最新一次为准，不带或格式不对都当作什么都不支持，不会让 `initialize` 失败。
+
+`session/list` 传 `archived: true` 时只列归档区，使用归档列表返回的 `path` 调 `session/unarchive`。归档、移回、生成标题和整理会话均在空闲时启动。`session/title`、`session/tidy` 和 `memory/organize` 完成后才返回响应；运行期间可用 `turn/cancel` 中止，已完成的更改不回滚。`failed` 为单项失败说明列表，无失败时可为 `null`。
 
 `subagent/*` 在生成中和空闲时都能用。`id` 是启动子代理的工具调用编号。任务不存在、已结束、发送空消息或单独取消前台任务返回 `-32602`。取消主轮只影响该轮派出的任务。切换会话或分支会终止原会话的任务。
 
@@ -168,6 +173,8 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 `settings/set` 通过 `kind: "tool"` 按工具名切换、`kind: "plugin"` 按插件 ID 切换。`enabled` 必须显式传布尔值。`kind: "skill"` 按注册名开关技能；`kind: "mcp"` 按服务端名开关服务，附带 `tool` 则只修改对应的原始工具名。写回条目所属的全局或项目配置，插件提供的 MCP 和技能不能独立切换。对话或压缩期间返回 `-32001`；后台子代理未结束时不修改 MCP。启用服务端时即使连接失败，开关也可能已写回，可再调用 `settings/list` 查看状态。
 
 ## 通知
+
+`chore` 通知 `{name}` 标记生成标题、会话整理或记忆整理的开始和结束（结束时名字为空），进行中 `initialize.chore` 同步返回任务名。批量会话任务另发 `chore/progress` 通知 `{done, total}`。这些任务不生成虚构的对话轮次。
 
 **`event`**：内核事件，`params` 是 `{turn, kind, ...字段}`。`kind` 与各字段语义见 `docs/events.md`，线上字段如下：
 

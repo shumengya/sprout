@@ -153,6 +153,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 - [x] **WebUI（M4）**（`sprout web`，见 `docs/m4-webui.md`）：
   - [x] `sprout serve` 补充：`turn/start` 接受图片 base64、`turn/queue` / `turn/unqueue` 排队、`session/current`；
   - [x] 后端 `internal/webui`（只用标准库）：bridge 转发与 SSE 广播、快照与断线补发、服务端请求广播与 `resolved`、令牌 Cookie、`Host` / `Origin` / `X-Sprout` 校验、`/api/files` 读会话图片、前端 `go:embed`；数据目录 `webui.jsonc`（默认 `0.0.0.0:3939`，本机与局域网凭令牌访问、自动打开本机浏览器）；
+  - [x] WebUI 与终端共用会话列表、归档移回、`/title`、`/title all`、`/tidy` 和可取消的批量任务。
   - [x] WebUI 管理工具、插件、上下文、记忆和子代理，支持重新连接 MCP、重扫技能；状态栏复用终端的费用计算。
   - [x] TUI 与 WebUI 共用 `internal/workflow`：`/goal`、`/loop`、`/plan` 与 `/技能名`；WebUI 顶栏和 `/cron` 复用常驻服务的定时任务管理。
   - [x] 前端 `web/`（原生 DOM + TypeScript + CSS Modules，fetch / EventSource，pnpm / Vite 构建）：对话区（Markdown 与代码高亮、思维链、工具卡片、子代理与后台任务）、输入框（图片粘贴拖拽、斜杠命令、排队条）、会话列表与会话树、模型与思考档位、MCP 表单与采样确认、浅色 / 深色、手机宽度；

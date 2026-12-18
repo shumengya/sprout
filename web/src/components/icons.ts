@@ -1,5 +1,6 @@
 // 只解析源码中固定的 SVG，外部数据不能传入图形模板。
 const shapes = {
+  Archive: `<path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/>`,
   Clock: `<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>`,
   Copy: `<rect x="8" y="8" width="12" height="13" rx="2" /><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1" />`,
   Plus: `<path d="M12 5v14M5 12h14" />`,

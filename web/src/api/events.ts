@@ -54,6 +54,11 @@ export function connectEvents(dispatch: (a: Action) => void): () => void {
     flush();
     if (msg.id !== undefined) {
       dispatch({ type: "request", req: msg as ServerRequest });
+    } else if (msg.method === "chore") {
+      dispatch({ type: "chore", name: (msg.params as { name: string }).name });
+    } else if (msg.method === "chore/progress") {
+      const { done, total } = msg.params as { done: number; total: number };
+      dispatch({ type: "progress", done, total });
     } else if (msg.method === "queue") {
       dispatch({ type: "queue", items: (msg.params as { items: QueueItem[] }).items ?? [] });
     } else if (msg.method === "notice") {

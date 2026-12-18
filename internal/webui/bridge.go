@@ -171,6 +171,11 @@ func (b *bridge) handleLine(line []byte) {
 		if json.Unmarshal(p.Params, &cancelled) == nil {
 			b.resolve(cancelled.ID)
 		}
+	case p.Method == "chore":
+		b.mu.Lock()
+		b.broadcastLocked("rpc", line)
+		b.mu.Unlock()
+		go b.refreshInfo()
 	case p.Method == "queue":
 		b.mu.Lock()
 		b.queue = append(json.RawMessage(nil), p.Params...)

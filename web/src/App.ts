@@ -28,7 +28,7 @@ export function mountApp(host: HTMLElement) {
   let selected: Switch | undefined;
   let settingsOpen = false;
   let request: HTMLElement | undefined;
-  const busy = () => state.t.running || state.compacting;
+  const busy = () => state.t.running || state.compacting || !!state.info?.chore;
   const system = matchMedia("(prefers-color-scheme: dark)");
   const apply = () => applyTheme(theme);
   system.addEventListener("change", apply);
@@ -95,7 +95,8 @@ export function mountApp(host: HTMLElement) {
   }
   function syncStatus() {
     const t = state.t;
-    status.update(state.conn, pending ? "切换中…" : busyLabel(t, state.compacting),
+    const label = state.info?.chore ? state.info.chore + (state.progress ?? "") : busyLabel(t, state.compacting);
+    status.update(state.conn, pending ? "切换中…" : label,
       prefs.showUsage && !views.empty && !pending, t.usage, t.ctxTokens, state.info?.contextWindow ?? 0, t.speed, state.info?.cost);
   }
   function syncControls() {
@@ -152,6 +153,7 @@ export function mountApp(host: HTMLElement) {
     }
   }
   function dispatch(action: Action) {
+    if (action.type === "chore" && !action.name) side.refresh();
     const prev = state, wasEmpty = views.empty;
     state = reducer(state, action);
     if (state.conn === "unauthorized") { ui.login(); return; }

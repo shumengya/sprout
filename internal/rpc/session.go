@@ -18,12 +18,22 @@ func (s *Server) unavailable() *Error {
 
 func (s *Server) listSessions(params json.RawMessage) (any, func(), *Error) {
 	var p struct {
-		All bool `json:"all"`
+		All      bool `json:"all"`
+		Archived bool `json:"archived"`
 	}
 	if err := decodeParams(params, &p); err != nil {
 		return nil, nil, err
 	}
-	list, err := s.b.ListSessions(p.All)
+	var list []SessionInfo
+	var err error
+	if p.Archived {
+		if s.Archives == nil {
+			return nil, nil, errorf(CodeUnavailable, "当前无法管理归档")
+		}
+		list, err = s.Archives.ListArchived(p.All)
+	} else {
+		list, err = s.b.ListSessions(p.All)
+	}
 	if err != nil {
 		return nil, nil, errorf(CodeSession, "列出会话失败: %v", err)
 	}

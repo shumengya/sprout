@@ -13,9 +13,12 @@ export interface AppState {
   queue: QueueItem[];
   requests: ServerRequest[];
   compacting: boolean;
+  progress?: string;
 }
 
 export type Action =
+  | { type: "chore"; name: string }
+  | { type: "progress"; done: number; total: number }
   | { type: "conn"; conn: Conn }
   | { type: "snapshot"; snap: Snapshot; now: number }
   | { type: "events"; events: WireEvent[]; now: number[] }
@@ -37,6 +40,8 @@ export const initialState: AppState = {
 
 export function reducer(s: AppState, a: Action): AppState {
   switch (a.type) {
+    case "chore": return { ...s, progress: undefined, info: s.info && { ...s.info, chore: a.name } };
+    case "progress": return { ...s, progress: a.total ? ` ${a.done}/${a.total}` : "" };
     case "conn":
       return { ...s, conn: a.conn };
     case "snapshot": {

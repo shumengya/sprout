@@ -10,28 +10,16 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/shumengya/sprout/internal/agent"
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
-// Titler 让模型总结会话并起标题（/title），由 main 提供实现。
-type Titler interface {
-	// Targets 返回要起标题的会话：all 为 false 时只有当前会话，否则是当前工作目录下还没起名的会话。
-	// 当前会话还没有对话时返回 agent.ErrNothingToTitle。
-	Targets(all bool) ([]SessionInfo, error)
-	// Title 让模型总结会话 path 并写回名字，返回新名字。它会阻塞到模型返回，ctx 用于取消。
-	Title(ctx context.Context, path string) (string, error)
-}
-
-type titleResult struct {
-	s    SessionInfo
-	name string
-	err  error
-}
+type Titler = workflow.Titler
 
 // titleDoneMsg 是 /title 结束后发回 Update 的消息。err 是取目标会话时的错误；单个会话的失败在 results 里。
 type titleDoneMsg struct {
 	all     bool
 	targets int
-	results []titleResult
+	results []workflow.TitleResult
 	err     error
 }
 
@@ -55,26 +43,17 @@ func (m *Model) titleCmd(arg string) tea.Cmd {
 
 	run := func() (msg tea.Msg) {
 		defer close(finished)
-		var results []titleResult
+		var results []workflow.TitleResult
 		defer func() {
 			if r := recover(); r != nil {
 				msg = titleDoneMsg{all: all, results: results, err: fmt.Errorf("内部错误: %v", r)}
 			}
 		}()
-		targets, err := t.Targets(all)
-		if err != nil {
-			return titleDoneMsg{all: all, err: err}
-		}
-		job.total.Store(int32(len(targets)))
-		for _, s := range targets {
-			if ctx.Err() != nil {
-				break
-			}
-			name, err := t.Title(ctx, s.Path)
-			results = append(results, titleResult{s, name, err})
-			job.done.Add(1)
-		}
-		return titleDoneMsg{all: all, targets: len(targets), results: results}
+		total, results, err := workflow.TitleSessions(ctx, t, all, func(done, total int) {
+			job.total.Store(int32(total))
+			job.done.Store(int32(done))
+		})
+		return titleDoneMsg{all: all, targets: total, results: results, err: err}
 	}
 	return tea.Batch(run, m.sp.Tick)
 }
@@ -95,23 +74,23 @@ func (m *Model) onTitleDone(msg titleDoneMsg) {
 		return
 	}
 
-	var ok []titleResult
+	var ok []workflow.TitleResult
 	var failed []string
 	var firstErr error
 	for _, r := range msg.results {
 		switch {
-		case r.err == nil:
+		case r.Err == nil:
 			ok = append(ok, r)
-		case errors.Is(r.err, context.Canceled):
+		case errors.Is(r.Err, context.Canceled):
 		default:
-			firstErr = cmp.Or(firstErr, r.err)
-			failed = append(failed, fmt.Sprintf("  %s：%v", oneLineTitle(r.s.Title(), 30), r.err))
+			firstErr = cmp.Or(firstErr, r.Err)
+			failed = append(failed, fmt.Sprintf("  %s：%v", oneLineTitle(r.Session.Title(), 30), r.Err))
 		}
 	}
 	if !all {
 		switch {
 		case len(ok) > 0:
-			m.add(&entry{kind: kindNotice, text: "已把当前会话命名为「" + ok[0].name + "」，/resume 里可以看到。"})
+			m.add(&entry{kind: kindNotice, text: "已把当前会话命名为「" + ok[0].Name + "」，/resume 里可以看到。"})
 		case firstErr != nil:
 			m.add(&entry{kind: kindError, text: "起标题失败：" + firstErr.Error()})
 		default:
@@ -127,7 +106,7 @@ func (m *Model) onTitleDone(msg titleDoneMsg) {
 	}
 	b.WriteString("：")
 	for _, r := range ok {
-		fmt.Fprintf(&b, "\n  %s → %s", oneLineTitle(r.s.Prompt, 30), r.name)
+		fmt.Fprintf(&b, "\n  %s → %s", oneLineTitle(r.Session.Prompt, 30), r.Name)
 	}
 	if len(failed) > 0 {
 		fmt.Fprintf(&b, "\n%d 个失败，再执行一次 /title all 会重试：\n%s", len(failed), strings.Join(failed, "\n"))

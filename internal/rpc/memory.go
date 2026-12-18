@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -68,22 +69,13 @@ func (s *Server) memoryCommand(id json.RawMessage, method string, params json.Ra
 		if s.OrganizeMemory == nil || !s.b.Info().Available {
 			return nil, nil, errorf(CodeUnavailable, "当前不能整理记忆")
 		}
-		ctx, finish := s.begin()
-		go func() {
+		return s.runChore(id, "整理记忆", func(ctx context.Context) (any, *Error) {
 			report, err := s.OrganizeMemory(ctx, scope)
-			var rpcErr *Error
-			if ctx.Err() != nil {
-				rpcErr = errorf(CodeCancelled, "记忆整理已取消")
-			} else if err != nil {
-				rpcErr = errorf(CodeSettings, "%s", report.Summary(err))
+			if err != nil {
+				return nil, errorf(CodeSettings, "%s", report.Summary(err))
 			}
-			finish(func() {
-				if len(id) > 0 {
-					s.reply(id, map[string]string{"notice": report.Summary(nil)}, rpcErr)
-				}
-			})
-		}()
-		return pending{}, nil, nil
+			return map[string]string{"notice": report.Summary(nil)}, nil
+		})
 	default:
 		// 外部请求只接受当前层列出的文件名；尚未创建的索引也在列表中。
 		files, readErr := scope.Files()

@@ -52,7 +52,16 @@ export function submitter(actions: Actions) {
         break;
       }
       case "settings": actions.settings("appearance"); break;
-      case "tree": case "sessions": actions.sidebar(name); break;
+      case "resume": actions.sidebar("sessions"); break;
+      case "tree": case "sessions": case "archive": actions.sidebar(name); break;
+      case "title": case "tidy": {
+        if (args && (name !== "title" || args !== "all")) throw new Error("用法：/title、/title all 或 /tidy");
+        if (name === "tidy" && !window.confirm("让模型判断并归档当前目录未命名的短会话？可从归档区移回。")) return false;
+        const result = name === "title" ? await rpc.title(args === "all") : await rpc.tidy();
+        const failures = result.failed ?? [];
+        actions.notify(result.notice + (failures.length ? `，${failures.length} 项失败：${failures[0]}` : ""), !!failures.length);
+        break;
+      }
       case "theme": actions.theme(); break;
     }
     return true;
