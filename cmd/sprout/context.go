@@ -96,7 +96,7 @@ func (s contextStore) effective() string {
 }
 
 // contextParts 是 /context 分布里的类别，顺序与 tui.contextPartColors 对应。
-var contextParts = []string{"系统提示词", "AGENTS.md", "技能目录", "工具定义", "对话摘要", "用户消息", "助手回复", "思维链", "工具调用", "工具结果", "图片"}
+var contextParts = []string{"系统提示词", "AGENTS.md", "技能目录", "工具定义", "长期记忆", "对话摘要", "用户消息", "助手回复", "思维链", "工具调用", "工具结果", "图片"}
 
 // contextTopTools 是 /context 列出的最大工具定义个数。
 const contextTopTools = 5
@@ -115,7 +115,7 @@ func (s contextStore) Usage() tui.ContextReport {
 	for _, t := range u.Tools {
 		tools += t.Tokens
 	}
-	values := []int{max(u.System-instr-skill, 0), instr, skill, tools, u.Summary, u.User, u.Assistant, u.Reasoning, u.ToolCalls, u.ToolResults, u.Images}
+	values := []int{max(u.System-instr-skill, 0), instr, skill, tools, u.Memory, u.Summary, u.User, u.Assistant, u.Reasoning, u.ToolCalls, u.ToolResults, u.Images}
 	r := tui.ContextReport{
 		Model: a.sel.Ref(), ToolCount: len(u.Tools), Messages: u.Messages,
 		Estimated: u.Estimated, Current: u.Current, Window: u.Window, Budget: u.Budget,

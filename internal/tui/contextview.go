@@ -15,8 +15,8 @@ import (
 const ctxGridSide = 10
 
 // contextPartColors 与 ContextReport.Parts 的顺序一一对应：系统提示词、AGENTS.md、技能目录、工具定义、
-// 对话摘要、用户消息、助手回复、思维链、工具调用、工具结果、图片。只用 ANSI 基础色，跟随终端主题。
-var contextPartColors = []string{"8", "7", "13", "5", "3", "4", "6", "12", "11", "2", "14"}
+// 长期记忆、对话摘要、用户消息、助手回复、思维链、工具调用、工具结果、图片。只用 ANSI 基础色，跟随终端主题。
+var contextPartColors = []string{"8", "7", "13", "5", "10", "3", "4", "6", "12", "11", "2", "14"}
 
 var (
 	styCtxTitle   = lipgloss.NewStyle().Bold(true)

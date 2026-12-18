@@ -92,6 +92,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.PasteMsg:
+		if p := m.memoryPick; p != nil {
+			if p.editor != nil && m.popup == nil && m.ask == nil {
+				*p.editor, _ = p.editor.Update(msg)
+			}
+			return m, nil
+		}
 		if m.popup != nil || m.pluginPick != nil || m.cronPick != nil || m.pasteIntoBrowser(msg.Content) || m.pasteIntoSkills(msg.Content) {
 			return m, nil
 		}
@@ -269,6 +275,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	var cmd tea.Cmd
+	if p := m.memoryPick; p != nil && p.editor != nil {
+		*p.editor, cmd = p.editor.Update(msg)
+		return m, cmd
+	}
 	m.in, cmd = m.in.Update(msg)
 	return m, cmd
 }
@@ -299,6 +309,11 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if handled, cmd := m.mcpKey(k); handled { // MCP 面板同上
+		m.refresh()
+		return m, cmd
+	}
+	if m.memoryPick != nil {
+		cmd := m.memoryKey(k)
 		m.refresh()
 		return m, cmd
 	}

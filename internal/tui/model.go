@@ -15,6 +15,7 @@ import (
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/agent/memory"
 	"github.com/shumengya/sprout/internal/cron"
 )
 
@@ -145,6 +146,7 @@ type Options struct {
 	// Skills 提供 /skills 面板的读写操作；为 nil 时 /skills 不可用。
 	Skills        SkillPanel
 	ReloadPlugins func(id string, on bool) (string, error)
+	Memories      []memory.Scope
 	// Tools 提供 /tools 面板的工具开关；为 nil 时 /tools 只输出检测报告。
 	Tools ToolPanel
 	// Asks 是 MCP 服务端向用户要输入时的通道（表单或采样确认）。
@@ -198,6 +200,7 @@ type Model struct {
 	browser    *sessionBrowser // /resume 会话浏览器；同上
 	mcpPicker  *mcpPicker      // /mcp 服务端面板；同上
 	pluginPick *pluginPicker   // /plugins 轻量插件面板；同上
+	memoryPick *memoryPicker   // /memory 长期记忆面板；同上
 	skillPick  *skillPicker    // /skills 技能面板；同上
 	toolPick   *toolPicker     // /tools 工具面板；同上
 	treePick   *treePicker     // /tree 会话树面板；同上
@@ -426,6 +429,10 @@ func (m *Model) backgroundTools() int {
 
 // layout 按窗口尺寸重排各区域。
 func (m *Model) layout() {
+	if p := m.memoryPick; p != nil && p.editor != nil {
+		p.editor.SetWidth(max(m.w, 1))
+		p.editor.SetHeight(m.panelRows(15, 16))
+	}
 	m.in.SetWidth(max(m.w, 1)) // 也会按新宽度重算输入框的高度
 	m.vp.SetWidth(max(m.w, 1))
 	m.refresh()
@@ -467,6 +474,8 @@ func (m *Model) overlay() (string, bool) {
 		return m.mcpView(max(m.w, 1)), true
 	case m.pluginPick != nil:
 		return m.pluginView(max(m.w, 1)), true
+	case m.memoryPick != nil:
+		return m.memoryView(max(m.w, 1)), true
 	case m.skillPick != nil:
 		return m.skillView(max(m.w, 1)), true
 	case m.toolPick != nil:

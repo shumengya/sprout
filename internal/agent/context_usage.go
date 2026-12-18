@@ -9,6 +9,7 @@ import (
 // 口径与自动压缩判断用的 estimateRequest 相同，各项相加等于 Estimated。
 type ContextUsage struct {
 	System  int         // 系统提示词（含 AGENTS.md、技能目录，内核不区分）
+	Memory  int         // 记忆索引与使用说明
 	Summary int         // 压缩后的对话摘要，附在系统提示词后面
 	Tools   []ToolUsage // 每个工具定义的估算，从大到小
 	// 历史消息按内容分类。每条消息的固定开销计入它的角色：用户、助手回复或工具结果。
@@ -32,11 +33,23 @@ type ToolUsage struct {
 	Tokens int
 }
 
+// 每轮固定一份记忆快照；索引有变化时，上次服务端用量不再代表当前请求。
+func (a *Agent) refreshMemory(plan bool) {
+	if a.cfg.Memory != nil {
+		if text := a.cfg.Memory(plan); text != a.memory {
+			a.memory = text
+			a.resetCalibration()
+		}
+	}
+}
+
 // ContextUsage 统计当前历史在下一次请求里的占用。会等进行中的 Run 结束，界面应只在空闲时调用。
 func (a *Agent) ContextUsage() ContextUsage {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.refreshMemory(false)
 	u := ContextUsage{
+		Memory: estimateText(a.memory),
 		System: estimateText(a.cfg.System), Summary: estimateText(a.summary),
 		Messages: len(a.history), Window: a.ContextWindow(),
 	}
@@ -68,7 +81,7 @@ func (a *Agent) ContextUsage() ContextUsage {
 			u.Assistant += text
 		}
 	}
-	u.Estimated = u.System + u.Summary + a.specTokens + u.User + u.Assistant + u.Reasoning + u.ToolCalls + u.ToolResults + u.Images
+	u.Estimated = u.System + u.Memory + u.Summary + a.specTokens + u.User + u.Assistant + u.Reasoning + u.ToolCalls + u.ToolResults + u.Images
 	u.Current = a.requestTokens()
 	u.Budget = contextBudget(u.Window, a.cfg.MaxOutputTokens)
 	return u

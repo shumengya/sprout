@@ -38,9 +38,8 @@ const helpText = `快捷键
   /cron               管理定时任务；/cron daily 08:00 搜索 AI 新闻（需 /serve start）
   /model              打开模型选择器，切换后保留对话历史；/model 引用 直接切换
   /effort             调整思考程度（档位来自 models.jsonc）；/effort 档位 直接切换，生成中也能改，下次请求生效
-  /context            打开上下文占用面板（系统提示词、工具定义、消息、工具结果等各占多少，离压缩线还有多远），任意键关闭
-                      /context 256k、/context 1m 设全局上下文上限（k、m 按 1000 计），/context off 取消
-                      对所有模型生效，窗口比上限大的按上限算；记进 settings.jsonc，只影响自动压缩的时机和状态栏的占用比例
+  /context            查看提示词、记忆、工具、消息和压缩线，任意键关闭；/context 256k、/context 1m 设全局上限
+                      /context off 取消；k、m 按 1000 计。上限记进 settings.jsonc，只调小压缩窗口和状态栏分母
   /new                开始新会话（清空对话区和上下文，旧会话可用 /resume 找回）
   /tree               打开会话树：所有分支都在同一个会话里，选中某一轮从那里继续（Enter）或改问那一轮（e）
   /compact            把前面的对话总结成摘要，腾出上下文；/compact 说明 可以告诉模型摘要要特别保留什么，压缩中 Esc 取消
@@ -56,6 +55,7 @@ const helpText = `快捷键
   /tools              开关内置与外部工具（写回 tools.jsonc），查看模型、目录、MCP 服务端与技能
   /mcp                打开 MCP 面板，启用 / 停用服务端与单个工具，r 刷新重连
   /plugins            管理轻量插件，空格启停，Enter 查看详情，r 重载
+  /memory             查看、编辑、删除和启停全局与项目记忆
   /skills             打开技能面板，启用 / 停用单个技能，r 重新扫描技能目录
   /技能名 任务         直接触发一个技能（输入 / 会列出可触发的技能）；名字不是技能时按普通提问发送
   /install-sprout     把当前程序注册成全局 sprout 命令（新开的终端里生效）
@@ -147,6 +147,8 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 		m.mcpCmd()
 	case "/plugins":
 		m.pluginsCmd()
+	case "/memory":
+		m.memoryCmd()
 	case "/skills":
 		m.skillsCmd()
 	case "/think":

@@ -113,6 +113,7 @@ func (a *Agent) Compact(ctx context.Context, opts CompactOptions, sink event.Sin
 	}
 	t := &turn{a: a, ctx: ctx, out: event.Multi(sink, a.cfg.Recorder)}
 	t.initHooks(false)
+	a.refreshMemory(false)
 	before := a.requestTokens()
 	if err := t.compactHook(hook.PreCompact, "manual", ""); err != nil {
 		return err
@@ -191,7 +192,7 @@ func (a *Agent) calibrate(input int) int {
 
 // estimateRequest 是不借助服务端用量、纯靠估算得到的下一次请求输入 token。
 func (a *Agent) estimateRequest() int {
-	return estimateText(a.cfg.System) + estimateText(a.summary) + a.specTokens + estimateMessages(a.history)
+	return estimateText(a.cfg.System) + estimateText(a.memory) + estimateText(a.summary) + a.specTokens + estimateMessages(a.history)
 }
 
 // requestTokens 估算下一次请求的输入 token。

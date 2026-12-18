@@ -252,6 +252,7 @@ func runTUI(ap *app, resume string, stderr io.Writer) int {
 	opts.MCPReady = ap.mcpReady
 	opts.ApplyMCP = ap.applyMCP
 	opts.ReloadPlugins = ap.reloadPlugins
+	opts.Memories = ap.memories
 	if ap.ag != nil { // 不能直接赋值：nil 指针放进接口后接口本身不为 nil
 		opts.Runner = runnerFunc{ap}
 		opts.Subagents = ap.tasks

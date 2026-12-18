@@ -16,6 +16,7 @@ import (
 	"github.com/shumengya/sprout/internal/agent/event"
 	"github.com/shumengya/sprout/internal/agent/hook"
 	"github.com/shumengya/sprout/internal/agent/mcp"
+	"github.com/shumengya/sprout/internal/agent/memory"
 	"github.com/shumengya/sprout/internal/agent/platform"
 	"github.com/shumengya/sprout/internal/agent/session"
 	"github.com/shumengya/sprout/internal/agent/skills"
@@ -51,6 +52,7 @@ type env struct {
 
 // app 是装配好的运行时。ag 为 nil 表示当前不能对话，原因在 disabled 里。
 type app struct {
+	memories    []memory.Scope
 	dataDir     string
 	cwd         string
 	cfg         *config.File
@@ -279,6 +281,10 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 		mcpAuth: mcp.NewAuthStore(config.MCPAuthPath(dataDir)),
 		prompt:  prompt, instr: instr, skills: skillList, skillCfg: skillCfg, env: e, log: log, sel: sel, effort: effort,
 		contextLimit: contextLimit, statusline: statusline, modelsLoaded: stamp, modelsSeen: stamp,
+	}
+	a.memories = []memory.Scope{{Base: dataDir, Label: "全局"}}
+	if dir := projectDir(dataDir, e.cwd); dir != "" {
+		a.memories = append(a.memories, memory.Scope{Base: dir, Label: "项目"})
 	}
 	if e.interactive {
 		a.tasks = agent.NewSubagents(func() *agent.Agent { return a.ag })
@@ -552,7 +558,30 @@ func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, sys
 		prompts = nil
 		parent = a.rec
 	}
+	var access memory.Access
+	if reg != nil {
+		_, access.Read = reg.Get(config.ToolRead)
+		if agentID == "" {
+			_, access.Write = reg.Get(config.ToolWrite)
+			_, access.Edit = reg.Get(config.ToolEdit)
+			_, access.Delete = reg.Get(config.ToolDelete)
+		}
+	}
 	return agent.New(agent.Config{
+		Memory: func(plan bool) string {
+			current := access
+			if plan {
+				current = memory.Access{Read: access.Read}
+			} else if rec != nil && agentID == "" {
+				current.Session, _ = rec.HookIdentity()
+				current.Date = e.now().Format(time.DateOnly)
+			}
+			text, problems := memory.Prompt(a.memories, current)
+			for _, err := range problems {
+				log.Warn("加载长期记忆失败", "error", err)
+			}
+			return text
+		},
 		Prompts: prompts, Hooks: a.hooks, HookSession: &a.hookSession, HookMeta: func() hook.Meta {
 			meta := hook.Meta{Cwd: e.cwd, AgentID: agentID, AgentType: agentType}
 			if agentID != "" && rec != nil {

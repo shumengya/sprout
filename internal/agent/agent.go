@@ -26,6 +26,7 @@ type Config struct {
 	HookMeta        func() hook.Meta
 	Model           string
 	System          string
+	Memory          func(plan bool) string
 	Tools           *tool.Registry // 可为 nil，表示没有工具
 	PlanRead        tool.Tool      // 计划模式专用的只读实现，不从普通工具表按名字放行
 	MaxOutputTokens int
@@ -64,6 +65,7 @@ type Agent struct {
 	history    []Message
 	// summary 是更早对话被压缩后的摘要，每次请求都附在系统提示词后面。
 	summary string
+	memory  string
 	// 校准：服务端上一次报告的真实输入 token，以及当时的历史长度。之后只需估算新增的消息。
 	calibTokens int
 	calibLen    int
@@ -163,7 +165,7 @@ func (a *Agent) Restore(history []Message, summary string) {
 
 func (t *turn) request() Request {
 	a := t.a
-	system := a.cfg.System
+	system := a.cfg.System + a.memory
 	if a.summary != "" {
 		system += "\n\n## 之前对话的摘要\n以下是更早对话的摘要（原文已因篇幅被压缩），请把它当作已发生的事实：\n" + a.summary
 	}
@@ -213,6 +215,7 @@ func (a *Agent) Run(ctx context.Context, in Input, sink event.Sink) (err error) 
 		a.resetCalibration()
 	}
 
+	a.refreshMemory(in.PlanID != "")
 	out := event.Multi(sink, a.cfg.Recorder)
 	if in.Subagents != nil {
 		a.deliver(in.Subagents.bg, out)

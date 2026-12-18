@@ -40,6 +40,7 @@ var slashCommands = []slashCommand{
 	{"/tools", "", "启用 / 停用工具（含内置工具），查看检测结果"},
 	{"/mcp", "", "管理 MCP 服务端与工具开关"},
 	{"/plugins", "", "管理轻量插件、查看详情与重载"},
+	{"/memory", "", "查看、编辑和启停全局与项目记忆"},
 	{"/skills", "", "管理技能开关、重新扫描技能目录"},
 	{"/mouse", "", "开关鼠标上报"},
 	{"/install-sprout", "", "把当前程序注册成全局 sprout 命令"},
@@ -87,7 +88,7 @@ func (m *Model) syncSuggest() {
 }
 
 func (m *Model) panelOpen() bool {
-	return m.picker != nil || m.effort != nil || m.ctxPanel != nil || m.browser != nil || m.mcpPicker != nil || m.pluginPick != nil || m.skillPick != nil || m.toolPick != nil || m.treePick != nil || m.cronPick != nil || m.ask != nil || m.popup != nil
+	return m.picker != nil || m.effort != nil || m.ctxPanel != nil || m.browser != nil || m.mcpPicker != nil || m.pluginPick != nil || m.memoryPick != nil || m.skillPick != nil || m.toolPick != nil || m.treePick != nil || m.cronPick != nil || m.ask != nil || m.popup != nil
 }
 
 // suggestionsFor 计算输入 v 的候选。只在单行、以 / 开头时补全：
