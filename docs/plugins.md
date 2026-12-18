@@ -1,57 +1,75 @@
-# 插件系统规划
+# Sprout 插件
 
-**状态：插件加载与管理仍为规划；独立的 [hooks.jsonc](hooks.md) 已实现。** 只支持两种插件：轻量包组合已有能力，Wasm 插件通过宿主接口改变 Agent 的工作流程。共用清单、管理入口和事件语义，不提供常驻 JSON-RPC 插件进程，也不内嵌 JavaScript 或 Lua 解释器。
+**轻量插件 `bundle` 已实现，深度插件 `wasm` 仍在规划。** 轻量插件是一个文件夹，按需组合 Hook、MCP、Prompt、Skill 和自定义子代理。无需 SDK、插件市场或额外运行时。
 
-## 1. 怎么选
+## 1. 直接试用
 
-| 需求 | 轻量包 `bundle` | 深度插件 `wasm` |
-| --- | --- | --- |
-| 交付内容 | Hook、MCP、Prompt、Skill，任选组合 | 清单和 Rust 或标准 Go 编译的 `.wasm` |
-| 工具来源 | 引用 MCP 服务提供的工具 | 实现并注册自定义工具 |
-| 参与执行 | 指定事件触发一次命令，返回结构化结果 | 模块订阅相同事件，并可主动调用宿主接口 |
-| 状态 | Sprout 不为命令保持进程状态 | 会话内保留实例，跨轮维护工作流状态 |
-| 典型用途 | 项目规范、自动检查、团队技能包 | 自定义上下文策略、多代理编排、交互式工作流 |
+把 [code-review 示例](../examples/plugins/code-review) 整个目录复制到以下任一位置：
 
-例如做代码审查：若只是 `/review:check` 展开审查提示、按需查阅 Skill、调用 MCP 获取变更、编辑后执行检查，用轻量包即可。若要根据变更动态拆分任务、跨轮跟踪多个子代理、合并结果并展示进度，则用 Wasm。区分两者的关键是**是否需要主动调用宿主能力并管理执行状态**。
+- 全局：`<数据目录>/plugins/code-review/`（`sprout datadir` 查看数据目录）。
+- 项目：`<工作目录>/.sprout/plugins/code-review/`（只认启动目录，不向上查找）。
 
-## 2. 同一套安装与管理方式
+启动 Sprout 或在 TUI 输入 `/plugins` 按 `r`，然后发送 `/code-review:check 检查当前改动`。示例只用了 Prompt、Skill 和 Agent，无需额外脚本或 MCP 服务。
+
+**默认信任并启用**，包括项目自带的 Hook 和已开启的 MCP 服务。命令使用当前用户的权限和环境。只扫描 `plugins/` 的直接子目录，按清单 ID 识别，与文件夹名字无关。项目同 ID 整包优先，停用项目包时不回退到全局包；同一层 ID 重复时使用目录名排序靠前的一份并提示。项目目录与数据目录重合时只加载一次。
+
+## 2. 目录约定
 
 ```text
-plugins/
-├── review/
-│   ├── plugin.jsonc       # kind: bundle
-│   ├── hooks/
-│   ├── mcp.jsonc
-│   ├── prompts/check.md
-│   └── skills/review/SKILL.md
-└── orchestrator/
-    ├── plugin.jsonc       # kind: wasm，entry: ./plugin.wasm
-    └── plugin.wasm
+code-review/
+├── plugin.jsonc             # 必需
+├── hooks.jsonc
+├── mcp.jsonc
+├── prompts/check.md
+├── skills/checklist/SKILL.md
+├── agents/reviewer.md
+├── scripts/                 # 脚本，由 Hook 或 MCP 引用
+└── assets/                  # 静态资源，不自动执行
 ```
 
-- 在 `<数据目录>/plugins` 和 `<工作目录>/.sprout/plugins` 发现插件。`plugin.jsonc` 声明 ID、版本、接口版本和唯一类型；入口路径相对插件根目录。类型互斥，不把 Wasm 当作轻量包的另一种 Hook 命令。
-- `plugins.jsonc` 记录本地注册、启停和配置。发现不等于启用；仓库自带配置不能自行启用可执行内容，也不能凭同名 ID 沿用全局插件的启用状态。
-- `/plugins` 显示来源、类型、贡献项和加载错误，支持启停、重载；状态栏显示已启用数量。启用时合并到运行时注册表，禁用时撤销，不往用户现有的 MCP、技能等配置里复制条目。
-- 新任务在安全点采用新版本。跨轮后台子代理仍使用启动时的实例和资源，最后一个使用者退出后再释放，避免重载中断任务。会话结束时取消关联调用并回收资源。
+`plugin.jsonc` 只需要 `id` 和 `kind`。ID 最长 32 字符，首字符为英文字母或数字，其余还可用 `-`、`_`。其余字段用于展示：
 
-## 3. 轻量包：只组合四类内容
+```jsonc
+{
+  "id": "code-review",
+  "kind": "bundle",
+  "name": "代码审查",
+  "version": "1.0.0",
+  "description": "检查当前改动",
+  "author": "团队名称"
+}
+```
 
-- **Hook**：每次触发运行一个短命命令，标准输入接收 JSON，标准输出返回 JSON，诊断写到标准错误。不提供常驻插件协议。命令使用本机进程权限，不是沙箱。
-- **MCP**：复用现有 MCP 客户端、连接管理和工具命名规则。MCP 服务可以按原协议常驻，但不能以此获得插件宿主接口。
-- **Prompt**：Markdown 提示词模板，用户通过 `/插件ID:命令名` 显式调用，参数作为文本传入，不当成命令执行。
-- **Skill**：复用已有技能发现和按需读取机制，不把完整技能正文永久注入提示词。
+| 组件 | 加载与调用 |
+| --- | --- |
+| Prompt | `prompts/*.md` 的文件名去掉扩展名即命令名。`/code-review:check 参数` 将正文中的 `$ARGUMENTS` 替换为参数原文；没有占位符则另起一段追加。仅展开一次，不执行参数。展开后才进入 `UserPromptSubmit` 和会话历史。 |
+| [Skill](skills.md) | `skills/` 自动发现并按需读取。模型看到 `code-review:checklist`；TUI 可手动输入 `/code-review:checklist 任务`。同包 Prompt 与 Skill 不可重名。 |
+| [Agent](subagents.md) | `agents/*.md` 沿用子代理定义格式。主代理通过 `agent` 工具的 `agent` 参数指定 `code-review:reviewer`，不增加嵌套层数。 |
+| [Hook](hooks.md) | 根目录 `hooks.jsonc`。同一事件先执行独立全局、项目配置，再按插件 ID 排序执行插件规则，沿用原有分组、拦截和改写语义。带 `args` 的命令从插件根目录启动；shell 命令仍在项目工作目录运行。 |
+| [MCP](mcp.md) | 根目录 `mcp.jsonc` 的 `servers` 配置沿用 `enable` 开关。服务端名为 `插件ID:服务端名`，工具名沿用 MCP 原有规则。支持 `sprout mcp login code-review:git`。stdio 的 `cwd` 默认是插件根目录，相对路径也按此解析。 |
 
-不打包 `agents/*.md` 或 `tools.jsonc`。已有独立子代理和外部命令工具配置继续可用，不受插件系统影响。
+插件 Hook 和本地 MCP 进程额外获得两个环境变量，不改动宿主进程的环境：
 
-## 4. 两种插件共用的 Hook 规则
+- `SPROUT_PLUGIN_ROOT`：插件根目录，放脚本和资源。MCP 的 `args` 可写 `"${SPROUT_PLUGIN_ROOT}/scripts/server.js"`。
+- `SPROUT_PLUGIN_DATA`：当前层的 `plugin-data/<插件ID>/`，与 `plugins/` 同级。更新或移除插件文件夹不会清除此处的数据。项目层有本地运行数据时可将 `.sprout/plugin-data/` 加入 `.gitignore`。
 
-未来两种插件复用[独立 Hook 的事件与决策](hooks.md)。例如，`UserPromptSubmit` 可拒绝输入或补充上下文，`PreToolUse` 可拒绝调用或替换参数，`PostToolUse` / `PostToolUseFailure` 可追加反馈，`Stop` / `SubagentStop` 可要求继续。不能追改已经写入的历史。
+## 3. 启停与重载
 
-- 观察事件复用现有事件分发；拦截和改写走执行前的同步接口。按稳定的插件 ID 和包内声明顺序串行改写，后一个接收前一个的结果。拒绝后停止该次调用，仍写入匹配原调用 ID 的工具结果。
-- 事件携带会话、轮次及适用的工具调用或子代理标识。超时、异常、非法输出要能定位到插件；观察失败不打断对话，决策失败终止本次受影响的操作并说明原因。取消向下传递，禁止插件重复触发自身形成循环。
-- 内核只传结构化数据，不暴露 API Key、OAuth 令牌或内部对象。TUI、WebUI、CLI、RPC 共用执行语义，不要求每个入口具备相同的显示能力。
+TUI `/plugins`：`↑↓` 选择、`空格` 启停、`Enter` 展开详情、`r` 重新扫描和加载、`Esc` 关闭。状态栏显示已加载数/发现数，没有插件时显示 `—`。启停和重载保留当前对话；有跨轮子代理运行时等它结束再操作。重载重新连接插件 MCP，不重连独立服务端，不回放已发生的会话事件。
 
-## 5. Wasm：先验证双语言，再扩大宿主接口
+首次改开关时，在对应的 `<数据目录>/plugins.jsonc` 或 `<工作目录>/.sprout/plugins.jsonc` 中记录，例如：
+
+```jsonc
+{
+  "code-review": false // 停用整个包
+}
+```
+
+组件只在内存中合并，不复制到独立的 `skills.jsonc`、`hooks.jsonc` 或 `mcp.jsonc`。插件技能和服务端由 `/plugins` 统一启停。修改包内文件后按 `r` 或重启；卸载时移除插件文件夹后同样重载。TUI、CLI、RPC 和 WebUI 共用运行时；管理面板和手动技能触发是 TUI 功能。
+
+## 4. Wasm 插件规划
+
+Wasm 插件用于需要主动调用宿主能力和跨轮维护状态的场景，例如动态拆分审查任务、跟踪多个子代理并合并进度。它将复用轻量包的管理入口和 Hook 事件，不新增常驻 JSON-RPC 插件协议，也不内嵌 JavaScript 或 Lua 解释器。
 
 目标是使用**标准 Go 工具链和 Rust 工具链**各自编译模块，不要求 Go 开发者改用 TinyGo。候选宿主为纯 Go 的 `wazero`，保持 Sprout 单二进制、无 CGO 和 Termux 可编译。先验证 WASI Preview 1 路线（Go `wasip1/wasm`、Rust `wasm32-wasip1`），不预设任意 `.wasm` 文件都能直接加载。
 
@@ -60,11 +78,3 @@ plugins/
 3. **界面反馈**：通过结构化通知、进度和状态栏数据展示工作流；不直接注入终端控制序列、HTML 或前端脚本。没有对应组件的入口退化为文本或事件。
 
 模块只获得宿主显式提供的接口，不默认继承宿主环境变量和整个文件系统。限制实例内存与单次执行时间；实例异常时隔离故障并回收资源。Wasm 模块自身的隔离不代表它请求宿主执行的工具也在沙箱中。
-
-## 6. 交付顺序与验收
-
-| 顺序 | 交付 | 能实际验证的结果 |
-| --- | --- | --- |
-| 1 | 共用管理与轻量包 | 启用一个审查包后四类内容一起生效；禁用后全部撤销，原配置不变；拒绝工具调用后仍可正常继续对话。 |
-| 2 | Wasm 最小运行时与双语言示例 | 分别加载 Rust、标准 Go 编译的示例，通过同一组输入输出测试；模块超时、崩溃或版本不匹配不拖垮宿主。 |
-| 3 | Wasm 深度宿主接口 | 一个插件注册审查工具、调整上下文、跨轮编排子代理并反馈进度；取消、计费、重载与会话隔离可验证。 |

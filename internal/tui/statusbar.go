@@ -14,18 +14,17 @@ import (
 //
 //	路径 … | 对话轮次 N | 耗时 … | 内存 N% · MB | CPU N% · 负载 N.NN
 //	输入 … | 输出 … | 缓存 读/写 · 命中率 | 花费 — | 上下文 N%/窗口 | 模型 … | 思考强度 …
-//	状态 … | 速度 N token/s | 压缩 N | MCP … | 插件 — | 技能 … | 工具 N | Git 分支 ↑ahead +新增~修改-删除
+//	状态 … | 速度 N token/s | 压缩 N | MCP … | 插件 … | 技能 … | 工具 N | Git 分支 ↑ahead +新增~修改-删除
 //
 // 显示哪些项、在第几行、什么颜色由 statusline.jsonc 决定（见 statusline.go）；
 // 一项在当前没有数据时整项不显示（还没采样、没回答过、不在 git 仓库里），
 // 而“有数据但值为零”照常显示——那两项在配置里看得见差别。
 // 耗时和速度是例外：还没有数据时照样占位、值写成 placeholder，免得状态栏随着第一次回答左右跳动。
-// 插件还没有实现，固定显示 placeholder。
 
 // infoRows 是默认布局下状态栏占的行数；自定义布局可能更少，实际行数以 infoLines 为准。
 const infoRows = 3
 
-// placeholder 是尚未实现的功能在状态栏里显示的值。
+// placeholder 是当前没有数据时的占位符。
 const placeholder = "—"
 
 // Resources 是整机的内存和 CPU 占用百分比（0-100）；负数表示读不到（平台不支持、没有权限，
@@ -405,6 +404,8 @@ func (m *Model) statusName() string {
 	switch {
 	case m.resuming:
 		return "恢复会话"
+	case m.pluginPick != nil && m.pluginPick.busy != "":
+		return "重载插件"
 	case m.switching:
 		return "切换模型"
 	}

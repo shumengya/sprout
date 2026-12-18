@@ -79,7 +79,8 @@ type Info struct {
 	// MCP 是已配置的 MCP 服务端；没有配置任何服务端时为空，状态栏显示占位符。
 	MCP []MCPServerInfo
 	// Skills 是已安装的技能。为空表示没有安装技能，状态栏显示占位符。
-	Skills []SkillInfo
+	Skills  []SkillInfo
+	Plugins []PluginInfo
 	// Vision 表示当前模型支持图片输入；为 false 时仍可附加图片，但会提示会被省略。
 	Vision bool
 	// Effort 是当前思考档位；为空表示当前模型没有声明 effort，信息栏不显示。
@@ -142,7 +143,8 @@ type Options struct {
 	// MCP 提供 /mcp 面板的读写操作；为 nil 时 /mcp 不可用。
 	MCP MCPPanel
 	// Skills 提供 /skills 面板的读写操作；为 nil 时 /skills 不可用。
-	Skills SkillPanel
+	Skills        SkillPanel
+	ReloadPlugins func(id string, on bool) (string, error)
 	// Tools 提供 /tools 面板的工具开关；为 nil 时 /tools 只输出检测报告。
 	Tools ToolPanel
 	// Asks 是 MCP 服务端向用户要输入时的通道（表单或采样确认）。
@@ -188,21 +190,22 @@ type Model struct {
 	scrollGen    int
 	unseen       bool // 暂停跟随期间是否有新内容到达
 
-	showThink bool            // 是否展开思维链全文（/think 切换）
-	mouse     bool            // 是否开启鼠标上报（/mouse 切换）；开启后滚轮可滚动，但终端自带的拖选需要按住 Shift
-	picker    *picker         // /model 选择器；非 nil 时替换输入框，接管按键
-	effort    *effortPicker   // /effort 档位条；同上
-	ctxPanel  *ContextReport  // /context 的上下文占用面板；同上
-	browser   *sessionBrowser // /resume 会话浏览器；同上
-	mcpPicker *mcpPicker      // /mcp 服务端面板；同上
-	skillPick *skillPicker    // /skills 技能面板；同上
-	toolPick  *toolPicker     // /tools 工具面板；同上
-	treePick  *treePicker     // /tree 会话树面板；同上
-	cronPick  *cronPicker     // /cron 可以在普通对话中查看，不能挡住 MCP 请求
-	popup     *popup          // 确认弹窗：盖在对话区上，打开时独占键盘与鼠标（MCP 输入请求除外）
-	ask       *askState       // MCP 服务端请求输入时的表单；同上，优先级最高
-	askQueue  []*Ask          // 已到达但还没轮到的请求，按先后顺序作答
-	sug       suggestState    // 输入 / 开头时输入框上方的命令候选
+	showThink  bool            // 是否展开思维链全文（/think 切换）
+	mouse      bool            // 是否开启鼠标上报（/mouse 切换）；开启后滚轮可滚动，但终端自带的拖选需要按住 Shift
+	picker     *picker         // /model 选择器；非 nil 时替换输入框，接管按键
+	effort     *effortPicker   // /effort 档位条；同上
+	ctxPanel   *ContextReport  // /context 的上下文占用面板；同上
+	browser    *sessionBrowser // /resume 会话浏览器；同上
+	mcpPicker  *mcpPicker      // /mcp 服务端面板；同上
+	pluginPick *pluginPicker   // /plugins 轻量插件面板；同上
+	skillPick  *skillPicker    // /skills 技能面板；同上
+	toolPick   *toolPicker     // /tools 工具面板；同上
+	treePick   *treePicker     // /tree 会话树面板；同上
+	cronPick   *cronPicker     // /cron 可以在普通对话中查看，不能挡住 MCP 请求
+	popup      *popup          // 确认弹窗：盖在对话区上，打开时独占键盘与鼠标（MCP 输入请求除外）
+	ask        *askState       // MCP 服务端请求输入时的表单；同上，优先级最高
+	askQueue   []*Ask          // 已到达但还没轮到的请求，按先后顺序作答
+	sug        suggestState    // 输入 / 开头时输入框上方的命令候选
 
 	running    bool
 	resuming   bool      // 正在恢复会话：此时不能发送，否则新提问会和恢复的历史交错
@@ -462,6 +465,8 @@ func (m *Model) overlay() (string, bool) {
 		return m.browserView(max(m.w, 1)), true
 	case m.mcpPicker != nil:
 		return m.mcpView(max(m.w, 1)), true
+	case m.pluginPick != nil:
+		return m.pluginView(max(m.w, 1)), true
 	case m.skillPick != nil:
 		return m.skillView(max(m.w, 1)), true
 	case m.toolPick != nil:

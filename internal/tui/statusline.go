@@ -156,7 +156,7 @@ var statusDefs = map[string]statusDef{
 	statusSpeed:   {3, "159", func(m *Model) (seg, bool) { return seg{label: statusSpeed, value: m.speedValue()}, true }},
 	statusCompact: {3, "117", func(m *Model) (seg, bool) { return seg{label: statusCompact, value: fmt.Sprint(m.compactions)}, true }},
 	statusMCP:     {3, "37", func(m *Model) (seg, bool) { return seg{label: statusMCP, value: m.mcpSegValue()}, true }},
-	statusPlugins: {3, "168", func(m *Model) (seg, bool) { return seg{label: statusPlugins, value: placeholder}, true }},
+	statusPlugins: {3, "168", func(m *Model) (seg, bool) { return seg{label: statusPlugins, value: m.pluginCount()}, true }},
 	statusSkills:  {3, "105", func(m *Model) (seg, bool) { return seg{label: statusSkills, value: m.skillsSegValue()}, true }},
 	statusTools: {3, "215", func(m *Model) (seg, bool) {
 		return seg{label: statusTools, value: fmt.Sprint(len(m.opts.Info.Tools))}, true

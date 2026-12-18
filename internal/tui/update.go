@@ -92,7 +92,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.PasteMsg:
-		if m.popup != nil || m.cronPick != nil || m.pasteIntoBrowser(msg.Content) || m.pasteIntoSkills(msg.Content) {
+		if m.popup != nil || m.pluginPick != nil || m.cronPick != nil || m.pasteIntoBrowser(msg.Content) || m.pasteIntoSkills(msg.Content) {
 			return m, nil
 		}
 		// 剪贴板里只有图片时，有的终端拦下 Ctrl+V 后送来一次空粘贴：这时去读剪贴板里的图片。
@@ -200,6 +200,15 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refresh()
 		return m, nil
 
+	case pluginDoneMsg:
+		m.switching = false
+		if msg.err == nil {
+			m.mcpDone = m.opts.ApplyMCP != nil
+		}
+		m.pluginPick.busy = ""
+		m.pluginPick.note.fromErr(msg.notice, msg.err)
+		m.refresh()
+		return m, nil
 	case skillDoneMsg:
 		m.onSkillDone(msg)
 		m.refresh()
@@ -290,6 +299,11 @@ func (m *Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if handled, cmd := m.mcpKey(k); handled { // MCP 面板同上
+		m.refresh()
+		return m, cmd
+	}
+	if m.pluginPick != nil {
+		cmd := m.pluginKey(k)
 		m.refresh()
 		return m, cmd
 	}
@@ -418,6 +432,14 @@ func (m *Model) sendMessage(text string) tea.Cmd {
 	e := &entry{kind: kindUser, text: text, images: imageListMarks(in.Images)}
 	if skillName != "" {
 		notes = append(notes, "已手动触发技能 "+skillName)
+	} else if strings.HasPrefix(text, "/") {
+		name, _, _ := strings.Cut(text[1:], " ")
+		for _, p := range m.opts.Info.Plugins {
+			if slices.Contains(p.Prompts, name) {
+				notes = append(notes, "已使用插件提示词 "+name)
+				break
+			}
+		}
 	}
 	if len(skipped) > 0 {
 		notes = append(notes, "有图片没能附加：\n  "+strings.Join(skipped, "\n  "))
@@ -516,7 +538,7 @@ func (m *Model) startQueued() tea.Cmd {
 	if m.busy() || len(m.outbox) == 0 {
 		return nil
 	}
-	// 仅在新开一轮时合并连续的纯文字，图片和技能保持各自的消息边界。
+	// 仅在新开一轮时合并连续的纯文字，图片、技能和插件提示词保持各自的消息边界。
 	var texts []string
 	for _, d := range m.outbox {
 		if len(d.entry.images) > 0 || len(d.notes) > 0 {

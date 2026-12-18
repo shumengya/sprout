@@ -57,6 +57,8 @@ type app struct {
 	tools       *config.ToolsFile // /tools 面板会在后台换掉它，由 mu 保护；读用 toolsFile
 	mcpCfg      *config.MCPFile
 	hooks       hook.Set
+	baseHooks   hook.Set
+	plugins     pluginSet
 	hookSession hook.Session
 	prompt      *agent.PromptTemplate // SYSTEMPROMPT.md；切模型、/new 时按同一份模板重新渲染
 	instr       []agent.Instruction   // AGENTS.md：启动时读一次，切模型时按同一份重新拼接
@@ -200,12 +202,17 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 		log.Info("已加载技能", "name", sk.Name, "source", string(sk.Source), "path", sk.Path)
 	}
 
-	// mcp.jsonc（数据目录一份，项目 .sprout 里可再有一份）里的服务端是可选扩展：
+	plugins, pluginProblems, err := loadPlugins(dataDir, e.cwd, shells)
+	if err != nil {
+		return nil, err
+	}
+
 	// 缺文件视为没有，单个服务端连不上只记提示。
 	mcpCfg, err := loadMCPConfig(dataDir, e.cwd)
 	if err != nil {
 		return nil, err
 	}
+	plugins.mergeMCP(mcpCfg)
 
 	// statusline.jsonc 决定状态栏显示哪些项、在第几行、什么颜色。
 	// 缺失或为空时写模板；项目名写错是配置问题，这里只提示并退回默认布局，不挡住启动。
@@ -267,7 +274,7 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 	}
 
 	a := &app{
-		dataDir: dataDir, cwd: e.cwd, cfg: cfg, tools: toolsCfg, mcpCfg: mcpCfg, hooks: hooks,
+		dataDir: dataDir, cwd: e.cwd, cfg: cfg, tools: toolsCfg, mcpCfg: mcpCfg, baseHooks: hooks,
 		mcpTools: mcp.LoadTools(config.MCPToolsPath(dataDir)), mcpChanged: make(chan struct{}, 1),
 		mcpAuth: mcp.NewAuthStore(config.MCPAuthPath(dataDir)),
 		prompt:  prompt, instr: instr, skills: skillList, skillCfg: skillCfg, env: e, log: log, sel: sel, effort: effort,
@@ -282,6 +289,7 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 	a.notices = append(a.notices, cleanNotices...)
 	a.notices = append(a.notices, instrProblems...)
 	a.notices = append(a.notices, skillProblems...)
+	a.notices = append(a.notices, pluginProblems...)
 	subs, subagentProblems := loadSubagents(dataDir, e.cwd, cfg)
 	a.subagents = subs
 	a.notices = append(a.notices, subagentProblems...)
@@ -294,8 +302,9 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 		Model: sel.ModelName, Provider: sel.ProviderName + "，" + sel.Provider.Protocol,
 		Cwd: e.cwd, DataDir: dataDir, Vision: sel.Model.SupportsVision(), Effort: effortLabel(sel, effort),
 		ContextWindow: a.contextWindow(sel), Price: tuiPrice(sel.Model.Price),
-		Skills: skillInfos(skillList, skillCfg),
 	}
+	a.installPlugins(plugins)
+	a.info.Skills = a.skillInfosLocked()
 	// 模型不支持工具时连 MCP 没有意义：那些工具注册了也发不下去。
 	// 连接放到后台：服务端在网络那头，等它们就绪要几秒，界面不该陪着等。
 	// 只要配置里有服务端就建集合，哪怕一个都没启用——/mcp 面板要把它们列出来供用户打开。
@@ -425,7 +434,7 @@ func (a *app) registerTools(shells platform.Shells, e env) (*tool.Registry, erro
 			}
 		case config.ToolAgent:
 			// 子代理的工具表在每次调用时才从 reg 里筛：之后注册的外部工具和 MCP 工具同样能交给它。
-			t := subagent.New(reg, a.subagents, a.spawnSubagent)
+			t := subagent.New(reg, slices.Concat(a.subagents, a.plugins.agents), a.spawnSubagent)
 			if err := add(t, "内置  委派子代理："+strings.Join(t.Names(), "、")); err != nil {
 				return nil, err
 			}
@@ -538,11 +547,13 @@ func (a *app) newAgent(sel config.Selection, key string, reg *tool.Registry, sys
 	}
 	// 子代理关联父会话。主记录器可能因 /new 或恢复而换文件，只在本轮开始时读取一次。
 	parent := rec
+	prompts := a.plugins.prompts
 	if agentID != "" {
+		prompts = nil
 		parent = a.rec
 	}
 	return agent.New(agent.Config{
-		Hooks: a.hooks, HookSession: &a.hookSession, HookMeta: func() hook.Meta {
+		Prompts: prompts, Hooks: a.hooks, HookSession: &a.hookSession, HookMeta: func() hook.Meta {
 			meta := hook.Meta{Cwd: e.cwd, AgentID: agentID, AgentType: agentType}
 			if agentID != "" && rec != nil {
 				meta.AgentTranscript = rec.Path()

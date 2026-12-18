@@ -40,6 +40,17 @@ func (t *turn) initHooks(plan bool) {
 
 // 先检查后写入事件和历史，防止拒绝的原文或图片在下一轮被重新发出。
 func (t *turn) submit(msg *Input) error {
+	if len(t.a.cfg.Prompts) > 0 && strings.HasPrefix(msg.Text, "/") {
+		name, args, _ := strings.Cut(msg.Text[1:], " ")
+		if text, ok := t.a.cfg.Prompts[name]; ok {
+			if strings.Contains(text, "$ARGUMENTS") {
+				text = strings.ReplaceAll(text, "$ARGUMENTS", args)
+			} else if args != "" {
+				text += "\n\n" + args
+			}
+			msg.Text = text
+		}
+	}
 	if t.hookMeta.AgentID != "" || len(t.a.cfg.Hooks[hook.UserPromptSubmit]) == 0 {
 		return nil
 	}

@@ -58,6 +58,7 @@
 | `resume` | `Attach` / `NoteModelChange` | `provider`、`model`、`tools`；仅审计 |
 
 - `exit_code` 不省略，因为 0 是有意义的值。
+- [插件提示词](plugins.md) 按展开后的文本写入 `user` 或 `user_queued`，恢复时不重新解析命令。
 - `user`、`user_queued` 和 `tool` 的 `images` 格式相同，每项为 `{file, media_type, bytes, name?, source?}`。`file` 是相对会话目录的路径（如 `20261116-101500_ab12cd34.images/0123456789abcdef.png`），文件名取内容 SHA-256 的前 8 字节加扩展名，同一张图重复发只存一份。JSONL 里不内联 base64。
 - `native` 是 `{protocol, model, data}`，`data` 是该协议的原始 JSON，内核不解析。
 - `message.delta`、`reasoning.delta`、`tool.requested` 不落盘。内层不是 `usage` 的 `subagent` 也不落进主会话，子代理的完整过程在它自己的记录文件里。

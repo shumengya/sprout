@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 
 	"github.com/shumengya/sprout/internal/agent/config"
 	"github.com/shumengya/sprout/internal/agent/mcp"
@@ -20,6 +21,23 @@ func runMCPAuth(dataDir, cwd, action, name string, getenv func(string) string, h
 	if err != nil {
 		fmt.Fprintln(stderr, "错误:", err)
 		return cli.ExitError
+	}
+	if id, _, plugin := strings.Cut(name, ":"); plugin {
+		list, _, err := config.DiscoverPlugins(dataDir, projectDir(dataDir, cwd))
+		if err != nil {
+			fmt.Fprintln(stderr, "错误:", err)
+			return cli.ExitError
+		}
+		for _, p := range list {
+			if p.ID == id && p.Enabled {
+				f.Servers, err = pluginServers(p)
+				if err != nil {
+					fmt.Fprintln(stderr, "错误:", err)
+					return cli.ExitError
+				}
+				break
+			}
+		}
 	}
 	srv, ok := f.Servers[name]
 	if !ok {

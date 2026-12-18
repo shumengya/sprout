@@ -44,6 +44,7 @@ const (
 	SourceProject Source = "项目"
 	SourceUser    Source = "用户"
 	SourceExtra   Source = "自定义"
+	SourcePlugin  Source = "插件"
 )
 
 // Root 是一处技能目录（其下每个含 SKILL.md 的子目录算一个技能）。

@@ -55,6 +55,7 @@ const helpText = `快捷键
   /mouse              开关鼠标上报（滚轮、对话区与输入框的拖选复制；关闭后改用终端自带的选中）
   /tools              开关内置与外部工具（写回 tools.jsonc），查看模型、目录、MCP 服务端与技能
   /mcp                打开 MCP 面板，启用 / 停用服务端与单个工具，r 刷新重连
+  /plugins            管理轻量插件，空格启停，Enter 查看详情，r 重载
   /skills             打开技能面板，启用 / 停用单个技能，r 重新扫描技能目录
   /技能名 任务         直接触发一个技能（输入 / 会列出可触发的技能）；名字不是技能时按普通提问发送
   /install-sprout     把当前程序注册成全局 sprout 命令（新开的终端里生效）
@@ -144,6 +145,8 @@ func (m *Model) slash(text string) (handled bool, cmd tea.Cmd) {
 		m.toolsCmd()
 	case "/mcp":
 		m.mcpCmd()
+	case "/plugins":
+		m.pluginsCmd()
 	case "/skills":
 		m.skillsCmd()
 	case "/think":

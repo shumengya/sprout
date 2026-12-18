@@ -39,6 +39,7 @@ var slashCommands = []slashCommand{
 	{"/image", "[路径|clear]", "附加图片到下一条消息"},
 	{"/tools", "", "启用 / 停用工具（含内置工具），查看检测结果"},
 	{"/mcp", "", "管理 MCP 服务端与工具开关"},
+	{"/plugins", "", "管理轻量插件、查看详情与重载"},
 	{"/skills", "", "管理技能开关、重新扫描技能目录"},
 	{"/mouse", "", "开关鼠标上报"},
 	{"/install-sprout", "", "把当前程序注册成全局 sprout 命令"},
@@ -86,7 +87,7 @@ func (m *Model) syncSuggest() {
 }
 
 func (m *Model) panelOpen() bool {
-	return m.picker != nil || m.effort != nil || m.ctxPanel != nil || m.browser != nil || m.mcpPicker != nil || m.skillPick != nil || m.toolPick != nil || m.treePick != nil || m.cronPick != nil || m.ask != nil || m.popup != nil
+	return m.picker != nil || m.effort != nil || m.ctxPanel != nil || m.browser != nil || m.mcpPicker != nil || m.pluginPick != nil || m.skillPick != nil || m.toolPick != nil || m.treePick != nil || m.cronPick != nil || m.ask != nil || m.popup != nil
 }
 
 // suggestionsFor 计算输入 v 的候选。只在单行、以 / 开头时补全：
@@ -111,6 +112,14 @@ func (m *Model) suggestionsFor(v string) ([]suggestion, string) {
 		}
 		// 技能排在命令后面：/技能名 也能手动触发（见 skillInvocation）。
 		// 与内置命令同名的技能不会被选到，提交时命令优先。
+		for _, p := range m.opts.Info.Plugins {
+			for _, prompt := range p.Prompts {
+				cmd := "/" + prompt
+				if strings.HasPrefix(strings.ToLower(cmd), low) {
+					out = append(out, suggestion{value: cmd + " ", label: cmd, hint: "[参数]", desc: "插件提示词 · " + p.Name})
+				}
+			}
+		}
 		out = append(out, m.skillSuggestions(low)...)
 		return out, name
 	}

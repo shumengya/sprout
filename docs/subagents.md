@@ -4,6 +4,8 @@
 
 代码在 `internal/agent/subagent`（类型定义与 `agent` 工具）、`internal/agent/subagents.go`（跨轮任务与消息队列）和 `cmd/sprout/subagent.go`（装配：模型、系统提示词、记录文件）。
 
+[轻量插件](plugins.md) 的 `agents/*.md` 复用同一格式，派出时指定 `插件ID:类型名`，例如 `code-review:reviewer`。
+
 ## 1. 行为
 
 - **一层**：子代理的工具表里永远没有 `agent`，所以它不能再派子代理。

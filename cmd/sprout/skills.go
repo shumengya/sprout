@@ -343,18 +343,26 @@ func skillInfos(list []skills.Skill, cfg *skillRegistry) []tui.SkillInfo {
 			Name: sk.Name, Path: sk.Path, Desc: sk.Description,
 			Source: scopeLabel(sk.Source == skills.SourceProject), Enabled: e.Enable,
 		}
+		if sk.Source == skills.SourcePlugin {
+			out[i].Source = "插件"
+			out[i].Enabled = true
+		}
 	}
 	return out
 }
 
+func (a *app) skillSnapshot() ([]skills.Skill, *skillRegistry) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Concat(a.skills, a.plugins.skills), a.skillCfg
+}
+
 // activeSkills 返回启用的技能；系统提示词里只列这些。
 func (a *app) activeSkills() []skills.Skill {
-	a.mu.Lock()
-	list, cfg := a.skills, a.skillCfg
-	a.mu.Unlock()
+	list, cfg := a.skillSnapshot()
 	out := make([]skills.Skill, 0, len(list))
 	for _, sk := range list {
-		if e, ok := cfg.Entry(sk.Name); ok && e.Enable {
+		if e, ok := cfg.Entry(sk.Name); sk.Source == skills.SourcePlugin || ok && e.Enable {
 			out = append(out, sk)
 		}
 	}
@@ -363,9 +371,7 @@ func (a *app) activeSkills() []skills.Skill {
 
 // skillInfosLocked 按当前注册表生成展示信息。
 func (a *app) skillInfosLocked() []tui.SkillInfo {
-	a.mu.Lock()
-	list, cfg := a.skills, a.skillCfg
-	a.mu.Unlock()
+	list, cfg := a.skillSnapshot()
 	return skillInfos(list, cfg)
 }
 
@@ -417,9 +423,7 @@ func (s skillStore) ScanAgents() bool {
 // 输入里的名字不是注册技能时返回 tui.ErrUnknownSkill，由 TUI 决定按普通提问处理。
 func (s skillStore) Trigger(name, task string) (string, error) {
 	a := s.a
-	a.mu.Lock()
-	list, cfg := a.skills, a.skillCfg
-	a.mu.Unlock()
+	list, cfg := a.skillSnapshot()
 
 	var found *skills.Skill
 	for i := range list {
@@ -440,7 +444,7 @@ func (s skillStore) Trigger(name, task string) (string, error) {
 	if found == nil {
 		return "", tui.ErrUnknownSkill
 	}
-	if e, ok := cfg.Entry(found.Name); !ok || !e.Enable {
+	if e, ok := cfg.Entry(found.Name); found.Source != skills.SourcePlugin && (!ok || !e.Enable) {
 		return "", fmt.Errorf("技能 %s 已停用，用 /skills 打开后再试", found.Name)
 	}
 	body, err := skills.Body(*found)
@@ -454,6 +458,10 @@ func (s skillStore) Trigger(name, task string) (string, error) {
 func (s skillStore) SetSkill(name string, enable bool) (string, error) {
 	a := s.a
 	a.mu.Lock()
+	if slices.ContainsFunc(a.plugins.skills, func(sk skills.Skill) bool { return sk.Name == name }) {
+		a.mu.Unlock()
+		return "", fmt.Errorf("插件技能请在 /plugins 中管理")
+	}
 	path := a.skillCfg.pathOf(name)
 	a.mu.Unlock()
 	if err := config.SetSkillEnabled(path, name, enable); err != nil {
@@ -521,6 +529,10 @@ func (s skillStore) Rescan() (string, error) {
 func (s skillStore) RemoveSkill(name string) (string, error) {
 	a := s.a
 	a.mu.Lock()
+	if slices.ContainsFunc(a.plugins.skills, func(sk skills.Skill) bool { return sk.Name == name }) {
+		a.mu.Unlock()
+		return "", fmt.Errorf("插件技能请在 /plugins 中管理")
+	}
 	reg := a.skillCfg
 	a.mu.Unlock()
 	if _, ok := reg.Entry(name); !ok {

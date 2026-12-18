@@ -21,6 +21,7 @@ var ErrMaxSteps = errors.New("超过最大工具调用轮数")
 type Config struct {
 	Provider        Provider
 	Hooks           hook.Set
+	Prompts         map[string]string
 	HookSession     *hook.Session
 	HookMeta        func() hook.Meta
 	Model           string

@@ -159,7 +159,7 @@ func (c command) run(ctx context.Context, p payload) (decision, error) {
 		if !c.direct {
 			opts.Dir = p.cwd
 		}
-		opts.Env = []string{"SPROUT_HOOK_DIR=" + c.opts.Dir, "CLAUDE_PROJECT_DIR=" + p.cwd}
+		opts.Env = append(opts.Env, "SPROUT_HOOK_DIR="+c.opts.Dir, "CLAUDE_PROJECT_DIR="+p.cwd)
 	}
 	out, err := shell.Run(ctx, opts)
 	switch {

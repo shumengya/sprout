@@ -4,6 +4,8 @@ Sprout 内置一个最小化的 MCP（Model Context Protocol）客户端，把�
 
 协议参考：[modelcontextprotocol.io](https://modelcontextprotocol.io)。当前规范版本 `2026-07-28`，从这一版起协议改为无状态核心（没有 `initialize` 握手、没有 `Mcp-Session-Id`）。
 
+[轻量插件](plugins.md) 可以自带 `mcp.jsonc`。服务端使用 `插件ID:服务端名`（登录时也用此名），工具仍按下文的命名规则注册。插件服务由 `/plugins` 整包启停，`/mcp` 不写回包内文件。
+
 ## 为什么自己实现
 
 内置的四个模型协议适配器都是手写的，MCP 工具部分需要的只是 JSON-RPC 2.0 的收发和两个方法（`tools/list`、`tools/call`）。所以 `internal/agent/mcp` 自己写了两种传输，合计约 900 行，零新增依赖。

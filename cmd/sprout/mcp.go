@@ -81,6 +81,9 @@ func newMCPSet(f *config.MCPFile) *mcpSet {
 	for _, name := range f.ServerNames() {
 		s := f.Servers[name]
 		info := tui.MCPServerInfo{Name: name, URL: s.URL, Command: s.Command, Enabled: s.Enable, Scope: scopeLabel(s.Project)}
+		if strings.Contains(name, ":") {
+			info.Scope = "插件"
+		}
 		if s.Enable {
 			info.Pending = true
 		}
@@ -282,6 +285,15 @@ func mcpToolInfos(tools []mcp.ToolInfo, srv config.MCPServer) []tui.MCPToolInfo 
 
 // mcpSpec 把配置转成客户端需要的 Spec，并展开 env / headers 里的 ${环境变量}。
 func mcpSpec(name string, s config.MCPServer, getenv func(string) string) mcp.Spec {
+	if strings.Contains(name, ":") && s.Command != "" {
+		host := getenv
+		getenv = func(k string) string {
+			if k == "SPROUT_PLUGIN_ROOT" || k == "SPROUT_PLUGIN_DATA" {
+				return s.Env[k]
+			}
+			return host(k)
+		}
+	}
 	spec := mcp.Spec{
 		Name:    name,
 		URL:     expandEnv(s.URL, getenv),
@@ -444,6 +456,9 @@ func (s mcpStore) SetServer(name string, enable bool) (string, error) {
 		return "", fmt.Errorf("当前模型不支持工具调用，MCP 服务端用不上")
 	}
 	a.waitMCP()
+	if _, plugin := a.plugins.servers[name]; plugin {
+		return "", fmt.Errorf("插件服务端请在 /plugins 中管理")
+	}
 	if err := config.SetMCPServerEnabled(mcpConfigPath(a.dataDir, a.cwd, name), name, enable); err != nil {
 		return "", err
 	}
@@ -451,6 +466,7 @@ func (s mcpStore) SetServer(name string, enable bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	a.plugins.mergeMCP(f)
 
 	a.mu.Lock()
 	base := a.mcp
@@ -519,6 +535,9 @@ func (a *app) mcpVersionsLocked() *mcp.Versions {
 func (s mcpStore) SetTool(server, toolName string, enable bool) (string, error) {
 	a := s.a
 	a.waitMCP()
+	if _, plugin := a.plugins.servers[server]; plugin {
+		return "", fmt.Errorf("插件工具请在插件的 mcp.jsonc 中配置")
+	}
 	if err := config.SetMCPToolExcluded(mcpConfigPath(a.dataDir, a.cwd, server), server, toolName, !enable); err != nil {
 		return "", err
 	}
@@ -526,6 +545,7 @@ func (s mcpStore) SetTool(server, toolName string, enable bool) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	a.plugins.mergeMCP(f)
 
 	a.mu.Lock()
 	base := a.mcp
@@ -569,6 +589,7 @@ func (s mcpStore) Refresh() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	a.plugins.mergeMCP(f)
 
 	a.mu.Lock()
 	old := a.mcp

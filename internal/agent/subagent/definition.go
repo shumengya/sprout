@@ -25,6 +25,7 @@ type Source string
 
 const (
 	SourceBuiltin Source = "内置"
+	SourcePlugin  Source = "插件"
 	SourceUser    Source = "用户"
 	SourceProject Source = "项目"
 )

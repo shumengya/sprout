@@ -76,6 +76,17 @@ type group struct {
 
 type Set map[string][]group
 
+// SetPluginEnv 只修改当前包编译出的命令，不污染其他插件或宿主进程。
+func (s Set) SetPluginEnv(root, data string) {
+	for _, groups := range s {
+		for _, g := range groups {
+			for i := range g.commands {
+				g.commands[i].opts.Env = []string{"SPROUT_PLUGIN_ROOT=" + root, "SPROUT_PLUGIN_DATA=" + data}
+			}
+		}
+	}
+}
+
 func Compile(dir string, rules map[string][]Rule, shells platform.Shells) (Set, error) {
 	set := make(Set)
 	for name, list := range rules {

@@ -2,6 +2,8 @@
 
 Sprout 从 M1 之后支持 Agent Skills：一份目录 + 一个 `SKILL.md`，启动时只把 `name` 与 `description` 放进系统提示词，正文在任务命中时才读进来。规范见 [agentskills.io/specification](https://agentskills.io/specification)。
 
+[轻量插件](plugins.md) 的 `skills/` 自动加入目录，使用 `插件ID:技能名`。这部分技能由 `/plugins` 统一管理，不写入下文的独立技能注册表。
+
 ## 为什么接它
 
 技能解决的是“领域知识按需加载”：常驻上下文里只放一个目录（每个技能约 50–100 token），模型判断某个技能相关时再读正文。装二十个技能不等于二十份说明压满上下文。

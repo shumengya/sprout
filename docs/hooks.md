@@ -22,6 +22,10 @@
 
 同一事件先执行全局组，再执行项目组。项目组可以接着处理全局组改写的参数和追加的上下文，不会替换全局组，也不会让全局组重复执行。原有事件顺序不变，例如 `BeforeTool` 仍先于 `PreToolUse`。
 
+## 插件 Hook
+
+[轻量插件](plugins.md) 的根目录可放 `hooks.jsonc`，在全局、项目规则之后按插件 ID 顺序执行。插件脚本可用 `SPROUT_PLUGIN_ROOT` 和 `SPROUT_PLUGIN_DATA` 定位资源与持久化目录。
+
 ## 示例：阻止直接编辑生成文件
 
 在 `hooks.jsonc` 所在目录保存 `hooks/check.ps1`（PowerShell 7）。项目级对应 `.sprout/hooks/check.ps1`：

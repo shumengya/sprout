@@ -249,10 +249,9 @@ func runTUI(ap *app, resume string, stderr io.Writer) int {
 	opts.Cron = cronClient(ap.dataDir, ap.cwd)
 	opts.Serve = func(arg string) (string, error) { return serveCommand(arg, ap.dataDir) }
 	// 后台连接结束后由 TUI 在空闲时调用 applyMCP，把工具接进 agent 并刷新信息栏。
-	if ap.mcpReady != nil {
-		opts.MCPReady = ap.mcpReady
-		opts.ApplyMCP = ap.applyMCP
-	}
+	opts.MCPReady = ap.mcpReady
+	opts.ApplyMCP = ap.applyMCP
+	opts.ReloadPlugins = ap.reloadPlugins
 	if ap.ag != nil { // 不能直接赋值：nil 指针放进接口后接口本身不为 nil
 		opts.Runner = runnerFunc{ap}
 		opts.Subagents = ap.tasks
@@ -269,8 +268,6 @@ func runTUI(ap *app, resume string, stderr io.Writer) int {
 		if ap.input != nil {
 			opts.Asks = ap.input.asks
 		}
-		// 面板改了开关后要重建注册表与 agent；没配置 MCP 服务端时 ApplyMCP 只刷展示，无害。
-		opts.ApplyMCP = ap.applyMCP
 		// models.jsonc 改了之后在空闲时重新读取；缺 API Key 启动的（没有 agent）仍要重启才生效。
 		opts.ModelsChanged, opts.ReloadModels = ap.modelsChanged, ap.reloadModels
 		if resume != "" {

@@ -1,0 +1,7 @@
+{
+  "id": "code-review",
+  "kind": "bundle",
+  "name": "代码审查",
+  "version": "1.0.0",
+  "description": "检查代码变更和测试覆盖，按影响程度列出问题。"
+}
