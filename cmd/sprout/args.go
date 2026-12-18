@@ -70,7 +70,7 @@ func (l *stringList) Set(v string) error {
 
 const usage = `用法:
   sprout [--data-dir DIR] [-c | --resume ID] [--effort 档位]
-                                                   启动终端界面
+                                                   启动终端界面，也可用 sprout tui 或 sprout cli
   sprout run [--data-dir DIR] [-c | --resume ID] [--effort 档位] [--image 文件]... "提问" [-]
                                                    单次运行，答案写 stdout，进度写 stderr；
                                                    不写提问时从 stdin 读，写了 - 时把 stdin 接在提问后面
@@ -140,6 +140,16 @@ func parseArgs(argv []string) (args, error) {
 	}
 	rest := fs.Args()
 	if len(rest) == 0 {
+		finish()
+		return a, nil
+	}
+	if rest[0] == "tui" || rest[0] == "cli" {
+		if err := fs.Parse(rest[1:]); err != nil {
+			return a, fmt.Errorf("%w: %v", errUsage, err)
+		}
+		if fs.NArg() > 0 {
+			return a, fmt.Errorf("%w: sprout %s 不接受额外参数 %q", errUsage, rest[0], fs.Arg(0))
+		}
 		finish()
 		return a, nil
 	}

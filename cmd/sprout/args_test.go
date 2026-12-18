@@ -17,6 +17,8 @@ func TestParseArgs(t *testing.T) {
 		help    bool
 	}{
 		{"无参数启动 TUI", nil, "", nil, false, false},
+		{"tui 启动终端界面", []string{"tui"}, "", nil, false, false},
+		{"cli 启动终端界面", []string{"cli"}, "", nil, false, false},
 		{"数据目录", []string{"--data-dir", "D:/x"}, "D:/x", nil, false, false},
 		{"等号写法", []string{"--data-dir=D:/x"}, "D:/x", nil, false, false},
 		{"run", []string{"run", "看一下目录"}, "", prompt("看一下目录"), false, false},
@@ -100,6 +102,15 @@ func TestParseDataDirArgs(t *testing.T) {
 	}
 }
 
+func TestParseTUIAliases(t *testing.T) {
+	for _, cmd := range []string{"cli", "tui"} {
+		a, err := parseArgs([]string{"--data-dir", "D:/x", "-c", cmd, "--resume", "abc", "--effort", "high"})
+		if err != nil || a.dataDir != "D:/x" || a.resume != "abc" || a.effort != "high" || a.runPrompt != nil || a.serve || a.web {
+			t.Fatalf("%s 应与默认终端入口一致: %+v %v", cmd, a, err)
+		}
+	}
+}
+
 func TestParseServeArgs(t *testing.T) {
 	a, err := parseArgs([]string{"--data-dir", "D:/x", "serve", "-c", "--effort", "high"})
 	if err != nil || !a.serve || a.dataDir != "D:/x" || a.resume != "latest" || a.effort != "high" || a.runPrompt != nil {
@@ -110,6 +121,8 @@ func TestParseServeArgs(t *testing.T) {
 func TestParseArgsErrors(t *testing.T) {
 	cases := map[string][]string{
 		"未知命令":        {"bogus"},
+		"tui 多余参数":    {"tui", "web"},
+		"cli 未知选项":    {"cli", "--addr", ":3939"},
 		"serve 多余":    {"serve", "extra"},
 		"未知选项":        {"--nope"},
 		"run -i 又写 -": {"run", "-i", "-"},

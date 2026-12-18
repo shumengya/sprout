@@ -142,7 +142,7 @@ M1 与 M2 之间还陆续补入了 Anthropic Messages、Gemini、`read` / `write
 ```bash
 go build -o bin/sprout.exe ./cmd/sprout
 
-sprout                 # 终端界面
+sprout                 # 全屏终端界面，也可用 sprout tui 或 sprout cli
 sprout run "..."       # 单次非交互，答案写 stdout，进度写 stderr
 git diff | sprout run 审一下 -   # 单独的 - 把 stdin 接在提问后面；不写提问时整段从 stdin 读
 sprout run -i          # 交互模式：不进全屏界面，一行一问
