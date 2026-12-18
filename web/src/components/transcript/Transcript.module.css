@@ -78,7 +78,6 @@
 }
 .author, .author button, .thinkHead { display: flex; align-items: center; gap: 6px; }
 .author { margin-bottom: 9px; font-size: 14px; font-weight: 650; }
-.author > svg { color: var(--accent); }
 .author button { margin-left: auto; border: none; padding: 6px; background: transparent; color: var(--text-faint); border-radius: var(--radius-sm); font-size: 12px; font-weight: 400; }
 .author button:hover { background: var(--bg-hover); color: var(--text); }
 .cursor {

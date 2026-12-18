@@ -174,7 +174,7 @@
   .landing, .dock { padding-inline: 12px; }
   .dock { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
   .welcome { padding-bottom: 24px; }
-  .welcome svg { width: 106px; height: 80px; }
+  .welcome svg { width: 124px; height: auto; }
 }
 @media (max-height: 560px) {
   .landing { padding-bottom: 12px; }

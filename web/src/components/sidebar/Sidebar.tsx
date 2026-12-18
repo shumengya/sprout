@@ -28,9 +28,7 @@ export function Sidebar(p: Props) {
     <aside className={styles.side}>
       <div className={styles.top}>
         <span className={styles.brand}>
-          <span className={styles.brandMark}>
-            <IconSprout size={20} />
-          </span>
+          <IconSprout size={36} />
           Sprout
         </span>
         <button type="button" className={styles.close} onClick={() => {

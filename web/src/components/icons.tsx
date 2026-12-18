@@ -23,14 +23,8 @@ interface IconProps {
   size?: number;
 }
 
-export function IconSprout({ size }: IconProps) {
-  return (
-    <Svg size={size}>
-      <path d="M12 21v-8" />
-      <path d="M12 13c0-4-3-6-7-6 0 4 3 6 7 6z" fill="currentColor" fillOpacity="0.18" />
-      <path d="M12 11c0-4 3-7 7-7 0 4-3 7-7 7z" fill="currentColor" fillOpacity="0.18" />
-    </Svg>
-  );
+export function IconSprout({ size = 20 }: IconProps) {
+  return <img src={size <= 24 ? "/favicon.svg" : "/sprout.svg"} width={size} height={size} alt="" />;
 }
 
 export function IconCopy({ size }: IconProps) {
@@ -144,19 +138,11 @@ export function IconCheck({ size }: IconProps) {
 
 export function Seedling() {
   return (
-    <svg width="132" height="100" viewBox="0 0 132 100" fill="none" aria-hidden="true">
-      <ellipse cx="66" cy="89" rx="39" ry="4" fill="currentColor" opacity=".09" />
-      <g stroke="#21563e" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round">
-        <path d="M66 53Q64 28 82 21M66 43 52 32" />
-        <path d="M65 40C43 45 31 31 30 18c20-2 35 5 35 22Z" fill="#aadc72" />
-        <path d="M69 32C70 12 86 7 104 9c-3 17-15 28-35 23Z" fill="#59be80" />
-        <path d="M66 42 48 30m21 2 16-11" strokeWidth="2" />
-        <path d="M37 72c-6-18 5-29 28-29s34 11 30 29c-3 12-12 16-30 16S41 84 37 72Z" fill="#f1fae6" />
-        <path d="M62 68q4 5 8 0" strokeWidth="2.2" />
-      </g>
-      <g fill="#183e30"><ellipse cx="54" cy="64" rx="2.4" ry="3.5" /><ellipse cx="78" cy="64" rx="2.4" ry="3.5" /></g>
-      <path d="M46 71h5m30 0h5" stroke="#ffb28b" strokeWidth="4" strokeLinecap="round" />
-      <path d="M17 49q0 8 7 8-7 0-7 8 0-8-7-8 7 0 7-8Zm94-13q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6Z" fill="#eab04e" stroke="#eab04e" strokeWidth="1.5" />
+    <svg width="152" height="116" viewBox="0 0 152 116" fill="none" aria-hidden="true">
+      <ellipse cx="76" cy="110" rx="33" ry="3.5" fill="currentColor" opacity=".1" />
+      <image href="/sprout.svg" x="24" width="104" height="104" />
+      <path d="M15 34Q16 44 24 45Q16 46 15 56Q14 46 6 45Q14 44 15 34ZM135 59Q136 66 142 67Q136 68 135 75Q134 68 128 67Q134 66 135 59Z" fill="#F4B740" />
+      <circle cx="125" cy="28" r="3" fill="#65CDA0" />
     </svg>
   );
 }
