@@ -94,7 +94,8 @@ go vet ./...
 - 提交前必须通过 build / test / vet；不要靠注释掉测试或缩小检查范围绕过。
 - 不删除、不跳过失败测试；确需跳过时说明原因。
 - 涉及协议、事件、会话格式的改动，同步更新 `docs/` 下的设计文档（事件见 `docs/events.md`，会话格式见 `docs/session-format.md`）。
-- 每次完成任务（验证通过并提交）后，自动执行一次 `build.cmd`（非 Windows 用 `CGO_ENABLED=0 go build -o bin/sprout ./cmd/sprout`）更新 `bin/sprout.exe`，不用让用户自己构建；若本机将日常运行的 `sprout` 安装在独立目录（如 `where sprout` / `which sprout` 查到的安装位置及其启动脚本指向的程序），同时把新构建的二进制同步过去；构建或覆盖失败时报告原因。Windows 上 `sprout.exe` 正在运行时文件被占用会失败，提示用户先退出再重试。
+- 每次完成任务（验证通过并提交）后，自动执行一次 `build.cmd`（非 Windows 用 `CGO_ENABLED=0 go build -o bin/sprout ./cmd/sprout`）更新 `bin/sprout.exe`。若日常使用的 `sprout` 安装在独立目录，核对 `where sprout` / `which sprout` 及启动脚本实际指向的程序，自动同步并重启后台 Web，无需用户先手动关闭常驻服务。
+- 更新前用安装版 `sprout serve status` 核对数据目录、PID 和后台 Web 的工作目录与监听地址。先确认新程序构建成功，再用同一数据目录的 `sprout serve stop` 正常停服，等进程退出后覆盖安装。用安装版 `sprout web start` 自动拉起常驻服务及 Web，沿用原工作目录和监听地址；之前没有后台 Web 时用当前项目目录和 `webui.jsonc`。核对版本和 `sprout serve status`，不要在回复中暴露登录令牌。不要强杀独立的前台会话；若有任务正在执行、前台进程占用程序或更新失败，说明情况，不强行中断。
 
 ## 不要做
 
