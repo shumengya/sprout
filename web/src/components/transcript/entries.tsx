@@ -133,37 +133,38 @@ function ToolCard({ entry, previewTools }: { previewTools: boolean; entry: Extra
   const shownRows = open ? rows : rows.slice(0, previewTools ? diffPreviewMax : 0);
   const foldable = entry.status !== "running";
   const command = entry.command.replaceAll("\n", " ");
+  const remaining = change ? rows.length - shownRows.length : lines.length - shown.length;
   return (
     <div className={styles.tool}>
-      <button type="button" className={styles.toolHead} aria-expanded={open} disabled={!foldable} onClick={() => setOpen(!open)} title={entry.command}>
-        <IconChevron size={14} />
-        <span className={styles.toolName}>{entry.name}</span>
-        <span className={styles.toolArgs}>{open ? entry.command : command}</span>
-      </button>
-      <div className={styles.toolStatus}>
-        <span className={toneClass[status.tone]}>{status.label}</span>
-        {change && (
-          <>
-            {" "}
-            <span className={styles.diffAdd}>+{change.added}</span>
-            {(!change.created || change.removed > 0) && <span className={styles.diffDel}> -{change.removed}</span>}
-          </>
-        )}
-        {status.detail && <span className={styles.faint}> · {status.detail}</span>}
+      <div className={styles.toolHeader}>
+        <button type="button" className={styles.toolHead} aria-expanded={open} disabled={!foldable} onClick={() => setOpen(!open)} title={entry.command}>
+          <IconChevron size={14} />
+          <span className={styles.toolName}>{entry.name}</span>
+          <span className={styles.toolArgs}>{open ? entry.command : command}</span>
+        </button>
+        <div className={styles.toolStatus}>
+          <span className={toneClass[status.tone]}>{status.label}</span>
+          {change && (
+            <>
+              <span className={styles.diffAdd}>+{change.added}</span>
+              {(!change.created || change.removed > 0) && <span className={styles.diffDel}>−{change.removed}</span>}
+            </>
+          )}
+        </div>
       </div>
       {entry.name === "agent" && entry.status !== "done" && <TaskControls id={entry.id} background={entry.status === "background"} />}
       {entry.sub && <Subagent sub={entry.sub} open={open} />}
       {shown.length > 0 && <pre className={styles.output}>{shown.join("\n")}</pre>}
-      {(lines.length > shown.length || shortened) && (
-        <button type="button" className={styles.more} onClick={() => setOpen(true)}>
-          {lines.length > shown.length ? `… 还有 ${lines.length - shown.length} 行，点击展开` : "… 点击展开查看原文"}
-        </button>
-      )}
       {shownRows.length > 0 && <DiffView rows={shownRows} />}
-      {rows.length > shownRows.length && (
-        <button type="button" className={styles.more} onClick={() => setOpen(true)}>
-          … 还有 {rows.length - shownRows.length} 行，点击展开
-        </button>
+      {(remaining > 0 || shortened || status.detail) && (
+        <div className={styles.toolFooter}>
+          {(remaining > 0 || shortened) && (
+            <button type="button" className={styles.more} onClick={() => setOpen(true)}>
+              {remaining > 0 ? `展开剩余 ${remaining} 行` : "查看原文"}
+            </button>
+          )}
+          {status.detail && <span>{status.detail}</span>}
+        </div>
       )}
       {change?.truncated && rows.length === shownRows.length && <div className={styles.faint}>… 改动较多，后面的没有记录</div>}
     </div>

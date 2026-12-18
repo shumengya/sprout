@@ -2,16 +2,16 @@
 .box {
   border: 1px solid var(--border);
   background: var(--bg-elev);
-  border-radius: 22px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  padding: 16px 14px 12px;
+  padding: 14px 13px 11px;
   transition: border-color var(--ease), box-shadow var(--ease);
 }
-.box:focus-within { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
+.box:focus-within { border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
 .input {
   display: block;
   width: 100%;
-  min-height: 58px;
+  min-height: 50px;
   max-height: 32dvh;
   resize: none;
   border: none;
@@ -43,12 +43,12 @@
 .model svg:last-child, .effort svg:last-child { transform: rotate(90deg); color: var(--text-faint); }
 .divider { width: 1px; height: 16px; background: var(--border); }
 .spacer { flex: 1; }
-.toolbar .send { border-radius: 20px; min-width: 36px; height: 36px; background: var(--accent); color: var(--accent-text); padding: 0 7px; }
+.toolbar .send { min-width: 36px; height: 36px; background: var(--accent); color: var(--accent-text); padding: 0 7px; }
 .toolbar .send:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); color: var(--accent-text); }
 .send:disabled { opacity: .55; }
 .toolbar .stop { color: var(--error); background: color-mix(in srgb, var(--error) 9%, transparent); }
 .starters { justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-.starters button { gap: 8px; border: 1px solid var(--border-soft); height: 37px; border-radius: 20px; padding: 0 15px; }
+.starters button { gap: 8px; border: 1px solid var(--border-soft); height: 37px; background: var(--bg-elev); padding: 0 15px; }
 .starters svg { color: var(--accent); }
 .starters button:nth-child(2) svg { color: var(--tool); }
 .starters button:nth-child(3) svg { color: var(--user); }
@@ -175,7 +175,7 @@
 }
 
 @media (max-width: 600px) {
-  .box { padding: 12px 8px 8px; border-radius: 18px; }
+  .box { padding: 12px 8px 8px; }
   .cmd { min-width: 0; }
   .toolbar { gap: 1px; }
   .toolbar button { padding-inline: 6px; gap: 4px; font-size: 12px; }

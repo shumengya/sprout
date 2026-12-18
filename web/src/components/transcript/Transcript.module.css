@@ -8,6 +8,7 @@
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
+  mask-image: linear-gradient(to bottom, transparent, black 12px, black calc(100% - 16px), transparent);
 }
 
 .column {
@@ -16,7 +17,8 @@
   padding: 20px 26px 32px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+  line-height: 1.8;
 }
 
 /* 提示行默认是淡色；写在下面几个语气色之前，重试（黄）和报错（红）才盖得过它。 */
@@ -45,8 +47,8 @@
   align-self: flex-end;
   max-width: 85%;
   background: var(--bubble);
-  border-radius: var(--radius-lg) var(--radius-lg) 3px var(--radius-lg);
-  padding: 10px 17px;
+  border-radius: var(--radius-lg);
+  padding: 11px 17px;
 }
 .userText {
   white-space: pre-wrap;
@@ -226,7 +228,7 @@ pre:hover > .copy,
 .thinkHead {
   background: none;
   border: none;
-  padding: 0;
+  padding: 1px 0;
   color: var(--text-faint);
 }
 .thinkHead:hover:not(:disabled) {
@@ -244,40 +246,39 @@ pre:hover > .copy,
   line-height: 1.65;
 }
 
-/* 工具卡片：一块很淡的底，连着的几张贴近一些，不和回答抢视线。 */
 .tool {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  line-height: 1.6;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius);
-  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
-.tool + .tool {
-  margin-top: -8px;
+.tool + .tool { margin-top: -2px; }
+.toolHeader {
+  display: flex;
+  align-items: baseline;
+  gap: 8px 18px;
 }
 .toolHead {
   display: flex;
   align-items: baseline;
-  gap: 7px;
-  width: 100%;
+  flex: 1;
   min-width: 0;
+  gap: 9px;
   background: none;
   border: none;
-  padding: 0;
+  padding: 2px 0;
   text-align: left;
+  font-family: var(--font-mono);
 }
-.toolHead svg { align-self: flex-start; margin-top: 3px; color: var(--text-faint); }
+.toolHead svg { align-self: flex-start; margin-top: 4px; color: var(--text-faint); }
 .toolHead[aria-expanded="true"] svg, .thinkHead[aria-expanded="true"] svg { transform: rotate(90deg); }
 .toolName {
-  color: var(--tool);
-  font-weight: 600;
+  color: var(--text);
   flex: none;
+  max-width: 45%;
 }
+.toolHead:hover:not(:disabled) .toolName { color: var(--accent); }
 .toolArgs {
-  color: var(--text-muted);
+  color: var(--text-faint);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
@@ -286,40 +287,56 @@ pre:hover > .copy,
 .toolHead[aria-expanded="true"] .toolArgs {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  color: var(--text-muted);
 }
 .toolStatus {
-  padding-left: 21px;
-  color: var(--text-faint);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  max-width: 45%;
+  justify-content: flex-end;
+  text-align: right;
+}
+.toolStatus > :first-child::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  vertical-align: 2px;
+  background: currentColor;
+  border-radius: 2px;
 }
 .output {
-  margin: 6px 0 2px;
-  padding: 8px 12px;
+  margin: 8px 0 0;
+  padding: 12px 16px;
   background: var(--code-bg);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   color: var(--text-muted);
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
   max-height: 480px;
   overflow: auto;
 }
-.diffAdd {
-  color: var(--ok);
-}
-.diffDel {
-  color: var(--error);
-}
-.more {
-  margin-left: 2px;
-  background: none;
-  border: none;
-  padding: 0;
+.toolFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-top: 6px;
   color: var(--text-faint);
-  font-family: var(--font-mono);
   font-size: 12px;
 }
-.more:hover {
-  color: var(--text-muted);
+.toolFooter span { margin-left: auto; }
+.diffAdd { color: var(--ok); }
+.diffDel { color: var(--error); }
+.more {
+  background: none;
+  border: none;
+  padding: 1px 0;
+  color: var(--accent);
 }
+.more:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sub {
   margin: 2px 0 0 16px;
 }
@@ -357,7 +374,12 @@ pre:hover > .copy,
 @media (max-width: 720px) {
   .column {
     padding: 14px 14px 28px;
+    gap: 16px;
   }
+  .toolHeader { gap: 6px; }
+  .toolHead { gap: 5px; }
+  .toolName { max-width: 60%; }
+  .output { padding: 10px; font-size: 12.5px; }
   .user {
     max-width: 92%;
   }

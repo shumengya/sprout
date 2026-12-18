@@ -120,6 +120,11 @@ it("思考和工具预览按偏好展示，关闭预览后仍可展开原文", a
   ] }));
   expect(host.textContent).toContain("查看仓库");
   expect(host.textContent).not.toContain("README.md");
-  await act(async () => host.querySelector<HTMLButtonElement>('button[title="ls"]')!.click());
+  expect(host.textContent).toContain("成功");
+  expect(host.textContent).toContain("约 4 token");
+  await click("展开剩余 1 行");
   expect(host.textContent).toContain("README.md");
+  expect(host.textContent).not.toContain("展开剩余");
+  await act(async () => host.querySelector<HTMLButtonElement>('button[title="ls"]')!.click());
+  expect(host.textContent).not.toContain("README.md");
 });

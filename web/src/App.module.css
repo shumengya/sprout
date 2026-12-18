@@ -64,7 +64,7 @@
   width: 100%;
   max-width: var(--content-w);
   margin: 0 auto;
-  padding: 0 26px 18px;
+  padding: 0 26px 16px;
 }
 .landing {
   flex: 1;
@@ -76,10 +76,10 @@
 }
 .landing > * { flex: none; }
 .landing::before, .landing::after { content: ""; flex: 1; }
-.dock { flex: none; }
+.dock { flex: none; padding-top: 12px; }
 .welcome { text-align: center; padding: 18px 0 32px; }
 .welcome svg { display: block; margin: 0 auto 12px; color: var(--accent); }
-.welcome h1 { margin: 0; font-size: clamp(25px, 3vw, 32px); font-weight: 620; letter-spacing: -.035em; line-height: 1.4; }
+.welcome h1 { margin: 0; font-size: clamp(25px, 3vw, 32px); font-weight: 500; letter-spacing: -.015em; line-height: 1.4; }
 
 .gate {
   width: calc(100% - 32px);
