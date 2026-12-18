@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
 // 子代理运行中，卡片下面最多列出最近几次工具调用；展开后列出全部。
@@ -32,11 +33,7 @@ type subStep struct {
 
 // onSubagent 处理子代理转发上来的事件：用量计入花费，工具调用挂到对应的 agent 卡片上。
 func (m *Model) onSubagent(e event.Subagent) {
-	if u, ok := e.Event.(event.Usage); ok {
-		price := m.opts.Info.Price // 旧记录没有快照，沿用原来的折算方式
-		if e.Price != nil {
-			price = *e.Price
-		}
+	if u, price, ok := workflow.UsageOf(e, m.opts.Info.Price); ok {
 		m.countUsage(u, price)
 	}
 	t := m.tools[e.CallID]

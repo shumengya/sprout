@@ -1,0 +1,90 @@
+import { rpc } from "../../api/rpc";
+import { button, el } from "../../lib/dom";
+import type { MemoryScope } from "../../protocol/types";
+import base from "./Settings.module.css";
+import s from "./Runtime.module.css";
+
+export function memorySettings() {
+  const scopes = el("div"), editor = el("div"), note = el("p", base.note);
+  const cancel = button("", () => rpc.cancel().catch(fail), "取消整理");
+  cancel.hidden = true;
+  note.role = "status";
+  const root = el("div", "", scopes, editor, note, el("div", base.levels, cancel));
+  let busy = false, pending = false;
+  function sync(running: boolean) {
+    busy = running;
+    scopes.inert = pending || busy;
+    editor.inert = pending;
+    editor.querySelectorAll("button[data-write]").forEach(b => (b as HTMLButtonElement).disabled = busy);
+  }
+  function fail(e: Error) { note.className = base.error; note.textContent = e.message; }
+  async function run(action: () => Promise<string>) {
+    pending = true;
+    sync(busy);
+    note.className = base.note;
+    note.textContent = "处理中…";
+    try { note.textContent = await action(); }
+    catch (e) { fail(e as Error); }
+    finally { pending = false; cancel.hidden = true; sync(busy); }
+  }
+  async function list() {
+    const { scopes: items } = await rpc.memories();
+    scopes.replaceChildren(...items.map(group));
+    editor.replaceChildren();
+    return "";
+  }
+  function group(item: MemoryScope) {
+    const { scope, enabled, auto, files, dir } = item;
+    function toggle(label: string, checked: boolean, key: "enabled" | "auto") {
+      const input = el("input");
+      input.type = "checkbox";
+      input.role = "switch";
+      input.checked = checked;
+      input.ariaLabel = scope + label;
+      input.onchange = () => run(async () => {
+        await rpc.setMemory(scope, key === "enabled" ? { enabled: input.checked } : { auto: input.checked });
+        await list();
+        return "已更新" + scope + label;
+      }).then(() => { if (input.isConnected) input.checked = checked; });
+      return el("label", base.row, label, input);
+    }
+    const organize = button("", () => run(async () => {
+      cancel.hidden = false;
+      const result = await rpc.organizeMemory(scope);
+      await list();
+      return result.notice;
+    }), "立即整理");
+    organize.disabled = !enabled;
+    const buttons = files.map(name => button("", () => run(() => edit(scope, name)), name));
+    return el("div", s.block, el("h3", "", scope + "记忆"), el("code", s.path, dir), toggle("启用记忆", enabled, "enabled"),
+      toggle("启动终端时自动整理", auto, "auto"), el("div", base.levels, ...buttons, organize));
+  }
+  async function edit(scope: string, name: string) {
+    const { text } = await rpc.readMemory(scope, name);
+    scopes.hidden = true;
+    const input = el("textarea", s.editor);
+    input.ariaLabel = name;
+    input.value = text;
+    function back() { scopes.hidden = false; editor.replaceChildren(); note.textContent = ""; }
+    const save = button("", () => run(async () => {
+      const next = text.includes("\r\n") ? input.value.replaceAll("\n", "\r\n") : input.value;
+      await rpc.saveMemory(scope, name, text, next);
+      back();
+      return "已保存，下轮生效";
+    }), "保存");
+    const remove = button(base.error, () => {
+      if (!window.confirm(`删除${scope}记忆 ${name}？请同步检查索引引用。`)) return;
+      void run(async () => {
+        await rpc.deleteMemory(scope, name);
+        back();
+        await list();
+        return "已删除";
+      });
+    }, "删除文件");
+    save.dataset.write = remove.dataset.write = "";
+    editor.replaceChildren(el("h3", "", `${scope} · ${name}`), input, el("div", base.levels, save, button("", back, "返回"), remove));
+    return "";
+  }
+  void run(list);
+  return { root, sync };
+}

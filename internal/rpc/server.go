@@ -12,6 +12,7 @@ import (
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/agent/memory"
 	"github.com/shumengya/sprout/internal/cron"
 	"github.com/shumengya/sprout/internal/workflow"
 )
@@ -46,6 +47,7 @@ type Backend interface {
 	Compact(ctx context.Context, opts agent.CompactOptions, sink event.Sink) error
 	ListModels() []ModelInfo
 	Settings() Settings
+	ReloadSettings(kind string) (string, error)
 	SetEnabled(kind, name, tool string, enabled bool) (string, error)
 	// SwitchModel 切换到 ref（provider/model），对话历史带过去，返回给用户看的说明。
 	// 模型不存在时返回 NotFoundError；失败时保持原模型。
@@ -97,6 +99,9 @@ type Restored struct {
 
 // Info 是 initialize 的结果。
 type Info struct {
+	Price           event.Price   `json:"-"`
+	Cost            string        `json:"cost"`
+	ContextWindow   int           `json:"contextWindow"`
 	Workflow        *WorkflowInfo `json:"workflow,omitempty"`
 	Skills          []string      `json:"skills,omitempty"`
 	ProtocolVersion int           `json:"protocolVersion"`
@@ -116,8 +121,14 @@ type Info struct {
 
 // Server 在一对读写流上服务一个客户端。同一时刻最多一轮在进行，进行中再 turn/start 返回 busy。
 type Server struct {
-	Subagents *agent.Subagents
-	Cron      cron.Call
+	Contexts interface {
+		Usage() workflow.ContextReport
+		Set(string) (string, error)
+	}
+	Memories       []memory.Scope
+	OrganizeMemory func(context.Context, memory.Scope) (workflow.MemoryReport, error)
+	Subagents      *agent.Subagents
+	Cron           cron.Call
 	// Manage 仅供通过本机鉴权的管理连接使用，不向对话客户端暴露常驻进程控制权。
 	Manage func(string, json.RawMessage) (any, *Error)
 	b      Backend
@@ -138,6 +149,7 @@ type Server struct {
 	auto        *workflow.Auto
 	plan        *workflow.Plan // 仅由读循环替换；执行中的讨论持有自己的引用
 	planRunning bool
+	cost        workflow.Cost
 	turn        int
 	cancel      context.CancelFunc
 	done        chan struct{} // 非 nil 表示有一轮在进行；Run 返回后关闭
@@ -197,7 +209,9 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, wait time.Duration) er
 		}
 		select {
 		case <-childWake:
+			price := s.b.Info().Price
 			s.Subagents.Flush(event.SinkFunc(func(e event.Event) {
+				s.trackUsage(e, price)
 				if w := wireEvent(0, e); w != nil {
 					s.notify("event", w)
 				}
@@ -345,6 +359,12 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return s.compact(id, params)
 	case "model/list":
 		return s.listModels()
+	case "context/get", "context/set":
+		return s.contextSettings(method, params)
+	case "memory/list", "memory/read", "memory/save", "memory/delete", "memory/set", "memory/organize":
+		return s.memoryCommand(id, method, params)
+	case "settings/reload":
+		return s.reloadSettings(params)
 	case "settings/list":
 		return s.b.Settings(), nil, nil
 	case "settings/set":
@@ -365,6 +385,9 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		info.Notices = append(info.Notices, prepared...)
 		info.ProtocolVersion = ProtocolVersion
 		info.Workflow = s.workflowInfo()
+		s.mu.Lock()
+		info.Cost = s.cost.String()
+		s.mu.Unlock()
 		return info, nil, nil
 	case "turn/start":
 		return s.startTurn(params)
@@ -392,7 +415,7 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		if err := s.b.NewSession(); err != nil {
 			return nil, nil, errorf(CodeInternal, "新建会话失败: %v", err)
 		}
-		s.RestoreWorkflow(nil)
+		s.RestoreState(nil)
 		return struct{}{}, nil, nil
 	case "shutdown":
 		return struct{}{}, nil, nil
@@ -444,7 +467,8 @@ func (s *Server) startTurn(params json.RawMessage) (any, func(), *Error) {
 
 // launchChecked 在确认可用后开始一轮，返回 {turn} 与启动函数。调用方已确认空闲，且在读循环里调用。
 func (s *Server) launchChecked(in agent.Input, owner *workflow.Auto) (any, func(), *Error) {
-	if info := s.b.Info(); !info.Available {
+	info := s.b.Info()
+	if !info.Available {
 		return nil, nil, errorf(CodeUnavailable, "%s", info.Disabled)
 	}
 	for _, n := range s.b.Prepare() {
@@ -480,6 +504,7 @@ func (s *Server) launchChecked(in agent.Input, owner *workflow.Auto) (any, func(
 					reason = v.Reason
 				}
 			}
+			s.trackUsage(e, info.Price)
 			w := wireEvent(turn, e)
 			if owner != nil && e.Kind() == event.KindTurnStarted {
 				w["automatic"] = true

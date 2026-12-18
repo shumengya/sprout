@@ -143,6 +143,8 @@ func (f *fakeBackend) Settings() Settings {
 	return Settings{Skills: []SkillSetting{{Name: "demo", Enabled: true}}}
 }
 
+func (f *fakeBackend) ReloadSettings(kind string) (string, error) { return kind, nil }
+
 func (f *fakeBackend) SetEnabled(kind, name, tool string, enabled bool) (string, error) {
 	return fmt.Sprintf("%s/%s/%s=%t", kind, name, tool, enabled), nil
 }

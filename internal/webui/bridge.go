@@ -160,7 +160,7 @@ func (b *bridge) handleLine(line []byte) {
 		b.mu.Unlock()
 		if e.Kind == "turn.finished" {
 			go b.refresh(false)
-		} else if e.Automatic {
+		} else if e.Automatic || e.Kind == "background.finished" {
 			go b.refreshInfo()
 		}
 	case p.Method == "request/cancelled":
@@ -216,7 +216,7 @@ func (b *bridge) handleResponse(line []byte, p probe) {
 			go b.refreshInfo()
 		case "session/compact":
 			go b.refresh(true)
-		case "workflow/start", "workflow/stop", "plan/execute", "model/switch", "effort/set", "settings/set", "initialize":
+		case "workflow/start", "workflow/stop", "plan/execute", "model/switch", "effort/set", "settings/set", "settings/reload", "context/set", "initialize":
 			go b.refreshInfo()
 		}
 	}

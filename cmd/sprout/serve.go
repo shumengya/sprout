@@ -38,7 +38,7 @@ func (b *rpcBackend) Info() rpc.Info {
 		names = append(names, sk.Name)
 	}
 	return rpc.Info{
-		Skills:  names,
+		Skills: names, Price: a.info.Price, ContextWindow: a.contextWindow(a.sel),
 		Version: a.env.version, Model: a.sel.Ref(), Provider: a.sel.ProviderName,
 		Cwd: a.cwd, DataDir: a.dataDir, Tools: tools, Vision: a.info.Vision, Effort: a.info.Effort,
 		Available: a.ag != nil, Disabled: a.disabled,
@@ -231,11 +231,14 @@ func runServe(ap *app, resume string, stdin io.Reader, stdout, stderr io.Writer)
 
 func newConversationServer(ap *app, stdout io.Writer, history []event.Event) *rpc.Server {
 	srv := rpc.NewServer(&rpcBackend{a: ap}, stdout, ap.log)
+	srv.Contexts = contextStore{ap}
+	srv.Memories = ap.memories
+	srv.OrganizeMemory = ap.organizeMemory
 	srv.Subagents = ap.tasks
 	srv.Cron = cronClient(ap.dataDir, ap.cwd)
 	if ap.input != nil {
 		ap.input.setForward(rpcForward(srv))
 	}
-	srv.RestoreWorkflow(history)
+	srv.RestoreState(history)
 	return srv
 }

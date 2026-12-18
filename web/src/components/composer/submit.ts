@@ -37,6 +37,20 @@ export function submitter(actions: Actions) {
         break;
       }
       case "model": case "effort": actions.settings("model"); break;
+      case "memory": case "tools": case "plugins": case "skills": case "mcp": actions.settings(name); break;
+      case "context":
+        if (args) actions.notify((await rpc.setContext(args)).notice);
+        else actions.settings("context");
+        break;
+      case "agents": {
+        const send = /^send\s+(\S+)\s+([\s\S]+)$/.exec(args);
+        const cancel = /^cancel\s+(\S+)$/.exec(args);
+        if (send) { await rpc.sendSubagent(send[1], send[2]); actions.notify("补充消息已排队"); }
+        else if (cancel) { await rpc.cancelSubagent(cancel[1]); actions.notify("已请求取消后台子代理"); }
+        else if (!args || args === "list") actions.settings("agents");
+        else throw new Error("用法：/agents、/agents send 编号 消息、/agents cancel 编号");
+        break;
+      }
       case "settings": actions.settings("appearance"); break;
       case "tree": case "sessions": actions.sidebar(name); break;
       case "theme": actions.theme(); break;

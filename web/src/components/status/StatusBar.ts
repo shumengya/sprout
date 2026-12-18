@@ -14,7 +14,7 @@ export function statusBar() {
   const root = el("div", s.bar, state, metrics);
   let lastLabel: string | undefined;
   let lastValues = "";
-  function update(conn: Conn, label: string, show: boolean, usage: Usage, tokens: number, limit: number, speed: number) {
+  function update(conn: Conn, label: string, show: boolean, usage: Usage, tokens: number, limit: number, speed: number, cost?: string) {
     const text = connText[conn] || label;
     root.hidden = !text && !show;
     if (text !== lastLabel) {
@@ -26,7 +26,7 @@ export function statusBar() {
     metrics.hidden = !show;
     if (!show) return;
     const { input, output, cacheRead, cacheWrite } = usage;
-    const values = [input, output, cacheRead, cacheWrite, tokens, limit, speed].join(":");
+    const values = [input, output, cacheRead, cacheWrite, tokens, limit, speed, cost].join(":");
     if (values === lastValues) return;
     lastValues = values;
     metrics.replaceChildren();
@@ -38,6 +38,7 @@ export function statusBar() {
     metric("输入（未命中缓存）", `输入 ${fmtTokens(input)}`);
     metric("输出", `输出 ${fmtTokens(output)}`);
     if (cacheRead + cacheWrite) metric("缓存读 / 写", `缓存 ${fmtTokens(cacheRead)}/${fmtTokens(cacheWrite)}`);
+    if (cost) metric("会话估算费用，含子代理；≥ 表示有部分用量缺少价格", `费用 ${cost}`);
     if (tokens > 0) metric("上下文占用（最近一次请求的输入）", `上下文 ${fmtTokens(tokens)}` + (limit ? ` (${Math.round(tokens * 100 / limit)}%)` : ""));
     if (speed > 0) metric("最近一次调用的输出速度", `${speed.toFixed(1)} token/s`);
   }

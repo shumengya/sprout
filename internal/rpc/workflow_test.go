@@ -159,11 +159,11 @@ func TestWorkflowRestoreAndCronParse(t *testing.T) {
 	b := &workflowBackend{fakeBackend: &fakeBackend{}, dir: t.TempDir()}
 	s := NewServer(b, nil, nil)
 	s.auto, _ = workflow.NewAuto("/loop", "1s 任务")
-	s.RestoreWorkflow([]event.Event{event.TurnStarted{PlanID: "abc"}, event.TurnFinished{}})
+	s.RestoreState([]event.Event{event.TurnStarted{PlanID: "abc"}, event.TurnFinished{}})
 	if s.auto != nil || s.plan == nil || s.plan.ID != "abc" {
 		t.Fatal(s.workflowInfo())
 	}
-	s.RestoreWorkflow([]event.Event{event.TurnStarted{PlanID: "abc"}, event.TurnStarted{}})
+	s.RestoreState([]event.Event{event.TurnStarted{PlanID: "abc"}, event.TurnStarted{}})
 	if s.workflowInfo() != nil {
 		t.Fatal("普通轮次不应恢复计划")
 	}

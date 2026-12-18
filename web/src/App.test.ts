@@ -18,6 +18,9 @@ vi.mock("./api/rpc", () => ({ rpc: {
   setEnabled: vi.fn(async () => ({ notice: "已保存" })),
   efforts: vi.fn(async () => ({ current: "low", levels: [{ name: "high", detail: "" }] })),
   setEffort: vi.fn(async () => ({ notice: "已切换" })),
+  memories: vi.fn(), readMemory: vi.fn(), saveMemory: vi.fn(), setMemory: vi.fn(),
+  context: vi.fn(), setContext: vi.fn(), reloadSettings: vi.fn(),
+  subagents: vi.fn(), sendSubagent: vi.fn(async () => ({})), cancelSubagent: vi.fn(async () => ({})),
   startWorkflow: vi.fn(async () => ({ turn: 1 })),
   stopWorkflow: vi.fn(async () => ({})),
   readPlan: vi.fn(async () => ({ id: "abc", text: "# 已审阅\n正文", path: "abc.md" })),
@@ -137,6 +140,7 @@ it("模型按供应商分组，筛选和搜索组合后用完整引用切换同�
 
 it("扩展设置按需加载，开关写回后刷新；Hooks 和 AGENTS.md 只读、正文按纯文本显示", async () => {
   const data = {
+    tools: [], plugins: [],
     mcp: [{ name: "fs", transport: "stdio", version: "v1", scope: "项目", enabled: true, status: "connected" as const, tools: [{ name: "read", enabled: true }] }],
     skills: [{ name: "demo", path: "demo/SKILL.md", description: "演示技能", enabled: true, scope: "全局", broken: "" }],
     hooks: [{ event: "PreToolUse", name: "检查", matcher: "read", scope: "项目", dir: "/work/.sprout", timeoutMs: 5000, async: false, sequential: false }],
@@ -389,4 +393,39 @@ it("定时任务复用 cron 接口、取消删除不提交请求", async () => {
   expect(rpc.cron).toHaveBeenCalledTimes(1);
   await click("暂停");
   expect(rpc.cron).toHaveBeenLastCalledWith("cron/pause", { id: 7 });
+});
+
+it("记忆按层加载，保存时保留原稿和 Windows 换行", async () => {
+  vi.mocked(rpc.memories).mockResolvedValueOnce({ scopes: [{ scope: "项目", dir: "/project/.sprout/memory", enabled: true, auto: false, files: ["MEMORY.md"] }] });
+  vi.mocked(rpc.readMemory).mockResolvedValueOnce({ text: "原文\r\n" });
+  vi.mocked(rpc.saveMemory).mockResolvedValueOnce({});
+  dispose = mountApp(host);
+  await click("设置");
+  await click("记忆");
+  await click("MEMORY.md");
+  const input = host.querySelector<HTMLTextAreaElement>("dialog textarea")!;
+  expect(input.value).toBe("原文\n");
+  input.value = "新内容\n";
+  await click("保存");
+  expect(rpc.saveMemory).toHaveBeenCalledWith("项目", "MEMORY.md", "原文\r\n", "新内容\r\n");
+});
+
+it("上下文按需获取，子代理只允许取消后台任务", async () => {
+  vi.mocked(rpc.context).mockResolvedValue({ current: 400, estimated: 420, window: 8000, budget: 7000, limit: 8000, modelWindow: 9000,
+    model: "p/m", messages: 2, toolCount: 0, parts: [{ name: "用户消息", tokens: 120 }], tools: null });
+  vi.mocked(rpc.setContext).mockResolvedValue({ notice: "已设置" });
+  vi.mocked(rpc.subagents).mockResolvedValueOnce({ tasks: [{ id: "a", description: "前台任务", background: false }, { id: "b", description: "后台任务", background: true }] });
+  dispose = mountApp(host);
+  await click("设置");
+  await click("上下文");
+  expect(host.querySelector("dialog progress")?.getAttribute("value")).toBe("120");
+  await click("取消上限");
+  expect(rpc.setContext).toHaveBeenCalledWith("off");
+  await click("子代理");
+  const input = host.querySelector<HTMLInputElement>('dialog input[aria-label="补充任务 a"]')!;
+  input.value = "补充内容";
+  input.closest("label")!.nextElementSibling!.dispatchEvent(new MouseEvent("click"));
+  expect(rpc.sendSubagent).toHaveBeenCalledWith("a", "补充内容");
+  await click("取消任务");
+  expect(rpc.cancelSubagent).toHaveBeenCalledWith("b");
 });

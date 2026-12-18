@@ -252,7 +252,7 @@ func (m *Model) addUsage(e event.Usage) {
 // 服务端报告的输入 token 含缓存读写，“输入”一项只算没命中缓存的部分，和“缓存”加起来才是全部输入。
 func (m *Model) countUsage(e event.Usage, price Price) {
 	input := max(e.InputTokens-e.CacheReadTokens-e.CacheWriteTokens, 0)
-	m.cost.add(price, input, e.OutputTokens, e.CacheReadTokens, e.CacheWriteTokens)
+	m.cost.Add(price, e)
 	m.usage.Input += input
 	m.usage.Output += e.OutputTokens
 	m.usage.CacheRead += e.CacheReadTokens

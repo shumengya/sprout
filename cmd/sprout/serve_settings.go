@@ -11,7 +11,20 @@ import (
 // 读取当前运行时，不重新扫描磁盘，也不把服务端地址、启动参数或认证配置发给浏览器。
 func (b *rpcBackend) Settings() rpc.Settings {
 	a := b.a
-	out := rpc.Settings{MCP: []rpc.ServerSetting{}, Skills: []rpc.SkillSetting{}, Hooks: []rpc.HookSetting{}, Instructions: []rpc.Instruction{}}
+	out := rpc.Settings{
+		Tools: []rpc.RuntimeTool{}, Plugins: []rpc.PluginSetting{}, MCP: []rpc.ServerSetting{},
+		Skills: []rpc.SkillSetting{}, Hooks: []rpc.HookSetting{}, Instructions: []rpc.Instruction{},
+	}
+	for _, tool := range (toolStore{a}).Tools() {
+		out.Tools = append(out.Tools, rpc.RuntimeTool{Name: tool.Name, Builtin: tool.Builtin, Enabled: tool.Enabled, Active: tool.Active})
+	}
+	for _, p := range a.plugins.info {
+		out.Plugins = append(out.Plugins, rpc.PluginSetting{
+			ID: p.ID, Name: p.Name, Description: p.Description, Version: p.Version, Scope: p.Source,
+			Enabled: p.Enabled, Error: p.Err, Hooks: p.Hooks, Servers: p.Servers,
+			Skills: p.Skills, Prompts: p.Prompts, Agents: p.Agents,
+		})
+	}
 	set, cfg := a.mcpSnapshot()
 	if set == nil {
 		set = newMCPSet(cfg)
@@ -65,9 +78,24 @@ func (b *rpcBackend) SetEnabled(kind, name, tool string, enabled bool) (string, 
 	a := b.a
 	var notice string
 	var err error
-	if kind == "skill" {
+	switch kind {
+	case "skill":
 		notice, err = (skillStore{a}).SetSkill(name, enabled)
-	} else {
+	case "tool":
+		notice, err = (toolStore{a}).SetTool(name, enabled)
+	case "plugin":
+		found := false
+		for _, item := range a.plugins.info {
+			if item.ID == name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return "", fmt.Errorf("未注册插件 %s", name)
+		}
+		notice, err = a.reloadPlugins(name, enabled)
+	case "mcp":
 		if a.tasks != nil && len(a.tasks.List()) > 0 {
 			return "", fmt.Errorf("后台子代理仍在运行，请等结束后再修改 MCP")
 		}
@@ -101,9 +129,33 @@ func (b *rpcBackend) SetEnabled(kind, name, tool string, enabled bool) (string, 
 			notice, err = store.SetTool(name, tool, enabled)
 		}
 	}
+	return b.applySettings(notice, err)
+}
+
+func (b *rpcBackend) ReloadSettings(kind string) (string, error) {
+	a := b.a
+	switch kind {
+	case "skills":
+		return b.applySettings((skillStore{a}).Rescan())
+	case "plugins":
+		return b.applySettings(a.reloadPlugins("", false))
+	case "mcp":
+		if a.tasks != nil && len(a.tasks.List()) > 0 {
+			return "", fmt.Errorf("后台子代理仍在运行，请等结束后再刷新 MCP")
+		}
+		if !a.sel.Model.SupportsTools() {
+			return "", fmt.Errorf("当前模型不支持工具")
+		}
+		return b.applySettings((mcpStore{a}).Refresh())
+	default:
+		return "", fmt.Errorf("不支持重载 %s", kind)
+	}
+}
+
+func (b *rpcBackend) applySettings(notice string, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, notes := a.applyMCP()
+	_, notes := b.a.applyMCP()
 	return strings.Join(append([]string{notice}, notes...), "\n"), nil
 }

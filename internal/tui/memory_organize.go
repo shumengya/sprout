@@ -7,16 +7,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/memory"
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
-type MemoryReport struct {
-	Sessions int
-	Model    string
-	Price    Price
-	Usage    agent.Usage
-}
+type MemoryReport = workflow.MemoryReport
 
 type memoryDoneMsg struct {
 	results   []string
@@ -59,23 +54,10 @@ func (m *Model) organizeMemory(scopes []memory.Scope, auto bool) tea.Cmd {
 			}
 			job.done.Store(int32(i))
 			result, err := run(ctx, s)
-			line := s.Label + "记忆："
-			switch {
-			case err != nil:
-				line += "整理失败：" + err.Error()
-			case result.Sessions == 0 && auto:
+			if result.Sessions == 0 && auto && err == nil {
 				continue
-			case result.Sessions == 0:
-				line += "没有待整理的历史会话"
-			default:
-				line += fmt.Sprintf("已整理 %d 个会话", result.Sessions)
 			}
-			if result.Model != "" {
-				var costs costTotals
-				u := result.Usage
-				costs.add(result.Price, max(0, u.InputTokens-u.CacheReadTokens-u.CacheWriteTokens), u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens)
-				line += fmt.Sprintf(" · %s · 输入 %d / 输出 %d · 费用 %s", result.Model, u.InputTokens, u.OutputTokens, costs.String())
-			}
+			line := s.Label + "记忆：" + result.Summary(err)
 			done.results = append(done.results, line)
 		}
 		done.cancelled = ctx.Err() == context.Canceled

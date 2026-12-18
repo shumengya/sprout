@@ -254,7 +254,7 @@ func TestNewSessionClearsTranscriptAndHistory(t *testing.T) {
 	begin(m, "之前的内容")
 	m.running = false
 	m.usage = usageTotals{Input: 500, Output: 7}
-	m.cost = costTotals{USD: 1.23, priced: true}
+	m.cost = costTotals{USD: 1.23, Priced: true}
 	m.ctxTokens = 500
 
 	submit(m, "/new")

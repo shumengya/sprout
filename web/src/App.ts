@@ -26,7 +26,7 @@ export function mountApp(host: HTMLElement) {
   let prefs = readPreferences(), theme = readTheme();
   let pending: Switch | undefined;
   let selected: Switch | undefined;
-  let contextWindow = 0, settingsOpen = false;
+  let settingsOpen = false;
   let request: HTMLElement | undefined;
   const busy = () => state.t.running || state.compacting;
   const system = matchMedia("(prefers-color-scheme: dark)");
@@ -96,7 +96,7 @@ export function mountApp(host: HTMLElement) {
   function syncStatus() {
     const t = state.t;
     status.update(state.conn, pending ? "切换中…" : busyLabel(t, state.compacting),
-      prefs.showUsage && !views.empty && !pending, t.usage, t.ctxTokens, contextWindow, t.speed);
+      prefs.showUsage && !views.empty && !pending, t.usage, t.ctxTokens, state.info?.contextWindow ?? 0, t.speed, state.info?.cost);
   }
   function syncControls() {
     views.switching = !!pending;
@@ -166,15 +166,6 @@ export function mountApp(host: HTMLElement) {
       if (!pending && target?.edit !== undefined) box.setText(target.edit);
     } else if (prev.t.entries !== state.t.entries) views.update(state.t.entries, prefs);
     if (prev.info !== state.info && state.info) ui.headerInfo(state.info);
-    const model = state.info?.model;
-    if (model !== prev.info?.model) {
-      contextWindow = 0;
-      if (model) rpc.models().then(r => {
-        if (state.info?.model !== model) return;
-        contextWindow = r.models.find(m => m.current)?.contextWindow ?? 0;
-        syncStatus();
-      }, () => {});
-    }
     const changed = snapshot || prev.info !== state.info || prev.t.running !== state.t.running || prev.compacting !== state.compacting;
     if (changed || finished) syncSidebar(snapshot, finished);
     if (changed || prev.queue !== state.queue || wasEmpty !== views.empty) syncControls();

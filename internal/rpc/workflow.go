@@ -19,11 +19,24 @@ type WorkflowInfo struct {
 	Next  *time.Time `json:"next,omitempty"`
 }
 
-// RestoreWorkflow 仅在装配或切换会话成功后调用。刷新快照不应重新启动已退出的计划。
-func (s *Server) RestoreWorkflow(events []event.Event) {
+func (s *Server) trackUsage(e event.Event, price event.Price) {
+	if u, p, ok := workflow.UsageOf(e, price); ok {
+		s.mu.Lock()
+		s.cost.Add(p, u)
+		s.mu.Unlock()
+	}
+}
+
+// RestoreState 仅在装配或切换会话成功后调用。刷新快照不应重新启动已退出的计划。
+func (s *Server) RestoreState(events []event.Event) {
 	s.auto, s.plan = nil, nil
+	s.cost = workflow.Cost{}
+	info := s.b.Info()
+	for _, e := range events {
+		s.trackUsage(e, info.Price)
+	}
 	if id := workflow.LastPlanID(events); id != "" {
-		s.plan = workflow.RestorePlan(s.b.Info().DataDir, id)
+		s.plan = workflow.RestorePlan(info.DataDir, id)
 	}
 }
 

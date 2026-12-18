@@ -1,4 +1,4 @@
-import type { CronMethod, CronRequest, CronResult, WorkflowInfo, WorkflowKind, EffortList, ModelInfo, RuntimeSettings, SessionInfo, SettingChange, Tree } from "../protocol/types";
+import type { ContextReport, MemoryScope, ReloadKind, CronMethod, CronRequest, CronResult, WorkflowInfo, WorkflowKind, EffortList, ModelInfo, RuntimeSettings, SessionInfo, SettingChange, Tree } from "../protocol/types";
 
 export class RpcError extends Error {
   constructor(
@@ -74,6 +74,16 @@ export const rpc = {
   queueTurn: (p: TurnParams) => call<{ queued?: number; turn?: number }>("turn/queue", p),
   unqueue: () => call<{ removed: number }>("turn/unqueue"),
   cancel: () => call<{ cancelled: boolean }>("turn/cancel"),
+  subagents: () => call<{ tasks: { id: string; description: string; background: boolean }[] }>("subagent/list"),
+  context: () => call<ContextReport>("context/get"),
+  setContext: (limit: string) => call<{ notice: string }>("context/set", { limit }),
+  reloadSettings: (kind: ReloadKind) => call<{ notice: string }>("settings/reload", { kind }),
+  memories: () => call<{ scopes: MemoryScope[] }>("memory/list"),
+  setMemory: (scope: string, options: { enabled: boolean } | { auto: boolean }) => call<object>("memory/set", { scope, ...options }),
+  readMemory: (scope: string, name: string) => call<{ text: string }>("memory/read", { scope, name }),
+  saveMemory: (scope: string, name: string, before: string, text: string) => call<object>("memory/save", { scope, name, before, text }),
+  deleteMemory: (scope: string, name: string) => call<object>("memory/delete", { scope, name }),
+  organizeMemory: (scope: string) => call<{ notice: string }>("memory/organize", { scope }),
   sendSubagent: (id: string, text: string) => call<object>("subagent/send", { id, text }),
   cancelSubagent: (id: string) => call<object>("subagent/cancel", { id }),
   newSession: () => call<object>("session/new"),

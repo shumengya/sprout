@@ -99,3 +99,45 @@ func TestRuntimeMCPSettings(t *testing.T) {
 		t.Fatalf("停用后: %+v", s)
 	}
 }
+
+func TestRPCSettingsShareStores(t *testing.T) {
+	dir, cwd := t.TempDir(), t.TempDir()
+	writeServerConfig(t, dir, "http://127.0.0.1:1")
+	writePluginFile(t, filepath.Join(cwd, ".sprout", "plugins", "demo", "plugin.jsonc"), `{"id":"demo","kind":"bundle","version":"1"}`)
+	e := testEnv(nil, shellSet(false, false))
+	e.cwd = cwd
+	a, err := buildApp(dir, e, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	a.waitMCP()
+	b := &rpcBackend{a: a}
+	if len(b.Settings().Tools) == 0 || len(b.Settings().Plugins) != 1 {
+		t.Fatal("缺少工具或插件")
+	}
+	if _, err := b.SetEnabled("tool", "read", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.reg.Get("read"); ok {
+		t.Fatal("工具仍在注册表中")
+	}
+	if _, err := b.SetEnabled("plugin", "demo", "", false); err != nil || b.Settings().Plugins[0].Enabled {
+		t.Fatal(err)
+	}
+	if _, err := b.SetEnabled("plugin", "bad", "", true); err == nil {
+		t.Fatal("未知插件不应重载")
+	}
+	writeSkillAt(t, filepath.Join(cwd, ".sprout", "skills", "newskill"), "newskill")
+	for _, kind := range []string{"skills", "plugins", "mcp"} {
+		if _, err := b.ReloadSettings(kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(b.Info().Skills) != 1 || b.Info().Skills[0] != "newskill" {
+		t.Fatal(b.Info().Skills)
+	}
+	if _, err := (contextStore{a}).Set("8k"); err != nil || b.Info().ContextWindow != 8000 {
+		t.Fatal(b.Info().ContextWindow, err)
+	}
+}

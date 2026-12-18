@@ -108,6 +108,8 @@ export interface CronResult {
 }
 
 export interface Info {
+  contextWindow?: number;
+  cost?: string;
   workflow?: WorkflowInfo;
   skills?: string[];
   protocolVersion: number;
@@ -174,7 +176,19 @@ export interface EffortList {
   unsupported?: string;
 }
 
+export interface MemoryScope { scope: string; dir: string; enabled: boolean; auto: boolean; files: string[] }
+export interface ContextReport {
+  current: number; estimated: number; window: number; modelWindow: number; budget: number; limit: number;
+  parts: { name: string; tokens: number }[]; tools: { name: string; tokens: number }[] | null;
+  model: string; messages: number; toolCount: number;
+}
+export type ReloadKind = "skills" | "plugins" | "mcp";
 export interface RuntimeSettings {
+  tools: { name: string; enabled: boolean; builtin: boolean; active: boolean }[];
+  plugins: {
+    id: string; name: string; scope: string; version: string; enabled: boolean; description: string; error: string;
+    hooks: number; skills: string[] | null; servers: string[] | null; prompts: string[] | null; agents: string[] | null;
+  }[];
   mcp: {
     name: string; scope: string; transport: string; version: string; enabled: boolean;
     status: "connected" | "connecting" | "disconnected" | "failed" | "disabled" | "unsupported";
@@ -186,7 +200,7 @@ export interface RuntimeSettings {
 }
 
 export interface SettingChange {
-  kind: "mcp" | "skill";
+  kind: "mcp" | "skill" | "plugin" | "tool";
   name: string;
   tool?: string;
   enabled: boolean;

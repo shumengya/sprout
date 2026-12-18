@@ -18,9 +18,9 @@ type fakeContexts struct {
 func (f *fakeContexts) Current() int { return f.cur }
 func (f *fakeContexts) Usage() ContextReport {
 	return ContextReport{Model: "p/m", Window: 100000, Budget: 80000, ModelWindow: 100000, Current: 30000, Estimated: 30000, Messages: 4,
-		Parts: []ContextPart{{"系统提示词", 2000}, {"AGENTS.md", 0}, {"技能目录", 0}, {"工具定义", 8000}, {"对话摘要", 0},
-			{"用户消息", 1000}, {"助手回复", 3000}, {"思维链", 0}, {"工具调用", 1000}, {"工具结果", 15000}, {"图片", 0}},
-		Tools: []ContextPart{{"bash", 3000}, {"edit", 2000}}, ToolCount: 6}
+		Parts: []ContextPart{{Name: "系统提示词", Tokens: 2000}, {Name: "AGENTS.md", Tokens: 0}, {Name: "技能目录", Tokens: 0}, {Name: "工具定义", Tokens: 8000}, {Name: "对话摘要", Tokens: 0},
+			{Name: "用户消息", Tokens: 1000}, {Name: "助手回复", Tokens: 3000}, {Name: "思维链", Tokens: 0}, {Name: "工具调用", Tokens: 1000}, {Name: "工具结果", Tokens: 15000}, {Name: "图片", Tokens: 0}},
+		Tools: []ContextPart{{Name: "bash", Tokens: 3000}, {Name: "edit", Tokens: 2000}}, ToolCount: 6}
 }
 func (f *fakeContexts) Choices() []ContextChoice {
 	return []ContextChoice{{Value: "256k", Detail: "256000 tokens"}, {Value: "1m", Detail: "1000000 tokens", Current: f.cur == 1000000}}

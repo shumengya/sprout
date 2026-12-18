@@ -3,12 +3,16 @@ import type { Preferences } from "../../lib/preferences";
 import type { Theme } from "../../lib/theme";
 import type { Info } from "../../protocol/types";
 import { icon } from "../icons";
+import { memorySettings } from "./Memory";
+import { contextSettings, agentSettings } from "./Session";
 import { modelSettings } from "./Models";
 import { runtimeSettings } from "./Runtime";
 import s from "./Settings.module.css";
 
 const pages = {
   appearance: ["外观", "Sun"], chat: ["对话", "Chat"], model: ["模型", "Model"], workspace: ["工作区", "Folder"],
+  context: ["上下文", "Code"], memory: ["记忆", "Book"], agents: ["子代理", "Branch"],
+  tools: ["工具", "Code"], plugins: ["插件", "Plug"],
   mcp: ["MCP", "Plug"], skills: ["Skills", "Book"], hooks: ["Hooks", "Hook"], instructions: ["AGENTS.md", "File"],
 } as const;
 export type SettingsPage = keyof typeof pages;
@@ -49,6 +53,7 @@ export function settings(actions: Actions) {
   }
   let current: SettingsPage, prefs: Preferences, theme: Theme, info: Info | null, busy: boolean;
   let models: ReturnType<typeof modelSettings> | undefined;
+  let memory: ReturnType<typeof memorySettings> | undefined;
   let runtime: ReturnType<typeof runtimeSettings> | undefined;
   function toggle(key: "wide" | "expandThinking" | "previewTools" | "showUsage", label: string, hint: string) {
     const input = el("input");
@@ -67,7 +72,15 @@ export function settings(actions: Actions) {
     section.scrollTop = 0;
     section.replaceChildren(el("h2", "", pages[page][0]));
     if (page === "workspace") return workspace(section, info);
-    if (page === "mcp" || page === "skills" || page === "hooks" || page === "instructions") {
+    if (page === "context") return contextSettings(section);
+    if (page === "agents") return agentSettings(section);
+    if (page === "memory") {
+      memory ??= memorySettings();
+      memory.sync(busy);
+      section.append(memory.root);
+      return;
+    }
+    if (page === "tools" || page === "plugins" || page === "mcp" || page === "skills" || page === "hooks" || page === "instructions") {
       runtime ??= runtimeSettings();
       section.append(runtime.open(page, busy));
       return;
@@ -118,6 +131,7 @@ export function settings(actions: Actions) {
     if (!dialog.isConnected) return;
     if (changed && models) models(info, busy);
     if (changed && runtime) runtime.sync(busy);
+    if (changed && memory) memory.sync(busy);
     if ((changed && current === "workspace") || (appearance && current === "appearance")) {
       const focus = Array.from(section.querySelectorAll("button,input")).indexOf(document.activeElement!);
       const scroll = section.scrollTop;
@@ -136,6 +150,7 @@ export function settings(actions: Actions) {
     dialog.close();
     dialog.remove();
     runtime = undefined;
+    memory = undefined;
   }
   return { show, hide, sync };
 }

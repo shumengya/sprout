@@ -48,8 +48,17 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `model/switch` | `{ref}` | `{model, effort, notice}`：切换模型，对话历史带过去 |
 | `effort/list` | 无 | `{current, levels: [{name, detail}], unsupported?}` |
 | `effort/set` | `{name}` | `{effort, notice}`：下一次请求生效 |
-| `settings/list` | 无 | 当前运行时的 `{mcp, skills, hooks, instructions}`，不重新扫描磁盘 |
-| `settings/set` | `{kind, name, enabled, tool?}` | `{notice}`：修改 MCP 服务端、工具或技能开关，保留原文件注释与会话历史 |
+| `settings/list` | 无 | 当前运行时的 `{mcp, skills, tools, plugins, hooks, instructions}`，不重新扫描磁盘 |
+| `settings/reload` | `{kind}` | `{notice}`：重新连接 `mcp`、重扫 `skills` 或重载 `plugins` |
+| `context/get` | 无 | 当前窗口 `window`、模型上限 `modelWindow`、全局上限 `limit`、压缩线 `budget`、当前占用 `current`、估算 `estimated`、分类 `parts` 和最大工具定义 `tools` |
+| `context/set` | `{limit}` | `{notice}`：与 `/context` 同样接受 `256k`、`1m`、数字字符串和 `off` |
+| `memory/list` | 无 | `{scopes: [{scope, dir, enabled, auto, files}]}`：记忆层和文件名，不读正文 |
+| `memory/read` | `{scope, name}` | `{text}`，未创建的 `MEMORY.md` 为空文本 |
+| `memory/save` | `{scope, name, before, text}` | `{}`，与读出的原文 `before` 不一致则拒绝覆盖 |
+| `memory/delete` | `{scope, name}` | `{}`，仅删除指定文件 |
+| `memory/set` | `{scope, enabled}` 或 `{scope, auto}` | `{}`，更新记忆开关或启动 TUI 时自动整理的开关 |
+| `memory/organize` | `{scope}` | 整理一批历史会话，完成返回 `{notice}`，可用 `turn/cancel` 中止 |
+| `settings/set` | `{kind, name, enabled, tool?}` | `{notice}`：修改 MCP 服务端、工具、插件或技能开关，保留原文件注释与会话历史 |
 | `shutdown` | 无 | `{}`，随后退出 |
 | `workflow/start` | `{kind, text?}` | 启动 `goal`、`loop` 或进入 `plan`；有提问时返回 `{turn}`，仅进入计划模式返回 `{}` |
 | `workflow/status` | 无 | `{workflow}`，无任务时为 `null` |
@@ -142,14 +151,21 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 
 ### 扩展设置
 
-`settings/list` 返回四个数组。`scope` 标记来源（全局、项目或插件）。
+`initialize.contextWindow` 是实际生效的上下文窗口。`initialize.cost` 为会话费用估算（美元），无单价为 `—`，部分缺价为 `≥`。和 TUI 一样，主模型按各轮当时的价格累计，重放时按当前价格估算；子代理优先使用派出时的价格快照。
+
+`memory/*` 只接受 `memory/list` 返回的 `scope` 和文件名，不接受任意路径。修改、整理、`context/get` 和运行时重载须在空闲时进行，冲突返回 `-32001`。`context/set` 在生成中也可用，下次请求生效。
+
+`settings/list` 返回六个数组。`scope` 标记来源（全局、项目或插件）。
 
 - `mcp`：`{name, scope, enabled, transport, version, status, tools: [{name, enabled}]}`。状态为 `connecting`、`connected`、`disconnected`、`disabled`、`failed` 或 `unsupported`。不返回 URL、认证信息或启动命令。
 - `skills`：`{name, scope, enabled, description, path, broken}`。`broken` 非空时表示注册后加载失败。
 - `hooks`：`{event, name, scope, dir, matcher, async, sequential, timeoutMs}`。只列已生效的命令处理器，不返回命令内容或参数。
 - `instructions`：`{scope, path, text}`，按系统提示词的拼接顺序列出启动时实际加载的 AGENTS.md，遵循相同的截断规则。
 
-`settings/set` 的 `enabled` 必须显式传布尔值。`kind: "skill"` 按注册名开关技能；`kind: "mcp"` 按服务端名开关服务，附带 `tool` 则只修改对应的原始工具名。写回条目所属的全局或项目配置，插件条目只读。对话或压缩期间返回 `-32001`；后台子代理未结束时不修改 MCP。启用服务端时即使连接失败，开关也可能已写回，可再调用 `settings/list` 查看状态。
+- `tools` 提供内置和外部工具名、类型、是否启用及是否已接入，不返回外部命令。
+- `plugins` 提供插件 ID、来源、版本、描述、开关、组件名与加载错误。
+
+`settings/set` 通过 `kind: "tool"` 按工具名切换、`kind: "plugin"` 按插件 ID 切换。`enabled` 必须显式传布尔值。`kind: "skill"` 按注册名开关技能；`kind: "mcp"` 按服务端名开关服务，附带 `tool` 则只修改对应的原始工具名。写回条目所属的全局或项目配置，插件提供的 MCP 和技能不能独立切换。对话或压缩期间返回 `-32001`；后台子代理未结束时不修改 MCP。启用服务端时即使连接失败，开关也可能已写回，可再调用 `settings/list` 查看状态。
 
 ## 通知
 

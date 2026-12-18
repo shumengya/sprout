@@ -385,7 +385,7 @@ func TestNewSessionAndResumeRebuildTheStatusBar(t *testing.T) {
 	}, Notice: "已恢复"}}
 	m := sessionsModel(t, f)
 	m.usage = usageTotals{Input: 99999, Output: 99999}
-	m.cost = costTotals{USD: 9.99, priced: true}
+	m.cost = costTotals{USD: 9.99, Priced: true}
 	m.ctxTokens = 99999
 	m.in.SetValue("/resume 1")
 	_, cmd := m.Update(keyEnter)

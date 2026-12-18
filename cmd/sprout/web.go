@@ -12,7 +12,6 @@ import (
 	"github.com/shumengya/sprout/internal/agent/config"
 	"github.com/shumengya/sprout/internal/agent/event"
 	"github.com/shumengya/sprout/internal/cli"
-
 	"github.com/shumengya/sprout/internal/webui"
 )
 

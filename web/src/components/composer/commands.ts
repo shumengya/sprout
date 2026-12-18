@@ -17,6 +17,13 @@ export const slashCommands: SlashCommand[] = [
   { name: "effort", hint: "", desc: "调整思考程度" },
   { name: "tree", hint: "", desc: "会话树：切换分支，或回去改问某一轮" },
   { name: "sessions", hint: "", desc: "会话列表" },
+  { name: "memory", hint: "", desc: "管理全局和项目记忆" },
+  { name: "context", hint: "[上限 | off]", desc: "查看上下文占用，设置窗口上限" },
+  { name: "agents", hint: "[send | cancel]", desc: "查看子代理、补充任务或取消后台任务" },
+  { name: "tools", hint: "", desc: "管理内置和外部工具" },
+  { name: "plugins", hint: "", desc: "管理和重载插件" },
+  { name: "mcp", hint: "", desc: "管理和重连 MCP 服务" },
+  { name: "skills", hint: "", desc: "启停和重新扫描技能" },
   { name: "settings", hint: "", desc: "打开设置" },
   { name: "theme", hint: "", desc: "切换浅色 / 深色" },
 ];

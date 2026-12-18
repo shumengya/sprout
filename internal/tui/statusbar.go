@@ -8,6 +8,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/shumengya/sprout/internal/workflow"
 )
 
 // 底部状态栏，默认三行：
@@ -45,44 +47,7 @@ type usageTotals struct {
 	CacheWrite int
 }
 
-// costTotals 是本会话的累计花费。每次用量到达时按当时模型的单价累加，
-// 中途切换模型后，之前的部分仍按旧模型的价格算，不会被新价格重算。
-type costTotals struct {
-	USD     float64
-	priced  bool // 至少有一次用量带价格
-	partial bool // 至少有一次用量没有价格，USD 只是下限
-}
-
-// add 按单价累加一次用量的花费；单价是美元 / 百万 token。
-func (c *costTotals) add(p Price, input, output, cacheRead, cacheWrite int) {
-	if !p.Known {
-		c.partial = true
-		return
-	}
-	c.priced = true
-	c.USD += (float64(input)*p.Input + float64(output)*p.Output +
-		float64(cacheRead)*p.CacheRead + float64(cacheWrite)*p.CacheWrite) / 1e6
-}
-
-// String 是“花费”一项的值：没有任何价格时是占位符；有一部分用量没价格时前面加 ≥，表示只是下限。
-func (c costTotals) String() string {
-	if !c.priced {
-		return placeholder
-	}
-	s := fmtUSD(c.USD)
-	if c.partial {
-		s = "≥" + s
-	}
-	return s
-}
-
-// fmtUSD：不到 1 美元保留四位小数，否则两位。单轮花费常常只有零点几美分，两位小数会一直显示 $0.00。
-func fmtUSD(v float64) string {
-	if v < 1 {
-		return fmt.Sprintf("$%.4f", v)
-	}
-	return fmt.Sprintf("$%.2f", v)
-}
+type costTotals = workflow.Cost
 
 // resourceMsg 携带一次采样结果。收到后再约定一秒后的下一次采样，同时也让耗时每秒刷新。
 type resourceMsg struct{ res Resources }
