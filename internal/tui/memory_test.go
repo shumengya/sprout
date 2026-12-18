@@ -1,12 +1,15 @@
 package tui
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/memory"
 )
 
@@ -51,5 +54,41 @@ func TestMemoryPanel(t *testing.T) {
 	m.Update(keyEsc)
 	if m.memoryPick != nil || m.in.Value() != "" {
 		t.Fatal(plain(m))
+	}
+}
+
+func TestMemoryAutoOptInAndIndependentCost(t *testing.T) {
+	scope := memory.Scope{Base: t.TempDir(), Label: "全局"}
+	m := newSized(t, Options{Memories: []memory.Scope{scope}, OrganizeMemory: func(ctx context.Context, s memory.Scope) (MemoryReport, error) {
+		if s != scope {
+			t.Fatal(s)
+		}
+		return MemoryReport{Sessions: 2, Model: "cheap", Price: Price{Known: true, Input: 2, Output: 4, CacheRead: 1}, Usage: agent.Usage{InputTokens: 1000, CacheReadTokens: 500, OutputTokens: 100}}, nil
+	}}, 100, 30)
+	if m.busy() || m.autoMemory() != nil {
+		t.Fatal("默认不应整理")
+	}
+	m.slash("/memory")
+	m.Update(typed("a"))
+	m.Update(keyEsc)
+	cmd := m.autoMemory()
+	if cmd == nil || !m.busy() {
+		t.Fatal("未开始整理")
+	}
+	for _, c := range cmd().(tea.BatchMsg) {
+		if msg, ok := c().(memoryDoneMsg); ok {
+			m.Update(msg)
+			break
+		}
+	}
+	if m.busy() || m.cost.USD != 0 {
+		t.Fatal("污染主会话费用或未退出忙碌状态")
+	}
+	mustContain(t, plain(m), "已整理 2 个会话", "cheap", "$0.0019")
+	if err := scope.SetEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	if m.autoMemory() != nil {
+		t.Fatal("停用后不能自动整理")
 	}
 }

@@ -263,6 +263,7 @@ func runTUI(ap *app, resume string, stderr io.Writer) int {
 		opts.Compactor = compactor{ap}
 		opts.Titler = titler{ap}
 		opts.Tidier = tidier{ap}
+		opts.OrganizeMemory = ap.organizeMemory
 		opts.MCP = mcpStore{ap}
 		opts.Skills = skillStore{ap}
 		opts.Tools = toolStore{ap}

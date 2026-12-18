@@ -11,7 +11,9 @@ import (
 )
 
 type Memory struct {
-	Enable bool `json:"enable"`
+	Enable bool   `json:"enable"`
+	Auto   bool   `json:"auto"`
+	Model  string `json:"model"`
 }
 
 func LoadMemory(dir string) (Memory, error) {
@@ -23,7 +25,7 @@ func LoadMemory(dir string) (Memory, error) {
 	return cfg, err
 }
 
-func SetMemoryEnabled(dir string, on bool) error {
+func SetMemorySwitch(dir, key string, on bool) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
@@ -32,6 +34,6 @@ func SetMemoryEnabled(dir string, on bool) error {
 		if !isJSONObject(v) {
 			return nil, fmt.Errorf("%s：需要配置对象", path)
 		}
-		return setMember(text, v, "enable", boolLiteral(on)), nil
+		return setMember(text, v, key, boolLiteral(on)), nil
 	}, func(string) error { _, err := LoadMemory(dir); return err })
 }

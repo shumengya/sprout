@@ -206,6 +206,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refresh()
 		return m, nil
 
+	case memoryDoneMsg:
+		m.onMemoryDone(msg)
+		return m, nil
 	case pluginDoneMsg:
 		m.switching = false
 		if msg.err == nil {

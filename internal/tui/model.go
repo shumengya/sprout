@@ -144,9 +144,10 @@ type Options struct {
 	// MCP 提供 /mcp 面板的读写操作；为 nil 时 /mcp 不可用。
 	MCP MCPPanel
 	// Skills 提供 /skills 面板的读写操作；为 nil 时 /skills 不可用。
-	Skills        SkillPanel
-	ReloadPlugins func(id string, on bool) (string, error)
-	Memories      []memory.Scope
+	Skills         SkillPanel
+	ReloadPlugins  func(id string, on bool) (string, error)
+	Memories       []memory.Scope
+	OrganizeMemory func(context.Context, memory.Scope) (MemoryReport, error)
 	// Tools 提供 /tools 面板的工具开关；为 nil 时 /tools 只输出检测报告。
 	Tools ToolPanel
 	// Asks 是 MCP 服务端向用户要输入时的通道（表单或采样确认）。
@@ -341,7 +342,7 @@ func New(o Options) *Model {
 }
 
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.in.Focus(), m.resourceCmd(0), m.gitCmd(0), m.mcpReadyCmd(), m.mcpChangedCmd(), m.updateCheckCmd(), m.askCmd(), m.modelsWatchCmd())
+	return tea.Batch(m.in.Focus(), m.resourceCmd(0), m.gitCmd(0), m.mcpReadyCmd(), m.mcpChangedCmd(), m.updateCheckCmd(), m.askCmd(), m.modelsWatchCmd(), m.autoMemory())
 }
 
 // mcpChangedMsg 表示某个 MCP 服务端的工具列表变了。

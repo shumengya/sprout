@@ -145,6 +145,9 @@ func Prompt(scopes []Scope, access Access) (string, []error) {
 		if access.Delete {
 			b.WriteString("仅在明确要求遗忘且整份文件不再需要时用 delete 删除。")
 		}
+		if strings.Contains(body.String(), autoStart) {
+			b.WriteString("自动整理区的标记必须保留，手工新增内容写在标记外。")
+		}
 		if access.Session != "" {
 			fmt.Fprintf(&b, "更新时注明日期 %s 和来源会话 %s。", access.Date, access.Session)
 		}
@@ -158,5 +161,7 @@ func (s Scope) Enabled() (bool, error) {
 	cfg, err := config.LoadMemory(s.Base)
 	return cfg.Enable, err
 }
-func (s Scope) SetEnabled(on bool) error { return config.SetMemoryEnabled(s.Base, on) }
-func (s Scope) Delete(name string) error { return os.Remove(filepath.Join(s.Dir(), name)) }
+func (s Scope) SetEnabled(on bool) error         { return config.SetMemorySwitch(s.Base, "enable", on) }
+func (s Scope) SetAuto(on bool) error            { return config.SetMemorySwitch(s.Base, "auto", on) }
+func (s Scope) Settings() (config.Memory, error) { return config.LoadMemory(s.Base) }
+func (s Scope) Delete(name string) error         { return os.Remove(filepath.Join(s.Dir(), name)) }

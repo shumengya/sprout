@@ -15,6 +15,7 @@ type memoryRow struct {
 	scope   memory.Scope
 	name    string
 	enabled bool
+	auto    bool
 }
 
 type memoryPicker struct {
@@ -42,10 +43,10 @@ func (m *Model) reloadMemories() {
 	p := m.memoryPick
 	p.rows = nil
 	for _, s := range m.opts.Memories {
-		on, err := s.Enabled()
+		cfg, err := s.Settings()
 		if err != nil {
 			p.note.set(err.Error(), false)
-			on = false
+			cfg.Enable = false
 		}
 		files, err := s.Files()
 		if err != nil {
@@ -53,7 +54,7 @@ func (m *Model) reloadMemories() {
 			continue
 		}
 		for _, name := range files {
-			p.rows = append(p.rows, memoryRow{s, name, on})
+			p.rows = append(p.rows, memoryRow{s, name, cfg.Enable, cfg.Auto})
 		}
 	}
 	p.nav.clamp(len(p.rows))
@@ -104,6 +105,16 @@ func (m *Model) memoryKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	row := p.rows[p.nav.cursor]
 	switch key {
+	case "a":
+		p.note.fromErr("已更新自动整理开关，下次启动生效", row.scope.SetAuto(!row.auto))
+		m.reloadMemories()
+	case "g":
+		if !row.enabled || m.busy() || m.opts.OrganizeMemory == nil {
+			p.note.set("请在记忆已启用且模型空闲时整理", false)
+			return nil
+		}
+		m.memoryPick = nil
+		return m.organizeMemory([]memory.Scope{row.scope}, false)
 	case "space":
 		p.note.fromErr("已更新"+row.scope.Label+"记忆开关", row.scope.SetEnabled(!row.enabled))
 		m.reloadMemories()
@@ -142,6 +153,7 @@ func (m *Model) memoryView(w int) string {
 		return header + "\n" + p.editor.View()
 	}
 	lines := []string{styBrowseTitle.Render("长期记忆"), styFaint.Render("↑↓ 选择 · Enter 查看/编辑 · 空格 启停整层 · d 删除 · r 刷新 · Esc 关闭")}
+	lines = append(lines, styFaint.Render("g 整理历史 · a 切换启动时自动整理（发送历史提问，单独计费）"))
 	from, to := p.nav.window(len(p.rows), m.panelRows(15, 12))
 	for i := from; i < to; i++ {
 		row := p.rows[i]
@@ -150,6 +162,9 @@ func (m *Model) memoryView(w int) string {
 			mark = "●"
 		}
 		text := fmt.Sprintf("%s %s  %s", mark, row.scope.Label, row.name)
+		if row.name == memory.Index && row.auto {
+			text += "  [自动整理]"
+		}
 		if i == p.nav.cursor {
 			lines = append(lines, selectedRow("❯ "+text, w))
 		} else {
