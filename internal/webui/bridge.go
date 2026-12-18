@@ -79,14 +79,6 @@ type probe struct {
 	Error  json.RawMessage `json:"error"`
 }
 
-// 这些方法成功后会话的内容变了：刷新历史并给所有标签页发新快照，别的标签页也跟着切过去。
-var resetMethods = map[string]bool{
-	"session/new": true, "session/resume": true, "session/navigate": true, "session/compact": true,
-}
-
-// 这些方法成功后模型、档位或工具可能变了：刷新 info。
-var infoMethods = map[string]bool{"model/switch": true, "effort/set": true, "initialize": true}
-
 // capabilities 是 bridge 代表浏览器声明的能力：表单和确认框都由页面来答。
 var capabilities = json.RawMessage(`{"elicitation":true,"elicitationUrl":true,"sampling":true}`)
 
@@ -202,17 +194,24 @@ func (b *bridge) handleResponse(line []byte, p probe) {
 		wt.handle(p.Result, p.Error)
 		return
 	}
+	if !isError(p.Error) {
+		switch wt.method {
+		case "session/resume", "session/navigate":
+			// 响应已含完整历史，按读循环的顺序直接发布，不再重放一次会话文件。
+			b.setHistory(p.Result, true)
+			go b.refreshInfo()
+		case "session/new":
+			// 新会话在首次提问前没有文件，立即发布空历史，避免下一轮已开始时取不到快照。
+			b.setHistory(json.RawMessage(`{"events":[]}`), true)
+			go b.refreshInfo()
+		case "session/compact":
+			go b.refresh(true)
+		case "model/switch", "effort/set", "initialize":
+			go b.refreshInfo()
+		}
+	}
 	// 浏览器可能已经断开（比如压缩途中关了页面），通道有 1 个缓冲，响应直接丢掉也不会阻塞。
 	wt.ch <- withID(line, wt.origID)
-	if isError(p.Error) {
-		return
-	}
-	switch {
-	case resetMethods[wt.method]:
-		go b.refresh(true)
-	case infoMethods[wt.method]:
-		go b.refresh(false)
-	}
 }
 
 // dropDeltas 去掉暂存里的流式增量。只在 message.completed 到达时调用：那次调用的完整内容就在它里面，
@@ -237,6 +236,15 @@ func dropDeltas(live []json.RawMessage) []json.RawMessage {
 // 结果在读循环里处理：session/current 的响应在输出流里的位置，正好把“已经在会话文件里的”和“之后的新事件”分开。
 // 服务端忙（排队的输入已经自动开始了新的一轮）时保留旧历史与暂存，等下一次空闲再刷新。
 func (b *bridge) refresh(reset bool) {
+	b.refreshInfo()
+	b.callInternal("session/current", nil, func(result, rpcErr json.RawMessage) {
+		if !isError(rpcErr) {
+			b.setHistory(result, reset)
+		}
+	})
+}
+
+func (b *bridge) refreshInfo() {
 	b.callInternal("initialize", json.RawMessage(`{"capabilities":`+string(capabilities)+`}`), func(result, rpcErr json.RawMessage) {
 		if isError(rpcErr) {
 			return
@@ -246,24 +254,22 @@ func (b *bridge) refresh(reset bool) {
 		b.broadcastLocked("info", b.info)
 		b.mu.Unlock()
 	})
-	b.callInternal("session/current", nil, func(result, rpcErr json.RawMessage) {
-		if isError(rpcErr) {
-			return
-		}
-		var r struct {
-			Path   string          `json:"path"`
-			Events json.RawMessage `json:"events"`
-		}
-		if json.Unmarshal(result, &r) != nil {
-			return
-		}
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		b.history, b.live, b.sessionPath = r.Events, nil, r.Path
-		if reset {
-			b.broadcastSnapshotLocked()
-		}
-	})
+}
+
+func (b *bridge) setHistory(result json.RawMessage, reset bool) {
+	var r struct {
+		Path   string          `json:"path"`
+		Events json.RawMessage `json:"events"`
+	}
+	if json.Unmarshal(result, &r) != nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.history, b.live, b.sessionPath = r.Events, nil, r.Path
+	if reset {
+		b.broadcastSnapshotLocked()
+	}
 }
 
 // callInternal 以 bridge 自己的名义发一个请求，结果交给 handle。
@@ -443,7 +449,7 @@ func (b *bridge) snapshotLocked() sseMsg {
 		live = []json.RawMessage{}
 	}
 	data := mustJSON(map[string]any{
-		"seq": b.seq, "info": b.info, "history": b.history, "live": live, "queue": b.queue, "requests": reqs,
+		"seq": b.seq, "sessionPath": b.sessionPath, "info": b.info, "history": b.history, "live": live, "queue": b.queue, "requests": reqs,
 	})
 	return sseMsg{seq: b.seq, event: "snapshot", data: data, snapshot: true}
 }

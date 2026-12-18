@@ -1,0 +1,158 @@
+import type { Info, QueueItem } from "../../protocol/types";
+import { el, button } from "../../lib/dom";
+import { icon } from "../icons";
+import { attachments, type Attachment, type Draft } from "./attachments";
+import { slashMatches } from "./commands";
+import s from "./Composer.module.css";
+
+const starters = [
+  ["了解项目", "Folder", "请阅读当前项目，介绍它的用途、目录结构和主要入口。"],
+  ["审查改动", "Branch", "请审查当前 Git 改动，指出潜在问题和缺少的测试，先不要修改文件。"],
+  ["排查问题", "Code", "请帮我定位下面的问题，分析原因并给出修复建议：\n"],
+] as const;
+
+interface Actions {
+  submit: (text: string, images: Attachment[]) => Promise<boolean>;
+  cancel: () => void;
+  unqueue: () => void;
+  model: () => void;
+}
+
+export function composer(actions: Actions) {
+  const root = el("div", s.wrap);
+  const queue = el("div", s.queue);
+  const menu = el("div", s.menu);
+  menu.role = "listbox";
+  root.append(queue, menu);
+  const input = el("textarea", s.input);
+  input.rows = 1;
+  input.ariaLabel = "输入消息";
+  let draft: Draft = { text: "", images: [] };
+  let running = false, pending = false, modifier = false, switching = false;
+  let lastQueue: QueueItem[] | undefined;
+  const media = attachments(root, input, () => draft, checkSend);
+  const send = button(s.send, submit);
+  const stop = button(s.stop, actions.cancel, "停止");
+  stop.title = "取消本轮（Esc）";
+  const modelName = el("span"), effortName = el("span");
+  const model = button(s.model, actions.model, icon("Model"), modelName, icon("Chevron", 13));
+  model.ariaLabel = "切换模型";
+  const effort = button(s.effort, actions.model, icon("Lightbulb"), effortName, icon("Chevron", 13));
+  effort.ariaLabel = effort.title = "思考程度";
+  const suggestions = el("div", s.starters, ...starters.map(([label, shape, prompt]) => {
+    const btn = button("", () => {
+      setText(input.value ? `${input.value}\n${prompt}` : prompt);
+      input.focus();
+    }, icon(shape), label);
+    btn.title = prompt;
+    return btn;
+  }));
+  root.append(el("div", s.box, input, el("div", s.toolbar, media.add, media.files, el("span", s.divider),
+    model, effort, el("span", s.spacer), stop, send)), suggestions);
+
+  function checkSend() {
+    send.disabled = input.disabled || switching || pending || (!input.value.trim() && !draft.images.length);
+  }
+  async function submit() {
+    checkSend();
+    if (send.disabled) return;
+    pending = true;
+    checkSend();
+    const target = draft, value = input.value, images = target.images.slice();
+    try {
+      if (await actions.submit(value.trim(), images)) {
+        if (target.text === value) target.text = "";
+        target.images = target.images.filter(a => !images.includes(a));
+        if (draft === target) {
+          setText(target.text);
+          media.render();
+        }
+      }
+    } finally {
+      pending = false;
+      checkSend();
+    }
+  }
+
+  let matches = slashMatches(""), pick = 0;
+  function select(i: number) {
+    pick = i;
+    Array.from(menu.children).forEach((child, j) => {
+      child.classList.toggle(s.active, i === j);
+      child.ariaSelected = String(i === j);
+    });
+    menu.children[i]?.scrollIntoView({ block: "nearest" });
+  }
+  function complete(i: number) {
+    const cmd = matches[i];
+    setText("/" + cmd.name + (cmd.hint ? " " : ""));
+    input.focus();
+  }
+  function setText(value: string) {
+    draft.text = value;
+    if (input.value !== value) input.value = value;
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight}px`;
+    checkSend();
+    matches = slashMatches(value);
+    menu.hidden = !matches.length;
+    menu.replaceChildren(...matches.map((cmd, i) => {
+      const btn = button(s.menuItem, () => complete(i), el("span", s.cmd, `/${cmd.name} ${cmd.hint}`), el("span", s.cmdDesc, cmd.desc));
+      btn.role = "option";
+      btn.onmouseenter = () => select(i);
+      return btn;
+    }));
+    select(0);
+  }
+  input.oninput = () => setText(input.value);
+  input.onkeydown = e => {
+    if (e.isComposing || e.keyCode === 229) return;
+    const enter = e.key === "Enter" && !e.shiftKey && (!modifier || e.ctrlKey || e.metaKey);
+    if (matches.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      select((pick + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
+    } else if (matches.length && (e.key === "Tab" || (enter && input.value !== "/" + matches[pick].name))) {
+      e.preventDefault();
+      complete(pick);
+    } else if (enter) {
+      e.preventDefault();
+      void submit();
+    } else if (e.key === "Escape" && running) {
+      e.preventDefault();
+      actions.cancel();
+    }
+  };
+
+  function update(info: Info | null, busy: boolean, empty: boolean, modifierEnter: boolean, items: QueueItem[], changing: boolean) {
+    running = busy;
+    modifier = modifierEnter;
+    switching = changing;
+    const disabled = info && !info.available ? info.disabled || "当前不能对话" : "";
+    input.placeholder = disabled || (running ? "继续输入以排队，Esc 停止当前任务" : "描述任务，或输入 / 查看命令");
+    input.readOnly = changing;
+    input.disabled = !!disabled;
+    media.add.disabled = changing || !!disabled;
+    suggestions.hidden = !empty;
+    suggestions.querySelectorAll("button").forEach(btn => btn.disabled = changing || !!disabled);
+    modelName.textContent = info?.model.split("/").slice(1).join("/") || info?.model || "选择模型";
+    model.title = info?.model ?? "";
+    effortName.textContent = info?.effort || "思考";
+    stop.hidden = !running;
+    send.ariaLabel = running ? "排队" : "发送";
+    send.title = `${send.ariaLabel}（${modifier ? "Ctrl / ⌘ + " : ""}Enter）`;
+    send.replaceChildren(running ? "排队" : icon("Arrow", 21));
+    checkSend();
+    if (items === lastQueue) return;
+    lastQueue = items;
+    queue.hidden = !items.length;
+    queue.replaceChildren(el("span", s.queueHead, `排队中 ${items.length} 条，当前步骤完成后发送`),
+      ...items.map(q => el("div", s.queueItem, (q.text || "(图片)") + (q.images.length ? ` [${q.images.length} 张图片]` : ""))),
+      button(s.link, actions.unqueue, "清空排队"));
+  }
+  function useDraft(next: Draft) {
+    draft = next;
+    setText(next.text);
+    media.render();
+  }
+  return { root, setText, update, useDraft };
+}

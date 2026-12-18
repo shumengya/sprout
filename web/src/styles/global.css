@@ -89,6 +89,8 @@
   scrollbar-color: color-mix(in srgb, var(--text-faint) 26%, transparent) transparent;
 }
 
+[hidden] { display: none !important; }
+
 html,
 body,
 #root {

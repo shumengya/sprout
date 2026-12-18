@@ -96,7 +96,7 @@ func New(ln net.Listener, toRPC io.Writer, fromRPC io.Reader, opts Options) (*Se
 	s.mux.HandleFunc("GET /", s.handleStatic)
 
 	go s.b.run(fromRPC)
-	go s.b.refresh(false)
+	go s.b.refresh(true)
 	return s, nil
 }
 

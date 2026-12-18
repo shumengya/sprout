@@ -30,7 +30,7 @@ M4 不做（之后要做需要另行确认）：
 
 | 部分 | 选择 |
 | --- | --- |
-| 前端 | React + Vite + TypeScript，包管理用 pnpm，样式用 CSS Modules，HTTP 请求用 axios |
+| 前端 | 原生 HTML / DOM + TypeScript + CSS Modules，pnpm 管理依赖，Vite 构建 |
 | 后端 | Go 标准库 `net/http`，不引入 Web 框架 |
 | 状态存储 | 不新增数据库；会话仍是 JSONL，界面偏好存在浏览器 `localStorage` |
 
@@ -52,9 +52,9 @@ Gin 的路由组、参数绑定和校验在这里用不上，却会在 `go.mod` 
 - 界面偏好（主题、侧栏开合、思维链默认展开）是每个浏览器自己的，放 `localStorage`。
   以后确实需要跨设备共享的设置，再加一个数据目录里的 `webui.jsonc`，走 `config` 包现有的 JSONC 读写。
 
-### 2.3 axios 的用法
+### 2.3 浏览器通信
 
-axios 只用于 `POST /api/rpc`（统一的实例，带上 §6 要求的请求头）。事件流用浏览器的 `EventSource` 接 SSE，不经过 axios。
+`fetch` 发送同源 `POST /api/rpc`，统一带上 §6 要求的请求头。区分未登录、HTTP 错误、JSON-RPC 错误和没有正文的 `202`。事件流用浏览器的 `EventSource` 接 SSE。
 
 ## 3. 架构
 
@@ -130,13 +130,13 @@ bridge 是 `internal/webui` 的核心，职责：
 
 bridge 用它维护快照：
 
-- **历史**：启动时、以及每次服务端回到空闲（收到 `turn.finished`，或 `session/new`、`session/resume`、`session/navigate`、`session/compact`、`model/switch` 的响应之后），
-  bridge 调一次 `session/current`，把结果存为历史。以会话文件为准，和 `/resume` 看到的一模一样。
+- **历史**：启动时、收到 `turn.finished` 或压缩成功后，bridge 调一次 `session/current`，把结果存为历史。
   这次调用撞上新的一轮（返回 `-32001`，比如排队的输入已经自动开始）时，保留旧历史，暂存的事件也不清，等下一次空闲再刷新，快照仍然完整。
+- **切换**：`session/resume`、`session/navigate` 的成功响应已有 `path` 与 `events`，直接按读循环顺序更新历史并广播快照，不重复读取文件。`session/new` 成功后立即广播空历史。失败时不改历史。
 - **这一轮**：忙碌期间推送的 `event` 通知按顺序暂存；同一次模型调用的 `message.delta` / `reasoning.delta` 在它的 `message.completed` 到达后丢掉，只留完整消息，暂存不会无限增长。
 - **其他状态**：`initialize` 的结果（刷新历史时一并重新调用，模型、档位、工具列表变了也能跟上）、排队内容、还没被回答的服务端请求。
 
-新标签页连上 SSE 时，第一条消息就是 `snapshot {seq, info, history, live, queue, requests}`，前端先用同一个 reducer（§7.2）依次应用 `history` 与 `live`，
+新标签页连上 SSE 时，第一条消息就是 `snapshot {seq, sessionPath, info, history, live, queue, requests}`。`sessionPath` 是当前会话文件路径，尚未落盘时为空。前端先用同一个 reducer（§7.2）依次应用 `history` 与 `live`，
 再接着处理之后的实时消息。断线重连时浏览器会带上 `Last-Event-ID`：缺的消息还在 bridge 的环形缓冲里（最近 2000 条）就只补发缺的，
 否则重新发一份快照，前端整体重建。
 
@@ -147,6 +147,7 @@ bridge 用它维护快照：
 | event | data |
 | --- | --- |
 | `snapshot` | 见 §4.3 |
+| `info` | `initialize` 的结果，更新当前模型、档位、工具和启动提示 |
 | `rpc` | 管道里读到的一条通知或服务端请求，原样转发（`{"jsonrpc":"2.0","method":"event","params":{…}}` 等） |
 | `resolved` | `{id}`：某个服务端请求已经被回答，其他标签页关掉对应的表单 |
 | `ping` | `{}`，每 20 秒一次，防止中间代理断开空闲连接 |
@@ -238,11 +239,14 @@ web/
   package.json          # "packageManager": "pnpm@…" 锁定版本；pnpm-lock.yaml 随仓库提交
   vite.config.ts        # build.outDir = ../internal/webui/dist；开发时把 /api 与 /auth 代理到 127.0.0.1:3939
   src/
+    main.ts, App.ts     # 挂载和清理、事件分派、协调面板与会话切换
     protocol/           # docs/rpc.md 的 TypeScript 类型：方法参数与结果、event 的各个 kind、服务端请求
-    api/                # axios 实例（同源、带 X-Sprout 头）与按方法封装的 rpc 调用；EventSource 连接与重连
-    state/              # reducer：快照与事件 → 界面状态；按连接、对话、会话列表拆成几个 Context
+    api/                # fetch（同源、带 X-Sprout 头）与按方法封装的 RPC 调用；EventSource 连接与重连
+    state/              # 纯函数 reducer：快照与事件 → 界面状态，不读写 DOM
+    lib/                # DOM 节点、Markdown 净化、格式化、主题和偏好
     components/
-      transcript/       # 用户消息、回答（Markdown）、思维链、工具卡片、子代理卡片、后台任务、提示与报错、每轮统计
+      Shell.ts          # 页面布局、顶栏、抽屉、提示和登录说明
+      transcript/       # 会话视图、分块渲染、用户消息、Markdown、思考、工具和子代理卡片
       composer/         # 输入框、图片粘贴与拖拽、斜杠命令菜单、排队条、发送与取消
       sidebar/          # 会话列表（按工作目录分组、搜索、重命名、删除）、会话树
       status/           # token、上下文占用、速度、运行阶段
@@ -250,19 +254,21 @@ web/
     styles/             # CSS 变量（浅色 / 深色）、全局重置；组件样式都用 *.module.css
 ```
 
-依赖控制在：react、react-dom、axios、marked、DOMPurify、highlight.js（只注册常用语言）。开发依赖：vite、typescript、@vitejs/plugin-react、vitest。
-不引入 UI 组件库和 CSS 框架；不用路由库，单页里只有对话一个视图，设置类内容用面板。
+浏览器运行时只引入 marked、DOMPurify、highlight.js（只注册常用语言）。开发依赖为 Vite、TypeScript、Vitest、jsdom。
+各组件创建并持有自己的 DOM 节点，向上提供更新方法和操作回调。外部文本通过文本节点插入，Markdown 转成 HTML 后先净化再显示。
 
 ### 7.2 状态：一个 reducer 管全部事件
 
-前端最容易出问题的地方是「实时收到的事件」和「重新加载出来的历史」对不上。sproutai-web 的 `ChatContext.tsx` 有 2240 行、26 个 `useState`，
-其中大量代码是在两者之间去重、补齐、修补孤立片段。Sprout 不需要这些：
+实时收到的事件与重新加载出来的历史共用同一套对话状态处理：
 
 - 事件有明确的顺序保证（`docs/events.md` §3），`session/current` / `session/resume` 重放出的也是同一种事件。
 - 所以前端只有一个纯函数 `reduce(state, wireEvent) → state`，实时事件和历史事件都走它，和 TUI 的 `replay` 复用 `onEvent` 是同一个思路。
   切换会话、导航到分支、收到新快照时，从空状态开始把 `events` 依次喂进去。
 - reducer 不发请求、不碰 DOM，用 vitest 拿真实的事件序列（从 `sprout serve` 录下来的 JSON 行）做快照测试。
-- 流式增量直接改当前那条回答，渲染时 Markdown 按段缓存，只重渲染变动的最后一段。
+- `api/events.ts` 按动画帧合并增量。`Transcript.ts` 按条目引用跳过未变化的行，生成中的回答只解析当前消息。`Markdown.ts` 只缓存已完成并净化的结果，最多 128 条、原文和 HTML 合计 200 万字符。
+- 长对话每 8 条一块，先画末尾，再用 `IntersectionObserver` 挂载视口上下 500 px 内的块。离开视口后保留实测高度，`ResizeObserver` 在跟随底部时适应输入框和内容高度变化。
+- `Views.ts` 在标签页内保留当前和最近三个会话的视图（包括滚动位置和折叠状态）。切换时先预览，收到服务端快照后才允许发送；失败回到原会话。已落盘会话的未发送草稿独立于视图缓存，不写入浏览器存储。
+- 侧栏切换列表与会话树时保留两个面板，不重复拉取。会话结束后刷新列表，树在快照或轮次结束时失效、可见时才读取。
 
 各类事件在界面上的对应，以 TUI 为准：
 
@@ -290,7 +296,7 @@ web/
 | 模型 | 也可从输入框工具栏、`/model` 或 `/effort` 打开。通过 `model/list`、`model/switch`、`effort/list`、`effort/set` 搜索和切换。进行中不能切换模型，思考档位从下一次模型请求生效。切换结果由服务端保存，同一服务的标签页共享。 |
 | 工作区 | 只读展示当前工作目录、数据目录、模型、版本、可用工具与启动提示。 |
 
-外观与对话偏好、桌面侧栏开合状态保存在本浏览器的 `localStorage`，不改服务端配置；浏览器不允许存储时仅当前页面生效。主题变量在 `styles/global.css`，图标和首页插画在 `components/icons.tsx`，动效遵循系统的减弱动态效果设置。
+外观与对话偏好、桌面侧栏开合状态保存在本浏览器的 `localStorage`，不改服务端配置；浏览器不允许存储时仅当前页面生效。主题变量在 `styles/global.css`，图标和首页插画在 `components/icons.ts`，动效遵循系统的减弱动态效果设置。
 
 ### 7.4 开发流程
 
@@ -339,7 +345,7 @@ cmd/sprout/web.go   # sprout web：装配 app，在 io.Pipe 上跑 rpc.Server，
 
 1. `internal/rpc` 的三处补充（图片数据、`turn/queue` / `turn/unqueue`、`session/current`）及测试、文档。
 2. `internal/webui` 后端：鉴权与校验、bridge、SSE、静态文件占位页、`/api/files`；`sprout web` 命令。用 `curl` 能走通对话。
-3. 前端骨架：pnpm 项目、协议类型、axios 与 SSE 连接、reducer 与快照、对话区与输入框，能完整聊一轮。
+3. 前端骨架：pnpm 项目、协议类型、fetch 与 SSE 连接、reducer 与快照、对话区与输入框，能完整聊一轮。
 4. 工具卡片、子代理与后台任务、思维链、Markdown 与代码高亮、图片粘贴拖拽、每轮统计。
 5. 会话侧栏与会话树、模型与思考档位、压缩、排队条、elicitation / sampling 对话框。
 6. `tools/release` 与 CI 接入前端构建，`README.md`、`docs/cli.md`、`TODOS.md` 同步。
@@ -353,7 +359,7 @@ cmd/sprout/web.go   # sprout web：装配 app，在 io.Pipe 上跑 rpc.Server，
 | 后端把 agent 事件用 SSE 广播给所有标签页，中途连上时补发这一轮已有的事件 | bridge 的广播与快照（§3.1、§4.3），改成以会话文件为准的历史 + 本轮暂存 |
 | `go:embed` 把前端打进可执行文件 | §3.2，另加没构建时的占位页；开发时改用 Vite 代理（§7.4），不读磁盘上的 dist |
 | 排队条、运行阶段提示、斜杠命令菜单、会话列表、导出菜单、连续工具调用折叠 | §7 的组件，按 Sprout 的事件重写，不搬代码 |
-| React + Vite + TypeScript + CSS Modules，marked + highlight.js | 同一套技术栈，另加 DOMPurify 与远程图片拦截 |
+| Vite + TypeScript + CSS Modules，marked + highlight.js | 直接更新原生 DOM，另加 DOMPurify 与远程图片拦截 |
 
 不借鉴的：Gin 与 SQLite（§2）、`0.0.0.0` + CORS `*` + 不校验来源（§6）、嵌入字体（§3.2）、网页终端（§1）、一个巨大的 Context 加去重修补（§7.2），
 以及 pi 特有的 extension UI、steer / follow-up 区分、agent profiles（Sprout 对应的是排队和子代理类型）。
@@ -369,8 +375,7 @@ cmd/sprout/web.go   # sprout web：装配 app，在 io.Pipe 上跑 rpc.Server，
 - **没有 `--allow-origin` 命令行参数**：开发时放行 Vite 的来源只写在 `webui.jsonc` 的 `allowOrigins` 里，命令行只有 `--addr` 和 `--open`。
 - **状态栏不显示花费**：价格来自 models.dev 缓存，`sprout serve` 目前不把它交给客户端；要显示需要先给 `model/list` 或 `initialize` 加字段。
 - **`/技能名 任务` 不展开**：手动触发技能是 TUI 读出技能正文再交给模型，`sprout serve` 没有对应的方法，WebUI 里这样写会作为普通提问发出（模型仍可自己 `read` 技能）。
-- **启动提示放在对话区最前面**：`initialize` 的 `notices` 每次收到快照都画在对话最上方，不进会话记录。
-- **SSE 的 `info` 消息**：§4.4 之外多了一种 `info`，在 `initialize` 结果变化（切换模型、档位、一轮结束后工具列表可能变了）时推送，前端据此更新状态栏。
+- **启动提示**：`initialize` 的 `notices` 在顶栏显示数量，点开工作区查看详情，不进会话记录。
 - **刚发出的图片**：实时事件里的图片没有落盘路径，前端按提问正文记下发送时的本地预览来显示缩略图；刷新后历史事件带着 `path`，从 `/api/files` 取。
 - **速度按事件到达时刻计算**：前端按帧合批处理事件，每个事件仍带自己的到达时刻，免得一帧里到的增量被当成同时生成。
 - **会话列表按工作目录分组**：§1 写的是“列表”，实现时改成一次取全部目录的会话（`session/list` 带 `all`），在页面里按 `cwd` 分组：组可折叠（展开状态存在 `localStorage`，默认只展开当前工作目录），当前目录的组头有「+」开新会话；同名目录在组头补上父目录名，父目录名也相同时显示完整路径。别的目录的会话也能直接恢复。

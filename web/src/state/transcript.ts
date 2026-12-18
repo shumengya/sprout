@@ -128,7 +128,7 @@ export function replay(history: WireEvent[], live: WireEvent[] = [], now?: numbe
 }
 
 // applyEvents 依次应用一批事件，返回新状态。内部在一份拷贝上修改，被改动的条目都换成新对象，
-// React 据此只重绘变了的条目。now 可以是每个事件各自的到达时刻：页面按帧合批处理事件，
+// 对话区据此只重绘变了的条目。now 可以是每个事件各自的到达时刻：页面按帧合批处理事件，
 // 用处理时刻算速度会把一帧里到的增量当成同时生成的。
 export function applyEvents(state: Transcript, events: WireEvent[], now: number | number[] | undefined): Transcript {
   if (events.length === 0) return state;

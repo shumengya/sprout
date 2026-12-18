@@ -1,0 +1,217 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mountApp } from "./App";
+import { connectEvents } from "./api/events";
+import { rpc } from "./api/rpc";
+import { defaults, readPreferences } from "./lib/preferences";
+import type { Info, Snapshot } from "./protocol/types";
+
+vi.mock("./api/events", () => ({ connectEvents: vi.fn() }));
+vi.mock("./api/rpc", () => ({ rpc: {
+  listSessions: vi.fn(async () => ({ sessions: [] })),
+  resume: vi.fn(async () => ({ notice: "" })),
+  tree: vi.fn(async () => ({ current: 0, nodes: [] })),
+  navigate: vi.fn(async () => ({ notice: "" })),
+  newSession: vi.fn(async () => ({})),
+  models: vi.fn(async () => ({ models: [{ ref: "test/model", current: true, contextWindow: 10000 }] })),
+  efforts: vi.fn(async () => ({ current: "low", levels: [{ name: "high", detail: "" }] })),
+  setEffort: vi.fn(async () => ({ notice: "已切换" })),
+  startTurn: vi.fn(async () => ({ turn: 1 })),
+} }));
+
+const info: Info = {
+  protocolVersion: 1, version: "test", model: "test/model", provider: "test", cwd: "/project", dataDir: "/data",
+  tools: ["read"], vision: false, effort: "low", available: true, notices: ["工具未启用"],
+};
+const snapshot: Snapshot = { seq: 1, sessionPath: "", info, history: [], live: [], queue: { items: [] }, requests: [] };
+const host = document.createElement("div");
+let dispose: (() => void) | undefined;
+let dispatch: Parameters<typeof connectEvents>[0];
+
+beforeEach(() => {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  // jsdom 还没有原生模态框方法；焦点与 Esc 在浏览器中验证。
+  Object.assign(HTMLDialogElement.prototype, { showModal: vi.fn(), close: vi.fn() });
+  vi.mocked(connectEvents).mockImplementation((send) => {
+    dispatch = send;
+    dispatch({ type: "snapshot", snap: snapshot, now: 0 });
+    return () => {};
+  });
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  host.remove();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  localStorage.clear();
+});
+
+async function click(title: string) {
+  const button = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim() === title || b.ariaLabel === title);
+  expect(button, title).toBeDefined();
+  button!.click();
+  await Promise.resolve();
+}
+
+it("启动提示收进工作区，调整设置不会丢失草稿或触发请求", async () => {
+  dispose = mountApp(host);
+  await click("了解项目");
+  const textarea = host.querySelector("textarea")!;
+  const draft = textarea.value;
+  expect(draft).toContain("目录结构");
+  expect(host.textContent).not.toContain("工具未启用");
+  await click("1 条启动提示");
+  expect(host.querySelector("dialog")?.textContent).toContain("工具未启用");
+  await click("外观");
+  await click("深色");
+  await click("18");
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(readPreferences().fontSize).toBe(18);
+  await click("对话");
+  const select = host.querySelector("select")!;
+  select.value = "modifier";
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  await click("关闭设置");
+  expect(textarea.value).toBe(draft);
+  const enter = async (props: KeyboardEventInit) => {
+    textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...props }));
+  };
+  await enter({});
+  await enter({ ctrlKey: true, isComposing: true });
+  await enter({ ctrlKey: true, shiftKey: true });
+  expect(rpc.startTurn).not.toHaveBeenCalled();
+  await enter({ ctrlKey: true });
+  expect(rpc.startTurn).toHaveBeenCalledWith({ text: draft, images: [] });
+});
+
+it("运行中禁止切换模型，仍可切换思考档位；MCP 请求优先显示", async () => {
+  dispose = mountApp(host);
+  dispatch({ type: "events", events: [{ kind: "turn.started", prompt: "测试", images: [] }], now: [1] });
+  await click("切换模型");
+  expect(host.querySelector<HTMLButtonElement>('dialog button[aria-pressed="true"]')?.disabled).toBe(true);
+  await click("high");
+  expect(rpc.setEffort).toHaveBeenCalledWith("high");
+  dispatch({ type: "request", req: { jsonrpc: "2.0", method: "mcp/elicitUrl", id: "q", params: { server: "fs", message: "授权", url: "https://example.org" } } });
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(host.textContent).toContain("拒绝");
+  dispatch({ type: "resolved", id: "q" });
+  expect(host.querySelector("dialog")?.textContent).toContain("切换模型");
+});
+
+it("读偏好时忽略损坏的 JSON 和无效字号，保留有效开关", () => {
+  localStorage.setItem("sprout.preferences", "{");
+  expect(readPreferences()).toEqual(defaults);
+  localStorage.setItem("sprout.preferences", JSON.stringify({ wide: true, fontSize: -8, previewTools: "false" }));
+  expect(readPreferences()).toEqual({ ...defaults, wide: true });
+});
+
+it("思考和工具预览按偏好展示，关闭预览后仍可展开原文", async () => {
+  localStorage.setItem("sprout.preferences", JSON.stringify({ expandThinking: true, previewTools: false }));
+  dispose = mountApp(host);
+  dispatch({ type: "events", now: [1, 2, 3, 4], events: [
+    { kind: "turn.started", prompt: "查看文件", images: [] },
+    { kind: "message.completed", content: "", reasoning: "查看仓库", toolCalls: [], stopReason: "tool_calls", reasoningTokensEst: 12 },
+    { kind: "tool.requested", name: "bash", id: "tool", arguments: '{"command":"ls"}' },
+    { kind: "tool.finished", name: "bash", id: "tool", command: "ls", stdout: "README.md", stderr: "", background: false,
+      exitCode: 0, truncated: false, timedOut: false, cancelled: false, durationMs: 20, content: "", error: "", images: [], tokensEst: 4 },
+  ] });
+  expect(host.textContent).toContain("查看仓库");
+  expect(host.textContent).not.toContain("README.md");
+  expect(host.textContent).toContain("成功");
+  expect(host.textContent).toContain("约 4 token");
+  await click("展开剩余 1 行");
+  expect(host.textContent).toContain("README.md");
+  expect(host.textContent).not.toContain("展开剩余");
+  host.querySelector<HTMLButtonElement>('button[title="ls"]')!.click();
+  expect(host.textContent).not.toContain("README.md");
+});
+
+it("热切换先预览、等快照才允许发送，失败恢复原会话和草稿", async () => {
+  const sessions = ["A", "B"].map(path => ({ path, id: path, prompt: path, cwd: info.cwd, name: "", provider: "p", model: "m",
+    turns: 1, current: path === "A", updated: "2026-12-18T12:00:00Z" }));
+  vi.mocked(rpc.listSessions).mockResolvedValueOnce({ sessions });
+  dispose = mountApp(host);
+  const show = (path: string) => dispatch({ type: "snapshot", now: 1, snap: { ...snapshot, sessionPath: path, history: [
+    { kind: "turn.started", prompt: `问题 ${path}`, images: [] }, { kind: "turn.finished", reason: "stop" },
+  ] } });
+  show("A");
+  await Promise.resolve();
+  const textarea = host.querySelector("textarea")!;
+  const draft = (text: string) => { textarea.value = text; textarea.dispatchEvent(new Event("input")); };
+  const session = (path: string) => host.querySelector<HTMLButtonElement>(`aside button[title^="${path}"]`)!;
+  const send = () => host.querySelector<HTMLButtonElement>('button[aria-label="发送"]')!;
+  draft("A 草稿");
+  session("B").click();
+  await Promise.resolve();
+  expect(send().disabled).toBe(true);
+  show("B");
+  expect(textarea.value).toBe("");
+  draft("B 草稿");
+  vi.mocked(rpc.resume).mockRejectedValueOnce(new Error("恢复失败"));
+  session("A").click();
+  expect(host.querySelector("main")?.textContent).toContain("问题 A");
+  expect(textarea.value).toBe("A 草稿");
+  expect(send().disabled).toBe(true);
+  await vi.waitFor(() => expect(host.textContent).toContain("恢复失败"));
+  expect(textarea.value).toBe("B 草稿");
+  expect(host.querySelector("main")?.textContent).toContain("问题 B");
+  expect(send().disabled).toBe(false);
+  session("A").click();
+  show("A");
+  expect(textarea.value).toBe("A 草稿");
+  expect(send().disabled).toBe(false);
+  await click("会话树");
+  await click("会话");
+  await click("会话树");
+  expect(rpc.tree).toHaveBeenCalledTimes(1);
+  expect(rpc.listSessions).toHaveBeenCalledTimes(1);
+});
+
+it("会话树改问在分支快照后填入原问题，新建会话清空草稿", async () => {
+  vi.mocked(rpc.tree).mockResolvedValueOnce({ current: 1, nodes: [{ turn: 1, parent: 0, prompt: "原问题", reply: "回答", images: 0, time: "" }] });
+  dispose = mountApp(host);
+  const snap = { ...snapshot, sessionPath: "A" };
+  dispatch({ type: "snapshot", snap, now: 1 });
+  await click("会话树");
+  await click("改问这一轮");
+  expect(rpc.navigate).toHaveBeenCalledWith(0);
+  const input = host.querySelector("textarea")!;
+  expect(input.value).toBe("");
+  dispatch({ type: "snapshot", snap, now: 2 });
+  expect(input.value).toBe("原问题");
+  await click("新会话");
+  dispatch({ type: "snapshot", snap: snapshot, now: 3 });
+  expect(input.value).toBe("");
+});
+
+it("流式增量只替换正在生成的行，保留上方已完成的回答和子代理输入", () => {
+  dispose = mountApp(host);
+  dispatch({ type: "events", now: [1, 2, 3], events: [
+    { kind: "turn.started", prompt: "检查", images: [] },
+    { kind: "message.completed", content: "## 计划", reasoning: "", toolCalls: [], stopReason: "tool_calls", reasoningTokensEst: 0 },
+    { kind: "tool.requested", id: "a", name: "agent", arguments: "{}" },
+  ] });
+  const heading = host.querySelector("main h2");
+  expect(heading?.textContent).toBe("计划");
+  const form = host.querySelector("main form")!;
+  const input = form.querySelector("input")!;
+  input.value = "补充";
+  expect(form.querySelector<HTMLButtonElement>('button[type="button"]')?.hidden).toBe(true);
+  dispatch({ type: "events", now: [4, 5], events: [
+    { kind: "tool.finished", id: "a", name: "agent", command: "", stdout: "", stderr: "", exitCode: 0,
+      truncated: false, timedOut: false, cancelled: false, durationMs: 4, content: "", error: "", images: [], tokensEst: 0, background: true },
+    { kind: "message.delta", text: "接着" },
+  ] });
+  dispatch({ type: "events", now: [6], events: [{ kind: "message.delta", text: "处理" }] });
+  expect(host.textContent).toContain("接着处理");
+  expect(host.querySelector("main h2")).toBe(heading);
+  expect(host.querySelector("main form input")).toBe(input);
+  expect(input.value).toBe("补充");
+  expect(form.querySelector<HTMLButtonElement>('button[type="button"]')?.hidden).toBe(false);
+});

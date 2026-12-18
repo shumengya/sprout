@@ -1,14 +1,4 @@
-import axios, { AxiosError } from "axios";
 import type { EffortList, ModelInfo, SessionInfo, Tree } from "../protocol/types";
-
-// 所有业务请求都是 POST /api/rpc 上的一条 JSON-RPC 消息。X-Sprout 头是后端防跨站调用的要求之一（docs/m4-webui.md §6）。
-// 不设超时：session/compact 要等模型生成摘要，可能几十秒。
-const http = axios.create({
-  baseURL: "/",
-  headers: { "Content-Type": "application/json", "X-Sprout": "1" },
-  timeout: 0,
-  withCredentials: true,
-});
 
 export class RpcError extends Error {
   constructor(
@@ -30,36 +20,30 @@ export class AuthError extends Error {
 
 let nextId = 0;
 
+// 长任务没有固定的响应时限。服务端请求的回答返回 202，没有 JSON 正文。
+async function post(message: object) {
+  const res = await fetch("/api/rpc", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Sprout": "1" },
+    body: JSON.stringify({ jsonrpc: "2.0", ...message }),
+  });
+  if (res.status === 401) throw new AuthError();
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || `HTTP ${res.status}`);
+  }
+  return res;
+}
+
 export async function call<T>(method: string, params?: unknown): Promise<T> {
-  const id = ++nextId;
-  try {
-    const { data } = await http.post("/api/rpc", { jsonrpc: "2.0", id, method, params });
-    if (data?.error) {
-      throw new RpcError(data.error.code, data.error.message);
-    }
-    return data.result as T;
-  } catch (err) {
-    throw normalize(err);
-  }
+  const res = await post({ id: ++nextId, method, params });
+  const data = await res.json();
+  if (data.error) throw new RpcError(data.error.code, data.error.message);
+  return data.result as T;
 }
 
-// respond 回答服务端发来的请求（mcp/elicit、mcp/sample）。
 export async function respond(id: string, result: unknown): Promise<void> {
-  try {
-    await http.post("/api/rpc", { jsonrpc: "2.0", id, result });
-  } catch (err) {
-    throw normalize(err);
-  }
-}
-
-function normalize(err: unknown): Error {
-  if (err instanceof RpcError) return err;
-  if (err instanceof AxiosError) {
-    if (err.response?.status === 401) return new AuthError();
-    const msg = (err.response?.data as { error?: string } | undefined)?.error;
-    return new Error(msg ?? err.message);
-  }
-  return err instanceof Error ? err : new Error(String(err));
+  await post({ id, result });
 }
 
 export interface InputImage {

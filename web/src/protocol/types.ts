@@ -175,6 +175,7 @@ export type ServerRequest =
 
 export interface Snapshot {
   seq: number;
+  sessionPath: string;
   info: Info;
   history: WireEvent[];
   live: WireEvent[];

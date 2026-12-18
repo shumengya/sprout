@@ -73,7 +73,7 @@ internal/
   cli/                   非交互 CLI
   webui/                 WebUI 后端（sprout web：鉴权、JSON-RPC 转发、SSE、嵌入前端）
   rpc/                   JSON-RPC 服务（sprout serve，stdio）
-web/                     WebUI 前端（React + Vite + TypeScript，pnpm；构建产物嵌进程序）
+web/                     WebUI 前端（原生 DOM + TypeScript + CSS Modules；pnpm / Vite 构建，产物嵌进程序）
 docs/                    设计文档
 examples/                数据目录各配置文件的模板（与内置模板逐字一致，测试保证）
 tools/release/           发布打包工具

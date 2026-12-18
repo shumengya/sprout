@@ -13,8 +13,6 @@ export interface AppState {
   queue: QueueItem[];
   requests: ServerRequest[];
   compacting: boolean;
-  // version 在每次重建对话区（新快照）时加一，侧栏据此重新拉会话列表。
-  version: number;
 }
 
 export type Action =
@@ -35,7 +33,6 @@ export const initialState: AppState = {
   queue: [],
   requests: [],
   compacting: false,
-  version: 0,
 };
 
 export function reducer(s: AppState, a: Action): AppState {
@@ -48,11 +45,11 @@ export function reducer(s: AppState, a: Action): AppState {
       return {
         ...s,
         conn: "open",
-        info: a.snap.info,
+        // SSE 可能早于启动时的 initialize 响应，此时 bridge 还没有运行时信息。
+        info: a.snap.info.protocolVersion ? a.snap.info : null,
         t,
         queue: a.snap.queue?.items ?? [],
         requests: a.snap.requests ?? [],
-        version: s.version + 1,
       };
     }
     case "events":

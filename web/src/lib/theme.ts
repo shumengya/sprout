@@ -1,5 +1,3 @@
-import { useLayoutEffect, useState } from "react";
-
 export type Theme = "system" | "light" | "dark";
 const key = "sprout.theme";
 
@@ -19,25 +17,11 @@ export function applyTheme(theme: Theme) {
     : theme;
 }
 
-export function useTheme() {
-  const [theme, setTheme] = useState(readTheme);
-  useLayoutEffect(() => {
-    applyTheme(theme);
-    if (theme !== "system") return;
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const sync = () => applyTheme(theme);
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, [theme]);
-
-  const changeTheme = (next: Theme) => {
-    setTheme(next);
-    try {
-      localStorage.setItem(key, next);
-    } catch {
-      // 存不了只影响下次打开。
-    }
-  };
-  const toggleTheme = () => changeTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
-  return { theme, changeTheme, toggleTheme };
+export function saveTheme(theme: Theme) {
+  applyTheme(theme);
+  try {
+    localStorage.setItem(key, theme);
+  } catch {
+    // 存不了只影响下次打开。
+  }
 }

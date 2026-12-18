@@ -1,0 +1,51 @@
+import { button, el, iconButton } from "../../lib/dom";
+import { icon, logo } from "../icons";
+import { sessions } from "./Sessions";
+import { sessionTree } from "./Tree";
+import s from "./Sidebar.module.css";
+
+export type SideView = "sessions" | "tree";
+
+interface Actions {
+  create: () => void;
+  resume: (path: string) => void;
+  current: (path: string) => void;
+  forget: (path: string) => void;
+  navigate: (turn: number, edit?: string) => void;
+  close: () => void;
+  collapse: () => void;
+  settings: () => void;
+  error: (msg: string) => void;
+}
+
+export function sidebar(actions: Actions) {
+  const close = iconButton("收起侧栏", icon("Panel", 19), () => {
+    if (matchMedia("(max-width: 860px)").matches) actions.close();
+    else actions.collapse();
+  }, s.close);
+  const create = button(s.newBtn, actions.create, icon("Plus", 18), " 新会话");
+  create.title = "开始新会话（/new）";
+  const chats = button(s.tabOn, () => show("sessions"), icon("Chat"), " 会话");
+  const branches = button("", () => show("tree"), icon("Branch"), " 会话树");
+  const list = sessions(actions), tree = sessionTree(actions.navigate);
+  tree.root.hidden = true;
+  const root = el("aside", s.side,
+    el("div", s.top, el("span", s.brand, logo(36), "Sprout"), close), create,
+    el("div", s.tabs, chats, branches), list.root, tree.root,
+    el("div", s.footer, button("", actions.settings, icon("Settings", 18), "设置")));
+  let busy = false;
+  function show(view: SideView) {
+    chats.classList.toggle(s.tabOn, view === "sessions");
+    branches.classList.toggle(s.tabOn, view === "tree");
+    list.root.hidden = view !== "sessions";
+    tree.root.hidden = view !== "tree";
+    tree.update(busy, false);
+  }
+  function update(cwd: string, path: string, running: boolean, snapshot: boolean, finished: boolean) {
+    busy = running;
+    create.disabled = busy;
+    list.update(cwd, path, busy, finished);
+    tree.update(busy, snapshot || finished);
+  }
+  return { root, update, show };
+}

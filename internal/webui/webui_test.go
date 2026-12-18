@@ -21,14 +21,13 @@ import (
 
 // fakeRPC 是 JSON-RPC 服务端的替身：按方法给出固定结果，并能主动推送通知和服务端请求。只用于测试。
 type fakeRPC struct {
-	t    *testing.T
-	out  *io.PipeWriter // 写给 bridge（服务端的输出）
-	in   *io.PipeReader // 读 bridge 写来的请求
-	wmu  sync.Mutex
-	mu   sync.Mutex
-	got  []map[string]any // 收到的全部消息
-	path string           // session/current 返回的会话路径
-	// events 是 session/current 返回的历史
+	t      *testing.T
+	out    *io.PipeWriter // 写给 bridge（服务端的输出）
+	in     *io.PipeReader // 读 bridge 写来的请求
+	wmu    sync.Mutex
+	mu     sync.Mutex
+	got    []map[string]any // 收到的全部消息
+	path   string           // 恢复、导航与查询当前会话时返回的路径和历史
 	events []any
 }
 
@@ -70,7 +69,7 @@ func (f *fakeRPC) serve() {
 		switch method {
 		case "initialize":
 			result = map[string]any{"model": "p/m", "available": true}
-		case "session/current":
+		case "session/current", "session/resume", "session/navigate":
 			if events == nil {
 				events = []any{}
 			}
@@ -549,12 +548,38 @@ func TestResetMethodBroadcastsSnapshot(t *testing.T) {
 	s := e.events("")
 	s.nextOf("snapshot")
 	e.rpc.mu.Lock()
+	e.rpc.path = "restored.jsonl"
 	e.rpc.events = []any{map[string]any{"kind": "turn.started", "prompt": "恢复的会话"}}
 	e.rpc.mu.Unlock()
 	readBody(t, e.post(`{"jsonrpc":"2.0","id":1,"method":"session/resume","params":{"selector":"1"}}`, nil))
 	snap := decode(t, s.nextOf("snapshot").data)
+	if snap["sessionPath"] != "restored.jsonl" {
+		t.Fatalf("新快照会话路径错误: %v", snap["sessionPath"])
+	}
 	if hist := snap["history"].([]any); len(hist) != 1 || !strings.Contains(mustString(hist[0]), "恢复的会话") {
 		t.Errorf("新快照里应是恢复的会话: %v", snap["history"])
+	}
+	e.rpc.mu.Lock()
+	e.rpc.events = []any{map[string]any{"kind": "turn.started", "prompt": "分支"}}
+	e.rpc.mu.Unlock()
+	readBody(t, e.post(`{"jsonrpc":"2.0","id":2,"method":"session/navigate","params":{"turn":1}}`, nil))
+	branch := decode(t, s.nextOf("snapshot").data)
+	if branch["sessionPath"] != "restored.jsonl" || !strings.Contains(mustString(branch["history"]), "分支") {
+		t.Fatalf("分支快照内容错误: %v", branch)
+	}
+	readBody(t, e.post(`{"jsonrpc":"2.0","id":3,"method":"session/new"}`, nil))
+	empty := decode(t, s.nextOf("snapshot").data)
+	if empty["sessionPath"] != "" || len(empty["history"].([]any)) != 0 {
+		t.Fatalf("新会话仍有旧内容: %v", empty)
+	}
+	reads := 0
+	for _, m := range e.rpc.received() {
+		if m["method"] == "session/current" {
+			reads++
+		}
+	}
+	if reads != 1 {
+		t.Errorf("除了启动时不应重新读取历史，实际读取 %d 次", reads)
 	}
 }
 
