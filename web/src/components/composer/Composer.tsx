@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import type { InputImage } from "../../api/rpc";
 import { fmtBytes } from "../../lib/format";
-import type { QueueItem } from "../../protocol/types";
-import { IconClose, IconImage } from "../icons";
+import type { Info, QueueItem } from "../../protocol/types";
+import { IconArrow, IconBranch, IconChevron, IconClose, IconCode, IconFolder, IconImage, IconLightbulb, IconModel } from "../icons";
 import { slashMatches } from "./commands";
 import styles from "./Composer.module.css";
 
@@ -15,6 +15,10 @@ interface Props {
   value: string;
   onChange: (v: string) => void;
   running: boolean;
+  empty: boolean;
+  modifierEnter: boolean;
+  info: Info | null;
+  onModel: () => void;
   disabled: string; // 非空表示不能对话（缺 API Key 等），值是原因
   queue: QueueItem[];
   onSubmit: (text: string, images: Attachment[]) => Promise<boolean>;
@@ -38,24 +42,34 @@ function readImage(file: File): Promise<Attachment> {
   });
 }
 
-export function Composer({ value, onChange, running, disabled, queue, onSubmit, onCancel, onUnqueue }: Props) {
+const starters = [
+  { title: "了解项目", Icon: IconFolder, prompt: "请阅读当前项目，介绍它的用途、目录结构和主要入口。" },
+  { title: "审查改动", Icon: IconBranch, prompt: "请审查当前 Git 改动，指出潜在问题和缺少的测试，先不要修改文件。" },
+  { title: "排查问题", Icon: IconCode, prompt: "请帮我定位下面的问题，分析原因并给出修复建议：\n" },
+];
+
+export function Composer({ empty, modifierEnter, info, onModel, value, onChange, running, disabled, queue, onSubmit, onCancel, onUnqueue }: Props) {
   const [images, setImages] = useState<Attachment[]>([]);
   const [pick, setPick] = useState(0);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const matches = slashMatches(value);
 
-  // 输入框随内容长高，最多到视口的四成。
+  // 先解除旧高度，才能在删减多行内容后跟着缩回。
   useEffect(() => {
     const el = ta.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = Math.min(el.scrollHeight, window.innerHeight * 0.4) + "px";
+    el.style.height = el.scrollHeight + "px";
   }, [value]);
 
   useEffect(() => setPick(0), [matches.length]);
+  useEffect(() => {
+    if (matches.length) menu.current?.children[pick]?.scrollIntoView({ block: "nearest" });
+  }, [pick, matches.length]);
 
   const attach = async (files: File[]) => {
     const list = files.filter((f) => imageTypes.includes(f.type));
@@ -93,19 +107,20 @@ export function Composer({ value, onChange, running, disabled, queue, onSubmit, 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // 输入法组字时的 Enter 是确认候选词，不是发送。
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    const sendKey = e.key === "Enter" && !e.shiftKey && (!modifierEnter || e.ctrlKey || e.metaKey);
     if (matches.length > 0) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         setPick((p) => (p + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
         return;
       }
-      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && matches[pick] && value !== "/" + matches[pick].name)) {
+      if (e.key === "Tab" || (sendKey && matches[pick] && value !== "/" + matches[pick].name)) {
         e.preventDefault();
         onChange("/" + matches[pick].name + (matches[pick].hint ? " " : ""));
         return;
       }
     }
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (sendKey) {
       e.preventDefault();
       void submit();
     } else if (e.key === "Escape" && running) {
@@ -135,11 +150,9 @@ export function Composer({ value, onChange, running, disabled, queue, onSubmit, 
       return prev.filter((_, j) => j !== i);
     });
 
-  const placeholder = disabled
-    ? disabled
-    : running
-      ? "继续输入会排队，当前这批工具执行完后交给模型（Esc 取消本轮）"
-      : "输入问题，Enter 发送，Shift+Enter 换行；可以粘贴或拖入图片，/ 打开命令";
+  const placeholder = disabled || (running ? "继续输入以排队，Esc 停止当前任务" : "描述任务，或输入 / 查看命令");
+  const sendLabel = running ? "排队" : "发送";
+  const model = info?.model.split("/").slice(1).join("/") || info?.model || "选择模型";
 
   return (
     <div className={styles.wrap} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
@@ -158,11 +171,13 @@ export function Composer({ value, onChange, running, disabled, queue, onSubmit, 
         </div>
       )}
       {matches.length > 0 && (
-        <div className={styles.menu} role="listbox">
+        <div ref={menu} className={styles.menu} role="listbox">
           {matches.map((c, i) => (
             <button
               type="button"
               key={c.name}
+              role="option"
+              aria-selected={i === pick}
               className={`${styles.menuItem} ${i === pick ? styles.active : ""}`}
               onMouseEnter={() => setPick(i)}
               onClick={() => {
@@ -195,24 +210,11 @@ export function Composer({ value, onChange, running, disabled, queue, onSubmit, 
       )}
       {note && <div className={styles.note}>{note}</div>}
       <div className={styles.box}>
-        <button type="button" className={styles.icon} title="添加图片" aria-label="添加图片" onClick={() => file.current?.click()} disabled={!!disabled}>
-          <IconImage size={18} />
-        </button>
-        <input
-          ref={file}
-          type="file"
-          accept={imageTypes.join(",")}
-          multiple
-          hidden
-          onChange={(e) => {
-            void attach(Array.from(e.target.files ?? []));
-            e.target.value = "";
-          }}
-        />
         <textarea
           ref={ta}
           className={styles.input}
           rows={1}
+          aria-label="输入消息"
           value={value}
           placeholder={placeholder}
           disabled={!!disabled}
@@ -221,15 +223,44 @@ export function Composer({ value, onChange, running, disabled, queue, onSubmit, 
           onPaste={onPaste}
           autoFocus
         />
-        {running && (
-          <button type="button" className={styles.stop} onClick={onCancel} title="取消本轮（Esc）">
-            停止
+        <div className={styles.toolbar}>
+          <button type="button" title="添加图片" aria-label="添加图片" onClick={() => file.current?.click()} disabled={!!disabled}>
+            <IconImage size={18} />
           </button>
-        )}
-        <button type="button" className={styles.send} onClick={() => void submit()} disabled={!!disabled || busy || (!value.trim() && images.length === 0)}>
-          {running ? "排队" : "发送"}
-        </button>
+          <input
+            ref={file}
+            type="file"
+            accept={imageTypes.join(",")}
+            multiple
+            hidden
+            onChange={(e) => {
+              void attach(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
+          />
+          <span className={styles.divider} />
+          <button className={styles.model} onClick={onModel} title={info?.model} aria-label="切换模型">
+            <IconModel /><span>{model}</span><IconChevron size={13} />
+          </button>
+          <button className={styles.effort} onClick={onModel} title="思考程度" aria-label="思考程度">
+            <IconLightbulb /><span>{info?.effort || "思考"}</span><IconChevron size={13} />
+          </button>
+          <span className={styles.spacer} />
+          {running && <button type="button" className={styles.stop} onClick={onCancel} title="取消本轮（Esc）">停止</button>}
+          <button type="button" className={styles.send} onClick={() => void submit()} aria-label={sendLabel}
+            title={`${sendLabel}（${modifierEnter ? "Ctrl / ⌘ + " : ""}Enter）`} disabled={!!disabled || busy || (!value.trim() && images.length === 0)}>
+            {running ? "排队" : <IconArrow size={21} />}
+          </button>
+        </div>
       </div>
+      {empty && <div className={styles.starters}>
+        {starters.map(({ title, Icon, prompt }) => (
+          <button key={title} title={prompt} disabled={!!disabled} onClick={() => {
+            onChange(value ? `${value}\n${prompt}` : prompt);
+            ta.current?.focus();
+          }}><Icon size={16} />{title}</button>
+        ))}
+      </div>}
     </div>
   );
 }

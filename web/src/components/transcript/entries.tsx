@@ -1,9 +1,10 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { rpc } from "../../api/rpc";
 import type { WireImage } from "../../protocol/types";
 import { diffRows, fmtBytes, fmtSeconds, fmtTokens, grepPreview, outputLines, toolStatus, type DiffRow, type Tone } from "../../lib/format";
 import { previewsFor } from "../../lib/previews";
 import type { Entry, SubRun } from "../../state/transcript";
+import { IconCheck, IconChevron, IconCopy, IconSprout } from "../icons";
 import { Markdown } from "./Markdown";
 import styles from "./Transcript.module.css";
 
@@ -21,21 +22,25 @@ const subPreview = 4;
 // 改动卡片收起时最多显示的 diff 行数，与 TUI 的 diffPreviewMax 相同。
 const diffPreviewMax = 16;
 
-export const EntryView = memo(function EntryView({ entry }: { entry: Entry }) {
+export const EntryView = memo(function EntryView({ entry, expandThinking, previewTools }: { entry: Entry; expandThinking: boolean; previewTools: boolean }) {
   switch (entry.kind) {
     case "user":
       return <UserMessage text={entry.text} images={entry.images} />;
     case "assistant":
       return (
         <div className={styles.assistant}>
+          <div className={styles.author}>
+            <IconSprout size={20} /> Sprout
+            {!entry.streaming && <CopyAnswer text={entry.text} />}
+          </div>
           <Markdown text={entry.text} />
           {entry.streaming && <span className={styles.cursor} />}
         </div>
       );
     case "thinking":
-      return <Thinking entry={entry} />;
+      return <Thinking key={String(expandThinking)} entry={entry} expanded={expandThinking} />;
     case "tool":
-      return <ToolCard entry={entry} />;
+      return <ToolCard entry={entry} previewTools={previewTools} />;
     case "notice":
       return <div className={styles.notice}>{entry.text}</div>;
     case "warn":
@@ -46,6 +51,26 @@ export const EntryView = memo(function EntryView({ entry }: { entry: Entry }) {
       return <div className={styles.stats}>{entry.text}</div>;
   }
 });
+
+function CopyAnswer({ text }: { text: string }) {
+  const [status, setStatus] = useState("");
+  useEffect(() => {
+    if (!status) return;
+    const timer = window.setTimeout(() => setStatus(""), 1800);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("已复制");
+    } catch {
+      setStatus("复制失败");
+    }
+  };
+  return <button onClick={copy} aria-label={status || "复制回答"} title="复制回答" aria-live="polite">
+    {status === "已复制" ? <IconCheck /> : <IconCopy />}{status}
+  </button>;
+}
 
 function UserMessage({ text, images }: { text: string; images: WireImage[] }) {
   const local = previewsFor(text);
@@ -72,8 +97,8 @@ function UserMessage({ text, images }: { text: string; images: WireImage[] }) {
   );
 }
 
-function Thinking({ entry }: { entry: Extract<Entry, { kind: "thinking" }> }) {
-  const [open, setOpen] = useState(false);
+function Thinking({ entry, expanded }: { expanded: boolean; entry: Extract<Entry, { kind: "thinking" }> }) {
+  const [open, setOpen] = useState(expanded);
   const parts = ["思考"];
   if (entry.streaming) parts[0] = "思考中…";
   if (entry.durationMs) parts.push(fmtSeconds(entry.durationMs));
@@ -82,8 +107,8 @@ function Thinking({ entry }: { entry: Extract<Entry, { kind: "thinking" }> }) {
   const lines = entry.text.trimEnd().split("\n");
   return (
     <div className={styles.thinking}>
-      <button type="button" className={styles.thinkHead} onClick={() => setOpen(!open)} disabled={entry.streaming}>
-        {open ? "▾" : "▸"} {parts.join(" · ")}
+      <button type="button" className={styles.thinkHead} aria-expanded={open || entry.streaming} onClick={() => setOpen(!open)} disabled={entry.streaming}>
+        <IconChevron size={14} /> {parts.join(" · ")}
       </button>
       {entry.streaming && <div className={styles.thinkBody}>{lines.slice(-4).join("\n")}</div>}
       {!entry.streaming && open && <div className={styles.thinkBody}>{entry.text}</div>}
@@ -91,7 +116,7 @@ function Thinking({ entry }: { entry: Extract<Entry, { kind: "thinking" }> }) {
   );
 }
 
-function ToolCard({ entry }: { entry: Extract<Entry, { kind: "tool" }> }) {
+function ToolCard({ entry, previewTools }: { previewTools: boolean; entry: Extract<Entry, { kind: "tool" }> }) {
   const [open, setOpen] = useState(false);
   const r = entry.result;
   let status: { label: string; detail: string; tone: Tone };
@@ -99,23 +124,24 @@ function ToolCard({ entry }: { entry: Extract<Entry, { kind: "tool" }> }) {
   else if (entry.status === "background") status = { label: "后台运行中…", detail: "", tone: "faint" };
   else status = r ? toolStatus(r) : { label: "", detail: "", tone: "faint" };
   const lines = r && entry.status === "done" && !r.change ? outputLines(r) : [];
-  const preview = lines.slice(0, previewMax);
+  const preview = lines.slice(0, previewTools ? previewMax : 0);
   const shown = open ? lines : entry.name === "grep" ? preview.map(grepPreview) : preview;
   const shortened = !open && shown.some((line, i) => line !== lines[i]);
   // edit、write 改了文件：输出只是一句“已修改”，换成显示改动本身。
   const change = r && entry.status === "done" ? r.change : undefined;
   const rows = change ? diffRows(change) : [];
-  const shownRows = open ? rows : rows.slice(0, diffPreviewMax);
+  const shownRows = open ? rows : rows.slice(0, previewTools ? diffPreviewMax : 0);
   const foldable = entry.status !== "running";
   const command = entry.command.replaceAll("\n", " ");
   return (
     <div className={styles.tool}>
-      <button type="button" className={styles.toolHead} aria-expanded={open} onClick={() => foldable && setOpen(!open)} title={entry.command}>
+      <button type="button" className={styles.toolHead} aria-expanded={open} disabled={!foldable} onClick={() => setOpen(!open)} title={entry.command}>
+        <IconChevron size={14} />
         <span className={styles.toolName}>{entry.name}</span>
-        <span className={styles.toolArgs}>({open ? entry.command : command})</span>
+        <span className={styles.toolArgs}>{open ? entry.command : command}</span>
       </button>
       <div className={styles.toolStatus}>
-        └ <span className={toneClass[status.tone]}>{status.label}</span>
+        <span className={toneClass[status.tone]}>{status.label}</span>
         {change && (
           <>
             {" "}

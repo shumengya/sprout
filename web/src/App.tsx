@@ -4,13 +4,16 @@ import { RpcError, rpc } from "./api/rpc";
 import { Composer, type Attachment } from "./components/composer/Composer";
 import { parseSlash } from "./components/composer/commands";
 import { RequestDialog } from "./components/dialogs/RequestDialog";
-import { IconMenu, IconMoon, IconSprout, IconSun } from "./components/icons";
+import { Settings, type SettingsPage } from "./components/dialogs/Settings";
+import { IconFolder, IconInfo, IconMoon, IconPanel, IconSettings, IconSun, Seedling } from "./components/icons";
+import { baseName } from "./components/sidebar/groups";
 import { Sidebar, type SideView } from "./components/sidebar/Sidebar";
-import { StatusBar, type Panel } from "./components/status/StatusBar";
+import { StatusBar } from "./components/status/StatusBar";
 import { Transcript } from "./components/transcript/Transcript";
 import { fmtTokens } from "./lib/format";
 import { rememberPreviews } from "./lib/previews";
-import { toggleTheme } from "./lib/theme";
+import { usePreferences } from "./lib/preferences";
+import { useTheme } from "./lib/theme";
 import { CodeBusy } from "./protocol/types";
 import { initialState, reducer } from "./state/app";
 import { busyLabel } from "./state/transcript";
@@ -25,7 +28,9 @@ export function App() {
   const [s, dispatch] = useReducer(reducer, initialState);
   const [draft, setDraft] = useState("");
   const [toast, setToast] = useState<Toast | null>(null);
-  const [panel, setPanel] = useState<Panel>("");
+  const [settings, setSettings] = useState<SettingsPage | null>(null);
+  const { prefs, update } = usePreferences();
+  const { theme, changeTheme, toggleTheme } = useTheme();
   const [side, setSide] = useState<SideView>("sessions");
   const [drawer, setDrawer] = useState(false);
   const [ctxWindow, setCtxWindow] = useState(0);
@@ -46,15 +51,17 @@ export function App() {
   const model = s.info?.model ?? "";
   useEffect(() => {
     if (!model) return;
+    let active = true;
     rpc.models().then(
-      (r) => setCtxWindow(r.models.find((m) => m.current)?.contextWindow ?? 0),
-      () => setCtxWindow(0),
+      (r) => { if (active) setCtxWindow(r.models.find((m) => m.current)?.contextWindow ?? 0); },
+      () => { if (active) setCtxWindow(0); },
     );
+    return () => { active = false; };
   }, [model]);
 
   useEffect(() => {
     const cwd = s.info?.cwd ?? "";
-    const base = cwd.split(/[\\/]/).filter(Boolean).pop() ?? "";
+    const base = baseName(cwd);
     document.title = base ? `${base} · Sprout` : "Sprout";
   }, [s.info?.cwd]);
 
@@ -82,12 +89,15 @@ export function App() {
       }
       case "model":
       case "effort":
-        setPanel(name);
+        setSettings("model");
+        return;
+      case "settings":
+        setSettings("appearance");
         return;
       case "tree":
       case "sessions":
         setSide(name === "tree" ? "tree" : "sessions");
-        setDrawer(true);
+        openSidebar();
         return;
       case "theme":
         toggleTheme();
@@ -134,19 +144,19 @@ export function App() {
   }
 
   const disabled = s.info && !s.info.available ? s.info.disabled || "当前不能对话" : "";
-  const empty = (
-    <div className={styles.empty}>
-      <div className={styles.emptyLogo}>
-        <IconSprout size={34} />
-      </div>
-      <div className={styles.emptyTitle}>Sprout</div>
-      <div>{s.info ? `${s.info.cwd} · ${s.info.model}` : "连接中…"}</div>
-      {s.info && <div className={styles.emptyHint}>可用工具：{s.info.tools.join("、") || "（无）"}</div>}
-    </div>
-  );
+  const empty = s.t.entries.length === 0;
+  const notices = s.info?.notices ?? [];
+  const showSettings = () => {
+    setDrawer(false);
+    setSettings("appearance");
+  };
+  const openSidebar = () => {
+    if (window.matchMedia("(max-width: 860px)").matches) setDrawer(true);
+    else update({ collapsed: false });
+  };
 
   return (
-    <div className={styles.app}>
+    <div className={`${styles.app} ${prefs.collapsed ? styles.collapsed : ""} ${prefs.wide ? styles.wide : ""}`}>
       <div className={`${styles.sideWrap} ${drawer ? styles.drawerOpen : ""}`}>
         <Sidebar
           cwd={s.info?.cwd ?? ""}
@@ -156,64 +166,60 @@ export function App() {
           busy={busy}
           onError={onError}
           onInfo={onInfo}
-          onEditPrompt={(t) => {
-            setDraft(t);
-            setDrawer(false);
-          }}
+          onEditPrompt={setDraft}
           onNewSession={() => {
             rpc.newSession().catch((e) => onError(e.message));
             setDrawer(false);
           }}
           onClose={() => setDrawer(false)}
+          onCollapse={() => update({ collapsed: true })}
+          onSettings={showSettings}
         />
       </div>
       {drawer && <div className={styles.scrim} onClick={() => setDrawer(false)} />}
       <main className={styles.main}>
         <header className={styles.header}>
-          <button type="button" className={styles.menu} onClick={() => setDrawer(true)} aria-label="打开侧栏">
-            <IconMenu size={18} />
+          <button className={styles.menu} onClick={openSidebar} aria-label="打开侧栏"><IconPanel size={19} /></button>
+          <button className={styles.cwd} onClick={() => setSettings("workspace")} title={s.info?.cwd}>
+            <IconFolder size={17} /><span>{baseName(s.info?.cwd ?? "") || "工作区"}</span>
           </button>
-          <span className={styles.cwd} title={s.info?.cwd}>
-            {s.info?.cwd ?? ""}
-          </span>
-          <button type="button" className={styles.theme} onClick={toggleTheme} title="切换浅色 / 深色（/theme）" aria-label="切换浅色 / 深色">
-            <span className={styles.sun}>
-              <IconSun size={17} />
-            </span>
-            <span className={styles.moon}>
-              <IconMoon size={17} />
-            </span>
+          {notices.length > 0 && (
+            <button className={styles.notices} onClick={() => setSettings("workspace")} title={notices.join("\n")} aria-label={`${notices.length} 条启动提示`}>
+              <IconInfo />{notices.length}
+            </button>
+          )}
+          <button onClick={toggleTheme} title="切换浅色 / 深色（/theme）" aria-label="切换浅色 / 深色">
+            <span className={styles.sun}><IconSun size={18} /></span>
+            <span className={styles.moon}><IconMoon size={18} /></span>
           </button>
+          <button className={styles.menu} onClick={showSettings} title="设置" aria-label="设置"><IconSettings size={19} /></button>
         </header>
         {disabled && <div className={styles.banner}>{disabled}</div>}
-        <Transcript t={s.t} notices={s.info?.notices ?? []} empty={empty} />
-        <Composer
-          value={draft}
-          onChange={setDraft}
-          running={busy}
-          disabled={disabled}
-          queue={s.queue}
-          onSubmit={submit}
-          onCancel={() => rpc.cancel().catch((e) => onError(e.message))}
-          onUnqueue={() => rpc.unqueue().catch((e) => onError(e.message))}
-        />
-        <StatusBar
-          info={s.info}
-          conn={s.conn}
-          label={label}
-          usage={s.t.usage}
-          ctxTokens={s.t.ctxTokens}
-          ctxWindow={ctxWindow}
-          speed={s.t.speed}
-          panel={panel}
-          onPanel={setPanel}
-          busy={busy}
-          onError={onError}
-          onInfo={onInfo}
-        />
+        {!empty && <Transcript t={s.t} prefs={prefs} />}
+        <div className={empty ? styles.landing : styles.dock}>
+          {empty && <div className={styles.welcome}><Seedling /><h1>今天想做点什么？</h1></div>}
+          <Composer
+            value={draft}
+            onChange={setDraft}
+            running={busy}
+            disabled={disabled}
+            queue={s.queue}
+            empty={empty}
+            modifierEnter={prefs.modifierEnter}
+            info={s.info}
+            onModel={() => setSettings("model")}
+            onSubmit={submit}
+            onCancel={() => rpc.cancel().catch((e) => onError(e.message))}
+            onUnqueue={() => rpc.unqueue().catch((e) => onError(e.message))}
+          />
+          <StatusBar conn={s.conn} label={label} usage={s.t.usage} ctxTokens={s.t.ctxTokens}
+            ctxWindow={ctxWindow} speed={s.t.speed} showUsage={prefs.showUsage && !empty} />
+        </div>
       </main>
+      {settings && !s.requests.length && <Settings page={settings} onPage={setSettings} onClose={() => setSettings(null)}
+        prefs={prefs} update={update} theme={theme} changeTheme={changeTheme} info={s.info} busy={busy} />}
       {s.requests[0] && <RequestDialog key={s.requests[0].id} req={s.requests[0]} onError={onError} />}
-      {toast && <div className={`${styles.toast} ${toast.tone === "error" ? styles.toastError : ""}`}>{toast.text}</div>}
+      {toast && <div role="status" className={`${styles.toast} ${toast.tone === "error" ? styles.toastError : ""}`}>{toast.text}</div>}
     </div>
   );
 }

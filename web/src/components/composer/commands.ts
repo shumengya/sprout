@@ -13,6 +13,7 @@ export const slashCommands: SlashCommand[] = [
   { name: "effort", hint: "", desc: "调整思考程度" },
   { name: "tree", hint: "", desc: "会话树：切换分支，或回去改问某一轮" },
   { name: "sessions", hint: "", desc: "会话列表" },
+  { name: "settings", hint: "", desc: "打开设置" },
   { name: "theme", hint: "", desc: "切换浅色 / 深色" },
 ];
 

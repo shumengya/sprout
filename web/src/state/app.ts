@@ -43,7 +43,7 @@ export function reducer(s: AppState, a: Action): AppState {
     case "conn":
       return { ...s, conn: a.conn };
     case "snapshot": {
-      // 启动时的提示（MCP 连接失败、工具不可用等）在 info.notices 里，由对话区画在最前面。
+      // 启动时的提示（MCP 连接失败、工具不可用等）在 info.notices 里，由顶栏提示，详情见工作区。
       const t = replay(a.snap.history ?? [], a.snap.live ?? [], a.now);
       return {
         ...s,

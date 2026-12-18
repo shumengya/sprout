@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { rpc } from "../../api/rpc";
 import type { SessionInfo, Tree } from "../../protocol/types";
-import { IconChevron, IconClose, IconPencil, IconPlus, IconSprout, IconTrash } from "../icons";
+import { IconBranch, IconChat, IconChevron, IconFolder, IconPanel, IconPencil, IconPlus, IconSearch, IconSettings, IconSprout, IconTrash } from "../icons";
 import { groupSessions, shortAge, type SessionGroup } from "./groups";
 import styles from "./Sidebar.module.css";
 
@@ -19,6 +19,8 @@ interface Props {
   onEditPrompt: (text: string) => void;
   onNewSession: () => void;
   onClose: () => void;
+  onSettings: () => void;
+  onCollapse: () => void;
 }
 
 export function Sidebar(p: Props) {
@@ -31,23 +33,26 @@ export function Sidebar(p: Props) {
           </span>
           Sprout
         </span>
-        <button type="button" className={styles.newBtn} onClick={p.onNewSession} disabled={p.busy} title="开始新会话（/new）">
-          <IconPlus size={14} />
-          新会话
-        </button>
-        <button type="button" className={styles.close} onClick={p.onClose} aria-label="收起侧栏">
-          <IconClose size={18} />
-        </button>
+        <button type="button" className={styles.close} onClick={() => {
+          if (window.matchMedia("(max-width: 860px)").matches) p.onClose();
+          else p.onCollapse();
+        }} aria-label="收起侧栏"><IconPanel size={19} /></button>
       </div>
+      <button type="button" className={styles.newBtn} onClick={p.onNewSession} disabled={p.busy} title="开始新会话（/new）">
+        <IconPlus size={18} /> 新会话
+      </button>
       <div className={styles.tabs}>
         <button type="button" className={p.view === "sessions" ? styles.tabOn : styles.tab} onClick={() => p.onView("sessions")}>
-          会话
+          <IconChat /> 会话
         </button>
         <button type="button" className={p.view === "tree" ? styles.tabOn : styles.tab} onClick={() => p.onView("tree")}>
-          会话树
+          <IconBranch /> 会话树
         </button>
       </div>
       {p.view === "sessions" ? <Sessions {...p} /> : <TreeView {...p} />}
+      <div className={styles.footer}>
+        <button onClick={p.onSettings}><IconSettings size={18} />设置</button>
+      </div>
     </aside>
   );
 }
@@ -72,7 +77,7 @@ function saveOpen(open: Set<string>) {
   }
 }
 
-function Sessions({ cwd, reload, busy, onError, onInfo, onNewSession }: Props) {
+function Sessions({ onClose, cwd, reload, busy, onError, onInfo, onNewSession }: Props) {
   const [list, setList] = useState<SessionInfo[]>([]);
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<string>("");
@@ -104,8 +109,8 @@ function Sessions({ cwd, reload, busy, onError, onInfo, onNewSession }: Props) {
   };
 
   const resume = (x: SessionInfo) => {
-    if (x.current) return;
-    rpc.resume(x.path).then((r) => onInfo(r.notice), (e) => onError(e.message));
+    if (x.current) return onClose();
+    rpc.resume(x.path).then((r) => { onInfo(r.notice); onClose(); }, (e) => onError(e.message));
   };
   const rename = (x: SessionInfo) => {
     rpc.rename(x.path, name.trim()).then(
@@ -123,16 +128,17 @@ function Sessions({ cwd, reload, busy, onError, onInfo, onNewSession }: Props) {
 
   return (
     <div className={styles.body}>
-      <input className={styles.search} placeholder="搜索会话" value={q} onChange={(e) => setQ(e.target.value)} />
+      <label className={styles.search}><IconSearch /><input placeholder="搜索会话" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className={styles.list}>
         {groups.length === 0 && <div className={styles.empty}>{list.length === 0 ? "还没有会话" : "没有匹配的会话"}</div>}
         {groups.map((g) => (
           <div key={g.key} className={styles.group}>
             <div className={`${styles.groupHead} ${g.current ? styles.groupCurrent : ""}`} title={g.cwd}>
-              <button type="button" className={styles.groupToggle} onClick={() => toggle(g)}>
+              <button type="button" className={styles.groupToggle} aria-expanded={isOpen(g)} onClick={() => toggle(g)}>
                 <span className={`${styles.chevron} ${isOpen(g) ? styles.chevronOpen : ""}`}>
                   <IconChevron size={13} />
                 </span>
+                <IconFolder size={16} />
                 <span className={styles.groupName}>{g.name}</span>
                 {g.hint && <span className={styles.groupHint}>{g.hint}</span>}
               </button>
@@ -203,7 +209,7 @@ function Sessions({ cwd, reload, busy, onError, onInfo, onNewSession }: Props) {
   );
 }
 
-function TreeView({ reload, busy, onError, onInfo, onEditPrompt }: Props) {
+function TreeView({ onClose, reload, busy, onError, onInfo, onEditPrompt }: Props) {
   const [tree, setTree] = useState<Tree | null>(null);
   const [err, setErr] = useState("");
 
@@ -248,6 +254,7 @@ function TreeView({ reload, busy, onError, onInfo, onEditPrompt }: Props) {
     rpc.navigate(turn).then(
       (r) => {
         onInfo(r.notice);
+        onClose();
         if (edit !== undefined) onEditPrompt(edit);
       },
       (e) => onError(e.message),

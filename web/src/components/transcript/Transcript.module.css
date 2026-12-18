@@ -13,7 +13,7 @@
 .column {
   max-width: var(--content-w);
   margin: 0 auto;
-  padding: 20px 28px 40px;
+  padding: 20px 26px 32px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -24,6 +24,7 @@
   color: var(--text-faint);
   font-size: 13px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .faint {
@@ -45,7 +46,7 @@
   max-width: 85%;
   background: var(--bubble);
   border-radius: var(--radius-lg) var(--radius-lg) 3px var(--radius-lg);
-  padding: 8px 15px;
+  padding: 10px 17px;
 }
 .userText {
   white-space: pre-wrap;
@@ -73,6 +74,11 @@
 .assistant {
   word-break: break-word;
 }
+.author, .author button, .thinkHead { display: flex; align-items: center; gap: 6px; }
+.author { margin-bottom: 9px; font-size: 14px; font-weight: 650; }
+.author > svg { color: var(--accent); }
+.author button { margin-left: auto; border: none; padding: 6px; background: transparent; color: var(--text-faint); border-radius: var(--radius-sm); font-size: 12px; font-weight: 400; }
+.author button:hover { background: var(--bg-hover); color: var(--text); }
 .cursor {
   display: inline-block;
   width: 6px;
@@ -164,7 +170,7 @@
 .markdown pre code {
   background: none;
   padding: 0;
-  font-size: 13px;
+  font-size: .875em;
   line-height: 1.6;
 }
 .markdown table {
@@ -243,16 +249,19 @@ pre:hover > .copy,
   font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.6;
-  background: color-mix(in srgb, var(--bg-elev) 65%, transparent);
+  background: var(--bg-panel);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius);
-  padding: 7px 12px;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
 }
 .tool + .tool {
   margin-top: -8px;
 }
 .toolHead {
   display: flex;
+  align-items: baseline;
+  gap: 7px;
   width: 100%;
   min-width: 0;
   background: none;
@@ -260,6 +269,8 @@ pre:hover > .copy,
   padding: 0;
   text-align: left;
 }
+.toolHead svg { align-self: flex-start; margin-top: 3px; color: var(--text-faint); }
+.toolHead[aria-expanded="true"] svg, .thinkHead[aria-expanded="true"] svg { transform: rotate(90deg); }
 .toolName {
   color: var(--tool);
   font-weight: 600;
@@ -277,7 +288,7 @@ pre:hover > .copy,
   overflow-wrap: anywhere;
 }
 .toolStatus {
-  padding-left: 2px;
+  padding-left: 21px;
   color: var(--text-faint);
 }
 .output {
