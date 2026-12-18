@@ -4,7 +4,9 @@
 
 ## 1. 直接试用
 
-把 [code-review 示例](../examples/plugins/code-review) 整个目录复制到以下任一位置：
+最小示例 [demo](../examples/plugins/demo) 只有 `plugin.jsonc` 和 `prompts/hello.md`。把 `demo/` 复制到 `<数据目录>/plugins/`，重启或在 `/plugins` 按 `r`，发送 `/demo:hello 树萌芽`，模型就会用一句中文向你打招呼。
+
+要体验多组件组合，把 [code-review 示例](../examples/plugins/code-review) 整个目录复制到以下任一位置：
 
 - 全局：`<数据目录>/plugins/code-review/`（`sprout datadir` 查看数据目录）。
 - 项目：`<工作目录>/.sprout/plugins/code-review/`（只认启动目录，不向上查找）。

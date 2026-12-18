@@ -173,21 +173,32 @@ func TestPluginScopeAndIsolation(t *testing.T) {
 }
 
 func TestPluginExampleRun(t *testing.T) {
+	t.Run("demo", func(t *testing.T) {
+		testPluginExample(t, "demo", "/demo:hello 树萌芽", "向「树萌芽」打招呼")
+	})
+	t.Run("code-review", func(t *testing.T) {
+		testPluginExample(t, "code-review", "/code-review:check 当前提交",
+			"请审查以下范围的代码：当前提交", "code-review:reviewer", "审查代码变更时核对调用方")
+	})
+}
+
+func testPluginExample(t *testing.T, id, command string, wants ...string) {
+	t.Helper()
 	data := t.TempDir()
-	src := filepath.Join("..", "..", "examples", "plugins", "code-review")
-	dst := filepath.Join(data, "plugins", "code-review")
+	src := filepath.Join("..", "..", "examples", "plugins", id)
+	dst := filepath.Join(data, "plugins", id)
 	if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
 		t.Fatal(err)
 	}
 	srv := newEchoServer(t)
 	writeServerConfig(t, data, srv.URL)
 	t.Chdir(t.TempDir())
-	if code, _, stderr := run("--data-dir", data, "run", "/code-review:check 当前提交"); code != 0 {
+	if code, _, stderr := run("--data-dir", data, "run", command); code != 0 {
 		t.Fatal(code, stderr)
 	}
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	for _, want := range []string{"请审查以下范围的代码：当前提交", "code-review:reviewer", "审查代码变更时核对调用方"} {
+	for _, want := range wants {
 		if !strings.Contains(srv.bodies[0], want) {
 			t.Fatalf("示例未生效，找不到 %s", want)
 		}
