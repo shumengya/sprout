@@ -1,7 +1,21 @@
+@font-face {
+  font-family: "Maple WenKai Prose";
+  src: url("./MapleWenKai-Prose-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Maple WenKai Mono";
+  src: url("./MapleWenKai-Mono-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
 :root {
-  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+  --font-sans: "Maple WenKai Prose", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
     "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo, Consolas, "Sarasa Mono SC",
+  --font-mono: "Maple WenKai Mono", ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo, Consolas, "Sarasa Mono SC",
     "Noto Sans Mono CJK SC", monospace;
 
   --bg: #191c20;
@@ -86,6 +100,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  font-weight: 500;
   font-size: 15px;
   line-height: 1.7;
   -webkit-font-smoothing: antialiased;
@@ -133,6 +148,7 @@ code,
 pre,
 kbd {
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
 }
 
 ::selection {
