@@ -22,7 +22,7 @@ type Scope struct {
 	Base, Label string
 }
 
-func (s Scope) Dir() string { return filepath.Join(s.Base, "memories") }
+func (s Scope) Dir() string { return filepath.Join(s.Base, "memory") }
 
 // Files 只列文件名。索引尚不存在时也保留入口，首次保存再建目录。
 func (s Scope) Files() ([]string, error) {

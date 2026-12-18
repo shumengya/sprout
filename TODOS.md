@@ -15,7 +15,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 - [x] 系统提示词只描述实际可用的工具；两个 shell 都可用时说明选择规则。
 - [x] 系统提示词外置：数据目录 `SYSTEMPROMPT.md` 是 `text/template` 模板，缺失或为空时写入内置模板，写错时启动报错（`docs/system-prompt.md`）。
 - [x] `AGENTS.md`：数据目录一份全局说明，工作目录到根各级的项目说明按从宽到窄追加在系统提示词末尾（带路径标签，单份 32 KB 上限，读不了只提示）；见 `docs/system-prompt.md`。
-- [x] [长期记忆](docs/memory.md)：全局与项目 `.sprout/` 各用自己的 `memories/MEMORY.md`，按需读取主题、模型维护、`/memory` 面板管理、`/context` 单列占用。
+- [x] [长期记忆](docs/memory.md)：全局与项目 `.sprout/` 各用自己的 `memory/MEMORY.md`，按需读取主题、模型维护、`/memory` 面板管理、`/context` 单列占用。
 - [x] [记忆整理](docs/memory.md)：按层从历史用户提问增量提取、去重和更新，手工区保留；`/memory` 按 `g` 整理一批、`a` 切换启动时自动整理（默认关），独立模型与费用。
 - [x] 思维链：保存 `reasoning_content` 并在后续请求中回传。
 - [x] 并行工具：同一批 tool call 并发执行（`MaxParallelTools` 默认 4，1 为串行）；事件与历史写入留在主 goroutine，历史里的 tool 消息始终按调用顺序；工具 panic 只算该次调用失败。真实 DeepSeek 验证过两个各睡 4 秒的命令重叠执行。

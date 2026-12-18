@@ -28,7 +28,7 @@ func TestMemoryReloadBetweenTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.close()
-	if len(a.memories) != 2 || a.memories[1].Dir() != filepath.Join(env.cwd, ".sprout", "memories") {
+	if len(a.memories) != 2 || a.memories[0].Dir() != filepath.Join(data, "memory") || a.memories[1].Dir() != filepath.Join(env.cwd, ".sprout", "memory") {
 		t.Fatal(a.memories)
 	}
 	runTurn := func(text string) string {
@@ -43,7 +43,7 @@ func TestMemoryReloadBetweenTurns(t *testing.T) {
 	if req := runTurn("一"); !strings.Contains(req, "长期记忆") {
 		t.Fatal(req)
 	}
-	if _, err := os.Stat(filepath.Join(env.cwd, ".sprout", "memories")); !os.IsNotExist(err) {
+	if _, err := os.Stat(a.memories[1].Dir()); !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
 	project := a.memories[1]

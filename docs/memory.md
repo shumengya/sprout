@@ -4,8 +4,8 @@
 
 | 范围 | 索引 | 开关 |
 | --- | --- | --- |
-| 全局偏好 | `<数据目录>/memories/MEMORY.md` | `<数据目录>/memory.jsonc` |
-| 项目决策、纠正和经验 | `<工作目录>/.sprout/memories/MEMORY.md` | `<工作目录>/.sprout/memory.jsonc` |
+| 全局偏好 | `<数据目录>/memory/MEMORY.md` | `<数据目录>/memory.jsonc` |
+| 项目决策、纠正和经验 | `<工作目录>/.sprout/memory/MEMORY.md` | `<工作目录>/.sprout/memory.jsonc` |
 
 `sprout datadir` 显示全局数据目录。项目只看启动目录，不向父目录查找，也不在全局建项目副本。两层重合时只加载一次。没有内容时不创建目录，首次保存才创建。项目记忆是否加入版本控制由项目决定。
 
@@ -44,4 +44,4 @@
 - 仅查看当前工作目录未归档的历史会话，排除正在使用的会话。每层每批最多 5 个会话，每个取当前分支最早尚未处理的 5 个成功轮次，每轮最多 800 字。其他轮次留待下批。没有新提问时不调用模型。
 - **会将本层已有索引和历史用户提问（含排队补充）发送给整理模型。** 不附带助手回复、思维链、工具结果、图片或主题正文。如果提问或索引含敏感内容，不要运行整理。调用不提供工具。每批结束单列模型、输入输出 token 及按 models.dev 单价估算的费用，不计入当前对话，未知价格显示 `—`。
 - 全局只提取跨项目偏好，项目只提取项目知识。模型判断合并、纠正和遗忘，程序检查变更和来源、去除完全重复项，补上日期和会话 ID。整理只更新 `MEMORY.md` 的 `<!-- sprout:auto -->` 与 `<!-- /sprout:auto -->` 之间的条目，手写内容放在标记外。模型结果无效或索引在整理期间被修改时，不覆盖原文，不推进该批进度。
-- 两层增量进度分别记在项目 `.sprout/memories/.global-progress.json` 和 `.project-progress.json`，只含会话 ID 与轮号，不在全局另存项目清单。建议将 `.sprout/memories/.*-progress.json` 加入项目的 `.gitignore`。删除记忆文件不会重置已整理的轮次。
+- 两层增量进度分别记在项目 `.sprout/memory/.global-progress.json` 和 `.project-progress.json`，只含会话 ID 与轮号，不在全局另存项目清单。建议将 `.sprout/memory/.*-progress.json` 加入项目的 `.gitignore`。删除记忆文件不会重置已整理的轮次。
