@@ -10,12 +10,8 @@
   background: var(--bg);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
-  animation: appear .22s cubic-bezier(.2,.8,.3,1);
 }
-@keyframes appear {
-  from { opacity: 0; transform: translateY(10px) scale(.985); }
-}
-.dialog::backdrop { background: var(--scrim); backdrop-filter: blur(6px); }
+.dialog::backdrop { background: var(--scrim); }
 .layout { display: flex; height: 100%; font-size: 15px; }
 .layout button { border: 0; background: transparent; border-radius: var(--radius); }
 .layout button:hover:not(:disabled) { background: var(--bg-hover); }
@@ -23,7 +19,7 @@
 .layout h3 { font-size: 15px; margin: 26px 0 14px; font-weight: 500; }
 .nav { flex: none; width: clamp(184px, 22vw, 248px); overflow-y: auto; background: var(--bg-panel); border-right: 1px solid var(--border-soft); padding: 36px 18px; }
 .nav h2 { padding-left: 14px; }
-.nav button { display: flex; width: 100%; align-items: center; gap: 12px; color: var(--text-muted); padding: 11px 14px; margin-bottom: 6px; }
+.nav button { display: flex; width: 100%; align-items: center; gap: 12px; color: var(--text-muted); padding: 11px 14px; margin-bottom: 6px; transition: none; }
 .nav button[aria-current], .levels button[aria-pressed="true"], .layout .model[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
 .layout .close { position: absolute; top: 24px; right: 24px; background: var(--bg); color: var(--text-muted); display: grid; place-items: center; width: 36px; height: 36px; }
 .content { flex: 1; min-width: 0; overflow-y: auto; padding: 36px clamp(26px, 5vw, 64px) 40px; overflow-wrap: anywhere; }

@@ -25,25 +25,27 @@ export function sessionViews(main: HTMLElement, dock: HTMLElement, useDraft: (dr
     if (view.entries.length && !view.log.root.isConnected) view.log.attach(main, dock);
     if (!view.entries.length && view.log.root.isConnected) view.log.detach();
   }
-  function snapshot(path: string, entries: Entry[], prefs: Preferences, reset: boolean) {
+  function snapshot(path: string, entries: Entry[], prefs: Preferences, reset: boolean, display: boolean) {
     if (path !== current.path || (!path && reset)) {
       if (current.path) recent.set(current.path, current);
-      if (current.draft.text || current.draft.images.length) drafts.set(current.path, current.draft);
-      if (!current.path && !path && reset) drafts.delete("");
-      current = recent.get(path) ?? makeView(path, drafts.get(path));
+      current = visible.path === path && visible !== current ? visible : viewFor(path);
       recent.delete(path);
-      drafts.delete(path);
       if (recent.size > 3) recent.delete(recent.keys().next().value!);
     }
     current.entries = entries;
-    show(current, prefs, reset);
+    if (display) show(current, prefs, reset);
   }
   function update(entries: Entry[], prefs: Preferences) {
     current.entries = entries;
     show(visible, prefs);
   }
-  function preview(path: string, prefs: Preferences) {
-    show(recent.get(path) ?? current, prefs);
+  function viewFor(path: string) {
+    const view = recent.get(path) ?? makeView(path, drafts.get(path));
+    if (path) drafts.set(path, view.draft);
+    return view;
+  }
+  function preview(path: string, prefs: Preferences, fresh = false) {
+    show(path === current.path && !fresh ? current : viewFor(path), prefs);
   }
   function forget(path: string) {
     recent.delete(path);
@@ -52,7 +54,12 @@ export function sessionViews(main: HTMLElement, dock: HTMLElement, useDraft: (dr
   return {
     snapshot, update, preview, forget,
     set switching(value: boolean) { visible.log.root.inert = value; },
-    bind(path: string) { if (!current.path && current.entries.length) current.path = path; },
+    bind(path: string) {
+      if (!current.path && current.entries.length) {
+        current.path = path;
+        drafts.set(path, current.draft);
+      }
+    },
     get path() { return current.path; },
     get empty() { return !visible.entries.length; },
     dispose() { visible.log.detach(); },

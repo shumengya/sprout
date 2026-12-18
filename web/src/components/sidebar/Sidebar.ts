@@ -8,7 +8,7 @@ export type SideView = "sessions" | "tree";
 
 interface Actions {
   create: () => void;
-  resume: (path: string) => void;
+  resume: (path: string, title: string) => void;
   current: (path: string) => void;
   forget: (path: string) => void;
   navigate: (turn: number, edit?: string) => void;
@@ -41,10 +41,10 @@ export function sidebar(actions: Actions) {
     tree.root.hidden = view !== "tree";
     tree.update(busy, false);
   }
-  function update(cwd: string, path: string, running: boolean, snapshot: boolean, finished: boolean) {
-    busy = running;
-    create.disabled = busy;
-    list.update(cwd, path, busy, finished);
+  function update(cwd: string, path: string, running: boolean, snapshot: boolean, finished: boolean, switching: boolean) {
+    busy = running || switching;
+    create.disabled = running;
+    list.update(cwd, path, running, finished);
     tree.update(busy, snapshot || finished);
   }
   return { root, update, show };

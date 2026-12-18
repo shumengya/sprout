@@ -3,6 +3,14 @@ import { AuthError, call, respond, rpc } from "./rpc";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("恢复会话和切换分支只通过 SSE 读取历史", async () => {
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ result: { notice: "切换提示" } }));
+  vi.stubGlobal("fetch", fetch);
+  await expect(rpc.resume("A")).resolves.toEqual({ notice: "切换提示" });
+  await rpc.navigate(1);
+  for (const [, init] of fetch.mock.calls) expect(init.headers).toMatchObject({ Prefer: "return=minimal" });
+});
+
 it("原生 fetch 带同源校验头，区分 RPC 返回值和无正文的表单响应", async () => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ result: { turn: 2 } }))
     .mockResolvedValueOnce(new Response(null, { status: 202 }));

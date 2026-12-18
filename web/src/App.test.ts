@@ -173,6 +173,62 @@ it("热切换先预览、等快照才允许发送，失败恢复原会话和草�
   expect(rpc.listSessions).toHaveBeenCalledTimes(1);
 });
 
+it("冷切时可以写目标草稿，连点只请求首尾，旧快照不闪回也不解锁发送", async () => {
+  const sessions = ["A", "B", "C", "D"].map(path => ({ path, id: path, prompt: `会话 ${path}`, cwd: info.cwd, name: "", provider: "p", model: "m",
+    turns: 1, current: path === "A", updated: "2026-12-18T12:00:00Z" }));
+  vi.mocked(rpc.listSessions).mockResolvedValueOnce({ sessions });
+  dispose = mountApp(host);
+  const show = (path: string) => dispatch({ type: "snapshot", now: 1, snap: { ...snapshot, sessionPath: path, history: [
+    { kind: "turn.started", prompt: `问题 ${path}`, images: [] }, { kind: "turn.finished", reason: "stop" },
+  ] } });
+  show("A");
+  await Promise.resolve();
+  const select = (path: string) => host.querySelector<HTMLButtonElement>(`aside button[title^="会话 ${path}"]`)!.click();
+  const main = host.querySelector("main")!, input = main.querySelector("textarea")!;
+  const send = main.querySelector<HTMLButtonElement>('button[aria-label="发送"]')!;
+  select("B");
+  select("C");
+  select("D");
+  expect(rpc.resume).toHaveBeenCalledTimes(1);
+  expect(rpc.resume).toHaveBeenCalledWith("B");
+  expect(main.textContent).not.toContain("问题 A");
+  expect(main.textContent).toContain("会话 D");
+  expect(input.readOnly || input.disabled).toBe(false);
+  input.value = "写给 D";
+  input.dispatchEvent(new Event("input"));
+  expect(send.disabled).toBe(true);
+  show("B");
+  expect(rpc.resume).toHaveBeenCalledTimes(2);
+  expect(rpc.resume).toHaveBeenLastCalledWith("D");
+  expect(main.textContent).not.toContain("问题 B");
+  expect(input.value).toBe("写给 D");
+  expect(send.disabled).toBe(true);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(rpc.startTurn).not.toHaveBeenCalled();
+  show("D");
+  expect(main.textContent).toContain("问题 D");
+  expect(input.value).toBe("写给 D");
+  expect(send.disabled).toBe(false);
+
+  vi.mocked(rpc.resume).mockRejectedValueOnce(new Error("B 恢复失败"));
+  select("B");
+  select("A");
+  await vi.waitFor(() => expect(rpc.resume).toHaveBeenLastCalledWith("A"));
+  expect(input.value).toBe("");
+  show("A");
+  select("B");
+  select("D");
+  vi.mocked(rpc.resume).mockRejectedValueOnce(new Error("D 恢复失败"));
+  show("B");
+  await vi.waitFor(() => expect(main.textContent).toContain("问题 B"));
+  expect(input.value).toBe("");
+  select("D");
+  expect(input.value).toBe("写给 D");
+  show("D");
+  send.click();
+  expect(rpc.startTurn).toHaveBeenCalledWith({ text: "写给 D", images: [] });
+});
+
 it("会话树改问在分支快照后填入原问题，新建会话清空草稿", async () => {
   vi.mocked(rpc.tree).mockResolvedValueOnce({ current: 1, nodes: [{ turn: 1, parent: 0, prompt: "原问题", reply: "回答", images: 0, time: "" }] });
   dispose = mountApp(host);
@@ -186,7 +242,13 @@ it("会话树改问在分支快照后填入原问题，新建会话清空草稿"
   dispatch({ type: "snapshot", snap, now: 2 });
   expect(input.value).toBe("原问题");
   await click("新会话");
+  expect(input.value).toBe("");
+  input.value = "新会话草稿";
+  input.dispatchEvent(new Event("input"));
   dispatch({ type: "snapshot", snap: snapshot, now: 3 });
+  expect(input.value).toBe("新会话草稿");
+  await click("新会话");
+  dispatch({ type: "snapshot", snap: snapshot, now: 4 });
   expect(input.value).toBe("");
 });
 

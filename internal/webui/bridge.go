@@ -46,9 +46,10 @@ const ringSize = 2000
 const subscriberBuffer = 512
 
 type waiter struct {
-	ch     chan []byte // 浏览器的请求：收到的响应（id 已改回原值）
-	origID json.RawMessage
-	method string
+	ch      chan []byte // 浏览器的请求：收到的响应（id 已改回原值）
+	origID  json.RawMessage
+	method  string
+	minimal bool
 	// handle 非 nil 表示 bridge 自己发的请求，在读循环里直接处理结果，保证和前后的通知顺序一致。
 	handle func(result, rpcErr json.RawMessage)
 }
@@ -67,6 +68,7 @@ type sseMsg struct {
 	seq      int64
 	event    string
 	data     json.RawMessage
+	history  json.RawMessage
 	snapshot bool
 }
 
@@ -198,8 +200,13 @@ func (b *bridge) handleResponse(line []byte, p probe) {
 		switch wt.method {
 		case "session/resume", "session/navigate":
 			// 响应已含完整历史，按读循环的顺序直接发布，不再重放一次会话文件。
-			b.setHistory(p.Result, true)
+			notice := b.setHistory(p.Result, true)
 			go b.refreshInfo()
+			if wt.minimal {
+				// 页面从 SSE 接收历史，HTTP 不再重复编码和传输整份会话。
+				wt.ch <- mustJSON(map[string]any{"jsonrpc": "2.0", "id": wt.origID, "result": map[string]string{"notice": notice}})
+				return
+			}
 		case "session/new":
 			// 新会话在首次提问前没有文件，立即发布空历史，避免下一轮已开始时取不到快照。
 			b.setHistory(json.RawMessage(`{"events":[]}`), true)
@@ -256,13 +263,14 @@ func (b *bridge) refreshInfo() {
 	})
 }
 
-func (b *bridge) setHistory(result json.RawMessage, reset bool) {
+func (b *bridge) setHistory(result json.RawMessage, reset bool) string {
 	var r struct {
 		Path   string          `json:"path"`
 		Events json.RawMessage `json:"events"`
+		Notice string          `json:"notice"`
 	}
 	if json.Unmarshal(result, &r) != nil {
-		return
+		return ""
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -270,6 +278,7 @@ func (b *bridge) setHistory(result json.RawMessage, reset bool) {
 	if reset {
 		b.broadcastSnapshotLocked()
 	}
+	return r.Notice
 }
 
 // callInternal 以 bridge 自己的名义发一个请求，结果交给 handle。
@@ -304,7 +313,7 @@ func (b *bridge) send(line []byte) {
 
 // forward 处理浏览器 POST 来的一条消息。是请求时等到响应再返回（status 200）；
 // 是通知或对服务端请求的回答时转发后立即返回 202，没有响应体。
-func (b *bridge) forward(ctx context.Context, body []byte) ([]byte, int) {
+func (b *bridge) forward(ctx context.Context, body []byte, minimal bool) ([]byte, int) {
 	body = bytes.TrimSpace(body)
 	if len(body) > 0 && body[0] == '[' {
 		return errorResponse(nil, -32600, "不支持批量请求，请逐条发送"), 200
@@ -346,7 +355,7 @@ func (b *bridge) forward(ctx context.Context, body []byte) ([]byte, int) {
 		return errorResponse(origID, -32603, "服务已停止"), 200
 	}
 	id := b.newIDLocked()
-	b.waiters[id] = &waiter{ch: ch, origID: origID, method: method}
+	b.waiters[id] = &waiter{ch: ch, origID: origID, method: method, minimal: minimal}
 	b.mu.Unlock()
 	m["id"] = mustJSON(id)
 	b.send(mustJSON(m))
@@ -449,9 +458,10 @@ func (b *bridge) snapshotLocked() sseMsg {
 		live = []json.RawMessage{}
 	}
 	data := mustJSON(map[string]any{
-		"seq": b.seq, "sessionPath": b.sessionPath, "info": b.info, "history": b.history, "live": live, "queue": b.queue, "requests": reqs,
+		"seq": b.seq, "sessionPath": b.sessionPath, "info": b.info, "live": live, "queue": b.queue, "requests": reqs,
 	})
-	return sseMsg{seq: b.seq, event: "snapshot", data: data, snapshot: true}
+	// 历史来自单行 RPC 响应，发布后只读；与快照元数据分开发送，避免持锁重新编码。
+	return sseMsg{seq: b.seq, event: "snapshot", data: data, history: b.history, snapshot: true}
 }
 
 func (b *bridge) broadcastSnapshotLocked() {

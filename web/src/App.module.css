@@ -60,6 +60,16 @@
   font-size: 13px;
 }
 
+.loading {
+  flex: 1;
+  align-content: center;
+  text-align: center;
+  color: var(--text-muted);
+  padding: 0 24px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .landing, .dock {
   width: 100%;
   max-width: var(--content-w);
@@ -149,7 +159,7 @@
     z-index: 40;
     transform: translateX(-100%);
     visibility: hidden;
-    transition: transform .22s ease, visibility .22s;
+    transition: transform .12s ease-out, visibility .12s;
   }
   .drawerOpen {
     transform: none;

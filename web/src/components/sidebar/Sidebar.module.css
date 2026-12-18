@@ -36,7 +36,7 @@
 .newBtn:disabled { opacity: .55; }
 .newBtn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .tabs { display: flex; gap: 3px; padding: 3px; margin: 0 14px 10px; background: var(--bg-inset); border-radius: var(--radius); }
-.tabs button { flex: 1; justify-content: center; font-size: 13px; gap: 7px; padding: 5px; border-radius: var(--radius-sm); }
+.tabs button { flex: 1; justify-content: center; font-size: 13px; gap: 7px; padding: 5px; border-radius: var(--radius-sm); transition: none; }
 .tabs .tabOn { background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow-sm); }
 .footer { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-soft); }
 .footer button { width: 100%; gap: 12px; }
@@ -153,16 +153,17 @@
   align-items: center;
   margin: 1px 0;
   border-radius: var(--radius-sm);
-  transition: background-color var(--ease);
 }
 .item:hover {
   background: var(--bg-hover);
 }
+.item:has(.itemMain:active:not(:disabled)),
 .current,
 .current:hover {
   background: var(--accent-soft);
 }
 .itemMain {
+  transition: none;
   flex: 1;
   min-width: 0;
   display: flex;

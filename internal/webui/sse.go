@@ -1,7 +1,9 @@
 package webui
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -22,8 +24,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	last, err := strconv.ParseInt(r.Header.Get("Last-Event-ID"), 10, 64)
 	sub, initial := s.b.subscribe(last, err == nil)
 	defer s.b.unsubscribe(sub)
+	var cache *historyCache
+	if r.URL.Query().Get("history") == "slots" {
+		cache = &historyCache{}
+	}
 	for _, m := range initial {
-		if writeSSE(w, m) != nil {
+		if writeSSE(w, m, cache) != nil {
 			return
 		}
 	}
@@ -41,7 +47,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			if writeSSE(w, m) != nil {
+			if writeSSE(w, m, cache) != nil {
 				return
 			}
 		case <-ping.C:
@@ -55,8 +61,56 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// writeSSE 写一条消息。data 是单行 JSON（编码器会转义字符串里的换行），可以直接放进一个 data 字段。
-func writeSSE(w http.ResponseWriter, m sseMsg) error {
-	_, err := fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", m.seq, m.event, m.data)
+// 槽位只在当前 SSE 连接内有效。新连接从空槽开始，不依赖其他标签页或断线前的状态。
+type historyCache struct {
+	slots [4][]byte
+	next  int
+}
+
+func (c *historyCache) store(history []byte) (slot int, hit bool) {
+	for i, h := range c.slots {
+		if bytes.Equal(h, history) {
+			return i, true
+		}
+	}
+	slot = c.next
+	c.slots[slot] = history
+	c.next = (slot + 1) % len(c.slots)
+	return slot, false
+}
+
+// data 和 history 都是单行 JSON。直接写入同一个 data 字段，不再拼出整份快照的副本。
+func writeSSE(w http.ResponseWriter, m sseMsg, cache *historyCache) error {
+	if _, err := fmt.Fprintf(w, "id: %d\nevent: %s\ndata: ", m.seq, m.event); err != nil {
+		return err
+	}
+	if m.snapshot {
+		prefix := "{"
+		history := m.history
+		if cache != nil && len(m.history) >= 64<<10 && len(m.history) <= 8<<20 {
+			slot, hit := cache.store(m.history)
+			prefix = fmt.Sprintf(`{"historySlot":%d,`, slot)
+			if hit {
+				history = nil
+			}
+		}
+		if history != nil {
+			if _, err := io.WriteString(w, prefix+`"history":`); err != nil {
+				return err
+			}
+			if _, err := w.Write(history); err != nil {
+				return err
+			}
+			prefix = ","
+		}
+		if _, err := io.WriteString(w, prefix); err != nil {
+			return err
+		}
+		m.data = m.data[1:]
+	}
+	if _, err := w.Write(m.data); err != nil {
+		return err
+	}
+	_, err := io.WriteString(w, "\n\n")
 	return err
 }

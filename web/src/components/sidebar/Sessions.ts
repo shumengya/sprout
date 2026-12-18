@@ -7,7 +7,7 @@ import s from "./Sidebar.module.css";
 
 interface Actions {
   create: () => void;
-  resume: (path: string) => void;
+  resume: (path: string, title: string) => void;
   current: (path: string) => void;
   forget: (path: string) => void;
   error: (msg: string) => void;
@@ -68,7 +68,7 @@ export function sessions(actions: Actions) {
     }
   }
   function sessionRow(x: SessionInfo) {
-    const main = button(s.itemMain, () => x.path === active ? actions.close() : actions.resume(x.path),
+    const main = button(s.itemMain, () => x.path === active ? actions.close() : actions.resume(x.path, x.name || x.prompt || x.id),
       el("span", s.itemTitle, x.name || x.prompt || "（空会话）"), el("span", s.itemAge, shortAge(x.updated)));
     main.title = `${x.prompt}\n${x.turns} 轮 · ${x.model}`;
     const row = el("div", s.item, main);

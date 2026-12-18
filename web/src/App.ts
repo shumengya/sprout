@@ -15,6 +15,7 @@ import { busyLabel } from "./state/transcript";
 
 interface Switch {
   path: string;
+  title?: string;
   branch?: number;
   edit?: string;
 }
@@ -23,6 +24,7 @@ export function mountApp(host: HTMLElement) {
   let state = initialState;
   let prefs = readPreferences(), theme = readTheme();
   let pending: Switch | undefined;
+  let selected: Switch | undefined;
   let contextWindow = 0, settingsOpen = false;
   let request: HTMLElement | undefined;
   const busy = () => state.t.running || state.compacting;
@@ -37,7 +39,7 @@ export function mountApp(host: HTMLElement) {
   const status = statusBar();
   const create = () => changeSession({ path: "" });
   const side = sidebar({
-    create, resume: path => changeSession({ path }),
+    create, resume: (path, title) => changeSession({ path, title }),
     navigate: (branch, edit) => changeSession({ path: views.path, branch, edit }),
     current(path) { views.bind(path); syncSidebar(); },
     forget: path => views.forget(path), close: () => ui.drawer(false), collapse: () => configure({ collapsed: true }),
@@ -94,32 +96,50 @@ export function mountApp(host: HTMLElement) {
   }
   function syncControls() {
     views.switching = !!pending;
-    ui.layout(prefs.collapsed, prefs.wide, views.empty);
-    box.update(state.info, busy(), views.empty, prefs.modifierEnter, state.queue, !!pending);
+    ui.main.ariaBusy = String(!!pending);
+    const loading = views.empty ? selected?.title : undefined;
+    const empty = views.empty && !loading;
+    ui.layout(prefs.collapsed, prefs.wide, empty, loading);
+    box.update(state.info, busy(), empty, prefs.modifierEnter, state.queue, !!pending, selected?.edit !== undefined);
     dialog.sync(prefs, theme, state.info, busy() || !!pending);
     syncStatus();
   }
   function syncSidebar(snapshot = false, finished = false) {
-    if (state.info) side.update(state.info.cwd, pending?.path ?? views.path, busy(), snapshot, finished);
+    if (state.info) side.update(state.info.cwd, selected?.path ?? views.path, busy(), snapshot, finished, !!pending);
   }
 
-  // 缓存只用于即时预览。服务端快照到达前禁止发送，失败则恢复原视图和草稿。
+  // 预览和编辑跟随最后一次点击；改变服务端会话的请求串行发出，只有快照能解锁发送。
   async function changeSession(target: Switch) {
-    if (pending || busy()) return false;
+    if (busy() || (pending && target.branch !== undefined)) return false;
     ui.drawer(false);
-    pending = target;
-    views.preview(target.path, prefs);
+    const active = pending;
+    pending ??= target;
+    selected = target;
+    views.preview(target.path, prefs, !target.path && target.branch === undefined);
     syncControls();
     syncSidebar();
+    if (active) return true;
+    return requestSwitch(target);
+  }
+  function advance(path: string) {
+    if (selected && selected.path !== pending?.path && selected.path !== path) {
+      pending = selected;
+      void requestSwitch(pending);
+    } else {
+      pending = selected = undefined;
+    }
+  }
+  async function requestSwitch(target: Switch): Promise<boolean> {
     try {
       const result = target.branch !== undefined ? await rpc.navigate(target.branch)
         : target.path ? await rpc.resume(target.path) : await rpc.newSession();
-      if ("notice" in result && typeof result.notice === "string") ui.notify(result.notice);
+      if ((selected?.path ?? views.path) === target.path && "notice" in result && typeof result.notice === "string"
+        && (!result.notice.startsWith("已恢复会话") || result.notice.includes("；"))) ui.notify(result.notice);
       return true;
     } catch (e) {
       if (pending === target) {
-        pending = undefined;
-        views.preview(views.path, prefs);
+        advance(views.path);
+        if (!pending) views.preview(views.path, prefs);
         syncControls();
         syncSidebar();
       }
@@ -136,10 +156,10 @@ export function mountApp(host: HTMLElement) {
     if (snapshot) {
       const path = action.snap.sessionPath;
       const target = pending?.path === path ? pending : undefined;
-      pending = undefined;
+      if (target) advance(path);
       const reset = target?.branch !== undefined || (!!target && !path) || (path === views.path && state.t.entries.length < prev.t.entries.length);
-      views.snapshot(path, state.t.entries, prefs, reset);
-      if (target?.edit !== undefined) box.setText(target.edit);
+      views.snapshot(path, state.t.entries, prefs, reset, !pending);
+      if (!pending && target?.edit !== undefined) box.setText(target.edit);
     } else if (prev.t.entries !== state.t.entries) views.update(state.t.entries, prefs);
     if (prev.info !== state.info && state.info) ui.headerInfo(state.info);
     const model = state.info?.model;

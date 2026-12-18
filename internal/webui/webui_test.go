@@ -73,7 +73,7 @@ func (f *fakeRPC) serve() {
 			if events == nil {
 				events = []any{}
 			}
-			result = map[string]any{"id": "s1", "path": path, "turns": 0, "events": events}
+			result = map[string]any{"id": "s1", "path": path, "turns": 0, "events": events, "notice": "切换提示"}
 		case "echo":
 			result = m["params"]
 		}
@@ -542,6 +542,40 @@ func TestServerRequestAnsweredOnce(t *testing.T) {
 	}
 }
 
+func TestSnapshotHistorySlots(t *testing.T) {
+	cache := &historyCache{}
+	send := func(cache *historyCache, text string) map[string]any {
+		t.Helper()
+		w := httptest.NewRecorder()
+		m := sseMsg{seq: 3, event: "snapshot", snapshot: true, data: mustJSON(map[string]int{"seq": 3}),
+			history: mustJSON([]string{text})}
+		if err := writeSSE(w, m, cache); err != nil {
+			t.Fatal(err)
+		}
+		_, data, _ := strings.Cut(w.Body.String(), "data: ")
+		return decode(t, data)
+	}
+	text := strings.Repeat("测试\n", 12000)
+	first := send(cache, text)
+	if first["historySlot"] != float64(0) || first["history"].([]any)[0] != text {
+		t.Fatal("首次快照缺少完整历史或槽号")
+	}
+	if again := send(cache, text); again["historySlot"] != float64(0) || again["history"] != nil || again["seq"] != float64(3) {
+		t.Fatal("命中应只引用槽位，保留本次快照元数据")
+	}
+	for _, suffix := range []string{"A", "B", "C", "D"} {
+		if changed := send(cache, text+suffix); changed["history"] == nil {
+			t.Fatal("历史改变时不能复用旧内容")
+		}
+	}
+	if send(cache, text)["history"] == nil || send(&historyCache{}, text)["history"] == nil {
+		t.Fatal("槽位被覆盖或重新连接后必须重发历史")
+	}
+	if full := send(nil, text); full["historySlot"] != nil || full["history"] == nil {
+		t.Fatal("普通 SSE 客户端应收到完整历史")
+	}
+}
+
 // 会话切换类的方法成功后，所有标签页收到新快照。
 func TestResetMethodBroadcastsSnapshot(t *testing.T) {
 	e := newTestEnv(t, Options{})
@@ -551,7 +585,13 @@ func TestResetMethodBroadcastsSnapshot(t *testing.T) {
 	e.rpc.path = "restored.jsonl"
 	e.rpc.events = []any{map[string]any{"kind": "turn.started", "prompt": "恢复的会话"}}
 	e.rpc.mu.Unlock()
-	readBody(t, e.post(`{"jsonrpc":"2.0","id":1,"method":"session/resume","params":{"selector":"1"}}`, nil))
+	resp := e.post(`{"jsonrpc":"2.0","id":1,"method":"session/resume","params":{"selector":"1"}}`, func(r *http.Request) {
+		r.Header.Set("Prefer", "return=minimal")
+	})
+	msg := decode(t, readBody(t, resp))
+	if msg["id"] != float64(1) || mustString(msg["result"]) != `{"notice":"切换提示"}` {
+		t.Fatalf("精简响应应保留请求 id 和提示，不重复发送历史: %v", msg)
+	}
 	snap := decode(t, s.nextOf("snapshot").data)
 	if snap["sessionPath"] != "restored.jsonl" {
 		t.Fatalf("新快照会话路径错误: %v", snap["sessionPath"])
@@ -562,7 +602,10 @@ func TestResetMethodBroadcastsSnapshot(t *testing.T) {
 	e.rpc.mu.Lock()
 	e.rpc.events = []any{map[string]any{"kind": "turn.started", "prompt": "分支"}}
 	e.rpc.mu.Unlock()
-	readBody(t, e.post(`{"jsonrpc":"2.0","id":2,"method":"session/navigate","params":{"turn":1}}`, nil))
+	full := readBody(t, e.post(`{"jsonrpc":"2.0","id":2,"method":"session/navigate","params":{"turn":1}}`, nil))
+	if !strings.Contains(full, "分支") {
+		t.Fatalf("默认响应应保留完整历史: %s", full)
+	}
 	branch := decode(t, s.nextOf("snapshot").data)
 	if branch["sessionPath"] != "restored.jsonl" || !strings.Contains(mustString(branch["history"]), "分支") {
 		t.Fatalf("分支快照内容错误: %v", branch)
@@ -689,7 +732,7 @@ func TestBridgeShutdownFailsWaiters(t *testing.T) {
 	go b.run(r)
 	done := make(chan []byte, 1)
 	go func() {
-		resp, _ := b.forward(context.Background(), []byte(`{"jsonrpc":"2.0","id":3,"method":"turn/start"}`))
+		resp, _ := b.forward(context.Background(), []byte(`{"jsonrpc":"2.0","id":3,"method":"turn/start"}`), false)
 		done <- resp
 	}()
 	time.Sleep(50 * time.Millisecond)

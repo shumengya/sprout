@@ -22,6 +22,7 @@ export function composer(actions: Actions) {
   const root = el("div", s.wrap);
   const queue = el("div", s.queue);
   const menu = el("div", s.menu);
+  menu.hidden = true;
   menu.role = "listbox";
   root.append(queue, menu);
   const input = el("textarea", s.input);
@@ -91,9 +92,10 @@ export function composer(actions: Actions) {
   function setText(value: string) {
     draft.text = value;
     if (input.value !== value) input.value = value;
-    input.style.height = "auto";
-    input.style.height = `${input.scrollHeight}px`;
+    input.style.height = "";
+    if (value) input.style.height = `${input.scrollHeight}px`;
     checkSend();
+    if (!matches.length && !value.startsWith("/")) return;
     matches = slashMatches(value);
     menu.hidden = !matches.length;
     menu.replaceChildren(...matches.map((cmd, i) => {
@@ -123,24 +125,27 @@ export function composer(actions: Actions) {
     }
   };
 
-  function update(info: Info | null, busy: boolean, empty: boolean, modifierEnter: boolean, items: QueueItem[], changing: boolean) {
+  function update(info: Info | null, busy: boolean, empty: boolean, modifierEnter: boolean, items: QueueItem[], changing: boolean, editingBranch: boolean) {
+    if (running !== busy || !send.hasChildNodes()) send.replaceChildren(busy ? "排队" : icon("Arrow", 21));
     running = busy;
     modifier = modifierEnter;
     switching = changing;
     const disabled = info && !info.available ? info.disabled || "当前不能对话" : "";
     input.placeholder = disabled || (running ? "继续输入以排队，Esc 停止当前任务" : "描述任务，或输入 / 查看命令");
-    input.readOnly = changing;
+    input.readOnly = editingBranch;
     input.disabled = !!disabled;
     media.add.disabled = changing || !!disabled;
     suggestions.hidden = !empty;
     suggestions.querySelectorAll("button").forEach(btn => btn.disabled = changing || !!disabled);
-    modelName.textContent = info?.model.split("/").slice(1).join("/") || info?.model || "选择模型";
-    model.title = info?.model ?? "";
-    effortName.textContent = info?.effort || "思考";
+    if (!modelName.textContent || model.title !== (info?.model ?? "")) {
+      modelName.textContent = info?.model.split("/").slice(1).join("/") || info?.model || "选择模型";
+      model.title = info?.model ?? "";
+    }
+    const level = info?.effort || "思考";
+    if (effortName.textContent !== level) effortName.textContent = level;
     stop.hidden = !running;
     send.ariaLabel = running ? "排队" : "发送";
     send.title = `${send.ariaLabel}（${modifier ? "Ctrl / ⌘ + " : ""}Enter）`;
-    send.replaceChildren(running ? "排队" : icon("Arrow", 21));
     checkSend();
     if (items === lastQueue) return;
     lastQueue = items;
@@ -151,7 +156,7 @@ export function composer(actions: Actions) {
   }
   function useDraft(next: Draft) {
     draft = next;
-    setText(next.text);
+    if (input.value !== next.text) setText(next.text);
     media.render();
   }
   return { root, setText, update, useDraft };

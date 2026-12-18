@@ -22,7 +22,8 @@ export function shell(actions: { open: () => void; settings: () => void; workspa
   banner.hidden = true;
   const welcome = el("div", s.welcome, seedling(), el("h1", "", "今天想做点什么？"));
   const dock = el("div", s.landing, welcome);
-  const main = el("main", s.main, header, banner, dock);
+  const loading = el("div", s.loading);
+  const main = el("main", s.main, header, banner, loading, dock);
   const toast = el("div", s.toast);
   toast.role = "status";
   toast.hidden = true;
@@ -32,9 +33,11 @@ export function shell(actions: { open: () => void; settings: () => void; workspa
     side.classList.toggle(s.drawerOpen, open);
     scrim.hidden = !open;
   }
-  function layout(collapsed: boolean, wide: boolean, empty: boolean) {
+  function layout(collapsed: boolean, wide: boolean, empty: boolean, title?: string) {
     root.classList.toggle(s.collapsed, collapsed);
     root.classList.toggle(s.wide, wide);
+    loading.hidden = !title;
+    if (title) loading.textContent = title;
     welcome.hidden = !empty;
     dock.className = empty ? s.landing : s.dock;
   }

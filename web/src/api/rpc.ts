@@ -22,9 +22,13 @@ let nextId = 0;
 
 // 长任务没有固定的响应时限。服务端请求的回答返回 202，没有 JSON 正文。
 async function post(message: object) {
+  const headers: Record<string, string> = { "Content-Type": "application/json", "X-Sprout": "1" };
+  if ("method" in message && (message.method === "session/resume" || message.method === "session/navigate")) {
+    headers.Prefer = "return=minimal";
+  }
   const res = await fetch("/api/rpc", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Sprout": "1" },
+    headers,
     body: JSON.stringify({ jsonrpc: "2.0", ...message }),
   });
   if (res.status === 401) throw new AuthError();

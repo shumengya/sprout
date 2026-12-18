@@ -226,7 +226,7 @@ func (s *Server) handleRPC(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "读取请求失败")
 		return
 	}
-	resp, status := s.b.forward(r.Context(), body)
+	resp, status := s.b.forward(r.Context(), body, r.Header.Get("Prefer") == "return=minimal")
 	switch status {
 	case 0: // 浏览器已经断开
 		return

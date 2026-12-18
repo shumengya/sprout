@@ -192,7 +192,8 @@ kbd {
 }
 
 button svg { flex: none; }
-button:active:not(:disabled) { opacity: .76; }
+button { touch-action: manipulation; }
+button:active:not(:disabled) { opacity: .76; transition: none; }
 button:disabled { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

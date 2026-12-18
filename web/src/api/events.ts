@@ -25,7 +25,8 @@ export function connectEvents(dispatch: (a: Action) => void): () => void {
     }
   };
 
-  const es = new EventSource("/api/events", { withCredentials: true });
+  const histories: WireEvent[][] = [];
+  const es = new EventSource("/api/events?history=slots", { withCredentials: true });
 
   es.addEventListener("snapshot", (m) => {
     // 快照已经包含攒着的那些事件，直接丢掉，免得重复。
@@ -33,7 +34,13 @@ export function connectEvents(dispatch: (a: Action) => void): () => void {
     times = [];
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
-    dispatch({ type: "snapshot", snap: JSON.parse(m.data) as Snapshot, now: Date.now() });
+    const snap = JSON.parse(m.data) as Snapshot & { historySlot?: number };
+    const slot = snap.historySlot;
+    if (slot !== undefined) {
+      if (snap.history) histories[slot] = snap.history;
+      else snap.history = histories[slot];
+    }
+    dispatch({ type: "snapshot", snap, now: Date.now() });
   });
 
   es.addEventListener("rpc", (m) => {
@@ -64,7 +71,10 @@ export function connectEvents(dispatch: (a: Action) => void): () => void {
     dispatch({ type: "info", info: JSON.parse(m.data) as Info });
   });
 
-  es.onopen = () => dispatch({ type: "conn", conn: "open" });
+  es.onopen = () => {
+    histories.length = 0;
+    dispatch({ type: "conn", conn: "open" });
+  };
   es.onerror = () => {
     if (closed) return;
     dispatch({ type: "conn", conn: "reconnecting" });
