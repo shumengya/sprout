@@ -26,8 +26,12 @@ func TestWebUITemplateIsValidAndUsesDefaults(t *testing.T) {
 
 func TestWebUIDefaultsWhenFieldsOmitted(t *testing.T) {
 	var f WebUIFile
-	if f.ListenAddr() != "127.0.0.1:3939" || !f.Open() {
+	if f.ListenAddr() != "0.0.0.0:3939" || !f.Open() {
 		t.Errorf("没写字段时应取默认值: addr=%s open=%v", f.ListenAddr(), f.Open())
+	}
+	f.Addr = "127.0.0.1:3939"
+	if f.ListenAddr() != f.Addr {
+		t.Errorf("显式指定的本机地址应保留，得到 %s", f.ListenAddr())
 	}
 }
 

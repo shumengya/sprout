@@ -91,10 +91,14 @@ func serveWeb(ctx context.Context, ap *app, a args, openURL func(string) error, 
 		return cli.ExitError
 	}
 	url := ws.AuthURL()
-	fmt.Fprintf(stdout, "Sprout WebUI 已启动，监听 %s\n打开这个地址使用（含登录令牌，不要发给别人）：\n  %s\n按 Ctrl+C 退出。\n", ln.Addr(), url)
+	fmt.Fprintf(stdout, "Sprout WebUI 已启动，监听 %s\n登录链接（含本次启动的令牌，请勿分享）：\n  %s\n", ln.Addr(), url)
+	for _, link := range ws.LANAuthURLs() {
+		fmt.Fprintln(stdout, "  局域网：", link)
+	}
+	fmt.Fprintln(stdout, "按 Ctrl+C 退出。")
 	if !ws.Loopback() {
 		fmt.Fprintf(stderr, "警告: 正在监听 %s，不只是本机。拿到上面令牌的人可以在这台机器上执行任意命令，而且连接没有加密。\n"+
-			"只在可信网络里这样用；远程访问更建议 ssh -L 3939:127.0.0.1:3939 转发。\n", ln.Addr())
+			"仅限可信网络；只在本机使用请指定 --addr 127.0.0.1:3939。\n", ln.Addr())
 	}
 	if open {
 		if err := openURL(url); err != nil {

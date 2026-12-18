@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -46,6 +47,8 @@ type Server struct {
 	b       *bridge
 	token   string
 	hosts   map[string]bool
+	lanOnly bool
+	lanURLs []string
 	origins map[string]bool
 	mux     *http.ServeMux
 	dist    fs.FS
@@ -74,7 +77,8 @@ func New(ln net.Listener, toRPC io.Writer, fromRPC io.Reader, opts Options) (*Se
 		dist = sub
 	}
 	s := &Server{opts: opts, ln: ln, b: newBridge(toRPC, opts.Log), token: token, dist: dist,
-		hosts: allowedHosts(ln.Addr()), origins: map[string]bool{}}
+		hosts: map[string]bool{}, origins: map[string]bool{}}
+	s.initHosts(ln.Addr())
 	for _, o := range opts.AllowOrigins {
 		u, err := url.Parse(o)
 		if err != nil || u.Host == "" {
@@ -102,8 +106,15 @@ func (s *Server) AuthURL() string {
 	if ip := net.ParseIP(host); ip == nil || ip.IsUnspecified() {
 		host = "127.0.0.1"
 	}
-	return "http://" + net.JoinHostPort(host, port) + "/auth?token=" + url.QueryEscape(s.token)
+	return s.authURL(net.JoinHostPort(host, port))
 }
+
+func (s *Server) authURL(addr string) string {
+	return "http://" + addr + "/auth?token=" + url.QueryEscape(s.token)
+}
+
+// LANAuthURLs 只包含本机网卡上的私网地址，不能把令牌发往 allowOrigins 里的主机。
+func (s *Server) LANAuthURLs() []string { return s.lanURLs }
 
 // Loopback 报告是否只监听回环地址。不是时调用方应警告用户。
 func (s *Server) Loopback() bool {
@@ -140,6 +151,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "+
 		"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+	// 通配监听也会绑定公网网卡。只看 TCP 对端，不信任客户端提供的转发头。
+	if s.lanOnly {
+		peer, err := netip.ParseAddrPort(r.RemoteAddr)
+		ip := peer.Addr().Unmap()
+		if err != nil || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
+			http.Error(w, "仅允许本机和局域网访问", http.StatusForbidden)
+			return
+		}
+	}
 	// DNS 重绑定：恶意域名解析到 127.0.0.1 后，浏览器发来的 Host 是那个域名，这里拒掉。
 	if !s.hosts[strings.ToLower(r.Host)] {
 		http.Error(w, "Host 不在允许范围内", http.StatusMisdirectedRequest)
@@ -224,26 +244,30 @@ func writeJSONError(w http.ResponseWriter, status int, msg string) {
 	w.Write(mustJSON(map[string]string{"error": msg}))
 }
 
-// allowedHosts 是 Host 头的白名单：回环地址的几种写法，加上监听的地址；监听所有网卡时加上本机各网卡的地址。
-func allowedHosts(addr net.Addr) map[string]bool {
+// 通配监听时，Host 白名单和终端里的登录链接来自同一次网卡枚举。
+func (s *Server) initHosts(addr net.Addr) {
 	host, port, _ := net.SplitHostPort(addr.String())
-	hosts := map[string]bool{}
-	add := func(h string) { hosts[strings.ToLower(net.JoinHostPort(h, port))] = true }
+	add := func(h string) { s.hosts[strings.ToLower(net.JoinHostPort(h, port))] = true }
 	for _, h := range []string{"localhost", "127.0.0.1", "::1"} {
 		add(h)
 	}
 	ip := net.ParseIP(host)
 	switch {
 	case ip != nil && ip.IsUnspecified():
+		s.lanOnly = true
 		if addrs, err := net.InterfaceAddrs(); err == nil {
 			for _, a := range addrs {
-				if n, ok := a.(*net.IPNet); ok {
-					add(n.IP.String())
+				n, ok := a.(*net.IPNet)
+				if !ok || !(n.IP.IsPrivate() || n.IP.IsLinkLocalUnicast() || n.IP.IsLoopback()) {
+					continue
+				}
+				add(n.IP.String())
+				if n.IP.IsPrivate() {
+					s.lanURLs = append(s.lanURLs, s.authURL(net.JoinHostPort(n.IP.String(), port)))
 				}
 			}
 		}
 	case host != "":
 		add(host)
 	}
-	return hosts
 }

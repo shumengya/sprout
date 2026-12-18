@@ -79,7 +79,7 @@ const usage = `用法:
                                                    在 stdin / stdout 上提供 JSON-RPC 2.0 服务（见 docs/rpc.md）
   sprout serve start|stop|status [--data-dir DIR]   启动、停止或查看常驻服务（含 /cron 定时任务）
   sprout web [--data-dir DIR] [-c | --resume ID] [--effort 档位] [--addr HOST:PORT] [--open=false]
-                                                   在浏览器里使用 Sprout（默认 127.0.0.1:3939，设置见 webui.jsonc）
+                                                   在浏览器里使用 Sprout（默认 0.0.0.0:3939，局域网凭令牌访问，设置见 webui.jsonc）
   sprout models update [--data-dir DIR]            从 models.dev 更新模型参数与价格的本地缓存
   sprout sessions clean --older-than 30d [--dry-run] [--data-dir DIR]
                                                    删除超过这么久没用过的会话（--dry-run 只列出不删）

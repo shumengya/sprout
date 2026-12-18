@@ -162,7 +162,9 @@ sprout update          # 更新到 GitHub Releases 上的最新版本（校验�
 
 需要定时执行任务时，在 TUI 输入 `/serve start`（或在终端运行 `sprout serve start`），再输入 `/cron daily 08:00 搜索今天的 AI 新闻`。关闭 TUI 后仍会按时执行，每次生成独立会话。`/cron` 打开管理面板；`/serve` 查看状态，`/serve stop` 停止服务。Windows 下用 `/autostart` 切换登录自启，也可以用 `/autostart on` 开启、`/autostart off` 关闭。见 [定时任务](docs/cron.md)。
 
-`sprout web` 在浏览器里使用 Sprout：默认监听 `127.0.0.1:3939` 并自动打开浏览器，终端里打印带登录令牌的地址；监听地址、是否打开浏览器在数据目录的 `webui.jsonc` 里改。从源码构建时要先构建前端（需要 pnpm），否则页面只有一张占位说明：
+`sprout web` 默认监听 `0.0.0.0:3939` 并自动打开本机浏览器。同一局域网的设备使用终端打印的「局域网」链接登录，令牌每次启动都会更新。**HTTP 不加密，仅在可信网络使用，不要分享链接。** 仅限本机时用 `sprout web --addr 127.0.0.1:3939`。已有的 `webui.jsonc` 不会被覆盖，升级后可在数据目录中修改 `addr` 和 `openBrowser`。
+
+从源码构建时要先构建前端（需要 pnpm），否则页面只有一张占位说明：
 
 ```bash
 pnpm --dir web install && pnpm --dir web build

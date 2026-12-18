@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -292,6 +293,51 @@ func TestAuthFlow(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: cookieName, Value: "tok2"})
 	if r := e.do(req); r.StatusCode != http.StatusUnauthorized {
 		t.Errorf("Cookie 值不对应 401，得到 %d", r.StatusCode)
+	}
+}
+
+func TestLANAuth(t *testing.T) {
+	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	s, err := New(ln, io.Discard, strings.NewReader(""), Options{Token: "tok", AllowOrigins: []string{"http://dev.test:5173"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Loopback() || !strings.HasPrefix(s.AuthURL(), "http://127.0.0.1:") {
+		t.Fatal("通配监听时浏览器应打开本机地址")
+	}
+	for _, link := range s.LANAuthURLs() {
+		u, err := url.Parse(link)
+		if err != nil || !net.ParseIP(u.Hostname()).IsPrivate() || !s.hosts[u.Host] || u.Query().Get("token") != "tok" {
+			t.Fatal("局域网登录链接必须指向白名单内的私网 IP 并携带令牌")
+		}
+	}
+	// 不依赖测试机实际拥有私网网卡，也不在通配端口上提供服务。
+	const host = "192.168.1.10:3939"
+	s.hosts[host] = true
+	for _, tc := range []struct {
+		peer, path string
+		want       int
+	}{
+		{"192.168.1.20:1234", "/api/events", http.StatusUnauthorized},
+		{"192.168.1.20:1234", "/auth?token=wrong", http.StatusForbidden},
+		{"192.168.1.20:1234", "/auth?token=tok", http.StatusSeeOther},
+		{"127.0.0.1:1234", "/auth?token=tok", http.StatusSeeOther},
+		{"[fd00::2]:1234", "/auth?token=tok", http.StatusSeeOther},
+		{"203.0.113.10:1234", "/auth?token=tok", http.StatusForbidden},
+		{"[2001:db8::1]:1234", "/auth?token=tok", http.StatusForbidden},
+	} {
+		r := httptest.NewRequest("GET", "http://"+host+tc.path, nil)
+		r.RemoteAddr = tc.peer
+		r.Header.Set("X-Forwarded-For", "127.0.0.1")
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != tc.want || (w.Header().Get("Set-Cookie") != "") != (tc.want == http.StatusSeeOther) {
+			t.Errorf("%s %s：应返回 %d 且仅登录成功时设置 Cookie，得到 %d", tc.peer, r.URL.Path, tc.want, w.Code)
+		}
 	}
 }
 

@@ -12,17 +12,16 @@ import (
 	"strings"
 )
 
-// DefaultWebUIAddr 是 sprout web 默认的监听地址：只给本机用。
-const DefaultWebUIAddr = "127.0.0.1:3939"
+// DefaultWebUIAddr 默认允许本机和局域网通过令牌访问。
+const DefaultWebUIAddr = "0.0.0.0:3939"
 
 // WebUITemplate 是首次运行时生成的 webui.jsonc。
 const WebUITemplate = `// Sprout WebUI 配置（sprout web；JSONC：支持 // 和 /* */ 注释，以及尾逗号）。
 // 命令行参数（--addr、--open）优先于这里。修改后需要重启 sprout web 才会生效。
 {
-  // 监听地址（host:port）。默认只给本机用。
-  // 改成 0.0.0.0:3939 会对局域网开放：拿到启动时打印的令牌的人就能在这台机器上执行任意命令，
-  // 而且没有 HTTPS。需要远程用时更建议 ssh -L 3939:127.0.0.1:3939 转发。
-  "addr": "127.0.0.1:3939",
+  // 默认允许本机和局域网访问，每次启动都需要新的登录令牌。仅限可信网络，HTTP 不加密。
+  // 拿到令牌的人可以在本机执行命令。若只在本机使用，改为 127.0.0.1:3939。
+  "addr": "0.0.0.0:3939",
 
   // 启动后自动用默认浏览器打开页面。打不开时只在终端打印地址。
   "openBrowser": true,

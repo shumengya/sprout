@@ -151,7 +151,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
   - [x] `model/list`、`model/switch`、`effort/list`、`effort/set`（一轮进行中也能调档位）。
 - [x] **WebUI（M4）**（`sprout web`，见 `docs/m4-webui.md`）：
   - [x] `sprout serve` 补充：`turn/start` 接受图片 base64、`turn/queue` / `turn/unqueue` 排队、`session/current`；
-  - [x] 后端 `internal/webui`（只用标准库）：bridge 转发与 SSE 广播、快照与断线补发、服务端请求广播与 `resolved`、令牌 Cookie、`Host` / `Origin` / `X-Sprout` 校验、`/api/files` 读会话图片、前端 `go:embed`；数据目录 `webui.jsonc`（默认 `127.0.0.1:3939`、自动打开浏览器）；
+  - [x] 后端 `internal/webui`（只用标准库）：bridge 转发与 SSE 广播、快照与断线补发、服务端请求广播与 `resolved`、令牌 Cookie、`Host` / `Origin` / `X-Sprout` 校验、`/api/files` 读会话图片、前端 `go:embed`；数据目录 `webui.jsonc`（默认 `0.0.0.0:3939`，本机与局域网凭令牌访问、自动打开本机浏览器）；
   - [x] 前端 `web/`（React + Vite + TypeScript + pnpm + CSS Modules + axios）：对话区（Markdown 与代码高亮、思维链、工具卡片、子代理与后台任务）、输入框（图片粘贴拖拽、斜杠命令、排队条）、会话列表与会话树、模型与思考档位、MCP 表单与采样确认、浅色 / 深色、手机宽度；
   - [x] 工作台与 `/settings` 设置弹窗：可折叠侧栏、首页任务草稿、复制回答、主题跟随系统、字号与宽屏阅读、发送快捷键、思考和工具预览、用量开关、模型与工作区详情；
   - [x] `tools/release` 与 CI 构建前端，`build.cmd` 在有 pnpm 时一起构建。
