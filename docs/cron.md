@@ -16,11 +16,13 @@
 
 ## 常驻服务 `/serve`
 
+Cron 和后台 WebUI 共用当前数据目录的 `serve` 进程。`sprout web start` 也会按需启动它。只想关闭后台网页时用 `sprout web stop`，不影响任务调度。单独启动常驻服务或 Windows 登录自启时只启动 Cron，不自动开放 Web 端口。
+
 | TUI 命令 | 作用 |
 | --- | --- |
 | `/serve` 或 `/serve status` | 查看当前数据目录的服务状态和登录自启注册情况 |
 | `/serve start` | 立即启动，等同于终端里的 `sprout serve start` |
-| `/serve stop` | 立即停止，取消运行中的定时任务，不删除任务或更改自启设置 |
+| `/serve stop` | 停止全部托管服务，关闭后台 WebUI、取消运行中的定时任务，不删除任务或更改自启设置 |
 | `/autostart` | 在开启与关闭之间切换，显示切换结果 |
 | `/autostart on` 或 `/serve autostart on` | 注册当前用户下次登录 Windows 时启动服务，不立即启动 |
 | `/autostart off` 或 `/serve autostart off` | 移除当前数据目录的登录启动项，不停止正在运行的服务 |

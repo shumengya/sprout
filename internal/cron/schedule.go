@@ -41,7 +41,6 @@ type Result struct {
 	ID   int      `json:"id,omitempty"`
 	Jobs []Status `json:"jobs"`
 	Logs []Run    `json:"logs,omitempty"`
-	PID  int      `json:"pid,omitempty"`
 }
 
 type Call func(method string, req Request) (Result, error)

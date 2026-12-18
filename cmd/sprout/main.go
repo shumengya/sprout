@@ -104,6 +104,13 @@ func realMain(argv []string, stdin *os.File, stdout, stderr io.Writer) (code int
 	if a.serveAction != "" {
 		return manageServe(a.serveAction, dataDir, stdout, stderr, log)
 	}
+	if a.webAction != "" {
+		if err := controlWeb(a, dataDir, stdout, stderr, defaultOpenURL); err != nil {
+			fmt.Fprintln(stderr, "错误:", err)
+			return cli.ExitError
+		}
+		return 0
+	}
 
 	// models update 只读配置、拉目录，不需要 API Key，也不该装配 agent、建会话文件。
 	if a.modelsUpdate {

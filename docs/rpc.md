@@ -7,6 +7,12 @@
 sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 ```
 
+## 前台协议与后台管理
+
+不带子命令的 `sprout serve` 仍是独立的 stdio 会话。`sprout serve start` 则启动当前数据目录的统一后台进程。CLI 和 TUI 使用 `serve.json` 中的回环端口和管理令牌建立本机连接，鉴权后按行收发 JSON-RPC。`serve/status` 返回 PID 和托管模块摘要，`serve/stop` 取消全部模块并等待退出；`web/start`、`web/restart`、`web/stop` 只控制后台 WebUI。管理方法不对 stdio 或网页的对话接口开放，管理端口也不接收对话。`cron/*` 由各入口转发至同一调度器。
+
+`cmd/sprout/services.go` 的 `serviceHost` 统一登记模块，负责取消、等待退出和汇总状态。新模块只需在常驻进程内完成自身装配并提供运行函数，复用 `daemon.go` 的进程锁、启动握手、鉴权和 `callDaemon`，不用另建后台进程或控制端口。
+
 ## 传输
 
 - 一行一条消息（UTF-8 JSON，以 `\n` 结尾），不用 `Content-Length` 头。

@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +34,9 @@ type serviceEndpoint struct {
 
 var errNotRunning = errors.New("常驻服务未运行，请在 TUI 输入 /serve start，或在同一数据目录执行 sprout serve start")
 
+// Web 重启会等待旧会话、MCP 和退出钩子收尾，客户端留出响应传输的时间。
+const managementTimeout = 45 * time.Second
+
 func manageServe(action, dir string, out, errout io.Writer, log *slog.Logger) int {
 	var err error
 	if action == "daemon" {
@@ -47,11 +52,15 @@ func manageServe(action, dir string, out, errout io.Writer, log *slog.Logger) in
 }
 
 func controlServe(action, dir string, out io.Writer) error {
+	var res daemonStatus
+	method := "serve/" + action
 	if action == "start" {
-		return startDaemon(dir, out)
+		method = "serve/status"
 	}
-	res, err := cronClient(dir, "")("serve/"+action, cron.Request{})
+	err := callDaemon(dir, method, nil, &res)
 	switch {
+	case errors.Is(err, errNotRunning) && action == "start":
+		return startDaemon(dir, out)
 	case errors.Is(err, errNotRunning):
 		fmt.Fprintln(out, "常驻服务未运行")
 	case err != nil:
@@ -60,6 +69,9 @@ func controlServe(action, dir string, out io.Writer) error {
 		fmt.Fprintln(out, "常驻服务已停止")
 	default:
 		fmt.Fprintf(out, "常驻服务运行中（PID %d） · 数据目录 %s\n", res.PID, dir)
+		for _, name := range slices.Sorted(maps.Keys(res.Services)) {
+			fmt.Fprintf(out, "  %s：%s\n", name, res.Services[name])
+		}
 	}
 	return nil
 }
@@ -135,15 +147,16 @@ func serveDaemon(dir string, out io.Writer, log *slog.Logger) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	service, err := cron.Open(ctx, dir, func(ctx context.Context, j cron.Job) (string, error) { return runCronJob(ctx, dir, j, log) }, log)
-	if err != nil {
-		return err
-	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
 	defer ln.Close()
+	host := &serviceHost{ctx: ctx, cancel: stop, dir: dir, log: log, services: make(map[string]*hostedService)}
+	defer host.shutdown()
+	if err := host.startCron(); err != nil {
+		return err
+	}
 	ep := serviceEndpoint{Port: ln.Addr().(*net.TCPAddr).Port, Token: rand.Text()}
 	path := filepath.Join(dir, "serve.json")
 	b, err := json.Marshal(ep)
@@ -154,8 +167,6 @@ func serveDaemon(dir string, out io.Writer, log *slog.Logger) error {
 		return err
 	}
 	defer os.Remove(path)
-	done := make(chan struct{})
-	go func() { service.Serve(); close(done) }()
 	go func() { <-ctx.Done(); ln.Close() }()
 	var clients sync.WaitGroup
 	fmt.Fprintf(out, "常驻服务已启动（PID %d） · 数据目录 %s\n", os.Getpid(), dir)
@@ -164,7 +175,6 @@ func serveDaemon(dir string, out io.Writer, log *slog.Logger) error {
 		if err != nil {
 			stop()
 			clients.Wait()
-			<-done
 			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
@@ -178,67 +188,63 @@ func serveDaemon(dir string, out io.Writer, log *slog.Logger) error {
 			if err != nil || string(token) != ep.Token+"\n" {
 				return
 			}
+			conn.SetDeadline(time.Now().Add(managementTimeout))
 			srv := rpc.NewServer(nil, conn, log)
-			srv.Cron = func(method string, req cron.Request) (cron.Result, error) {
-				switch method {
-				case "serve/status":
-					return cron.Result{PID: os.Getpid()}, nil
-				case "serve/stop":
-					stop()
-					<-done
-					return cron.Result{}, nil
-				default:
-					return service.Call(method, req)
-				}
-			}
+			srv.Cron = host.cron
+			srv.Manage = host.manage
 			// 管理客户端写完请求就半关闭，沿用 stdio 的逐行 JSON-RPC 和 EOF 收尾。
-			_ = srv.Serve(context.Background(), r, 0)
+			_ = srv.Serve(ctx, r, 0)
 		})
 	}
 }
 
 func cronClient(dir, cwd string) cron.Call {
 	return func(method string, req cron.Request) (cron.Result, error) {
-		var empty cron.Result
-		data, err := os.ReadFile(filepath.Join(dir, "serve.json"))
-		if errors.Is(err, os.ErrNotExist) {
-			return empty, errNotRunning
-		}
-		if err != nil {
-			return empty, err
-		}
-		var ep serviceEndpoint
-		if err := json.Unmarshal(data, &ep); err != nil {
-			return empty, err
-		}
-		conn, err := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", ep.Port), 2*time.Second)
-		if err != nil {
-			return empty, errNotRunning
-		}
-		defer conn.Close()
-		conn.SetDeadline(time.Now().Add(12 * time.Second))
 		req.Cwd = cwd
-		if _, err = fmt.Fprintln(conn, ep.Token); err != nil {
-			return empty, err
-		}
-		if err = json.NewEncoder(conn).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": req}); err != nil {
-			return empty, err
-		}
-		if err = conn.(*net.TCPConn).CloseWrite(); err != nil {
-			return empty, err
-		}
-		var reply struct {
-			Result cron.Result `json:"result"`
-			Error  *rpc.Error  `json:"error"`
-		}
-		if err = json.NewDecoder(conn).Decode(&reply); err != nil {
-			return empty, fmt.Errorf("常驻服务未响应：%w", err)
-		}
-		if reply.Error != nil {
-			return empty, errors.New(reply.Error.Message)
-		}
-		return reply.Result, nil
+		var result cron.Result
+		err := callDaemon(dir, method, req, &result)
+		return result, err
 	}
+}
+
+func callDaemon(dir, method string, params, result any) error {
+	data, err := os.ReadFile(filepath.Join(dir, "serve.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return errNotRunning
+	}
+	if err != nil {
+		return err
+	}
+	var ep serviceEndpoint
+	if err := json.Unmarshal(data, &ep); err != nil {
+		return err
+	}
+	conn, err := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.1:%d", ep.Port), 2*time.Second)
+	if err != nil {
+		return errNotRunning
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(managementTimeout + 2*time.Second))
+	if _, err = fmt.Fprintln(conn, ep.Token); err != nil {
+		return err
+	}
+	if err = json.NewEncoder(conn).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params}); err != nil {
+		return err
+	}
+	if err = conn.(*net.TCPConn).CloseWrite(); err != nil {
+		return err
+	}
+	reply := struct {
+		Result any        `json:"result"`
+		Error  *rpc.Error `json:"error"`
+	}{Result: result}
+	if err = json.NewDecoder(conn).Decode(&reply); err != nil {
+		return fmt.Errorf("常驻服务未响应：%w", err)
+	}
+	if reply.Error != nil {
+		return errors.New(reply.Error.Message)
+	}
+	return nil
 }
 
 // 每次触发独立装配，不复用交互会话的历史或正在运行的 agent。

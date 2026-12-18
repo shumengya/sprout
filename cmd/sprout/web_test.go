@@ -34,6 +34,24 @@ func TestParseWebArgs(t *testing.T) {
 	}
 }
 
+func TestParseBackgroundWeb(t *testing.T) {
+	a, err := parseArgs([]string{"--data-dir", "D:/x", "web", "start", "--addr", "127.0.0.1:4000", "--open=false", "-c", "--effort", "high"})
+	if err != nil || a.webAction != "start" || a.dataDir != "D:/x" || a.webAddr != "127.0.0.1:4000" || a.webOpen == nil || *a.webOpen || a.resume != "latest" || a.effort != "high" {
+		t.Fatalf("web start: %+v %v", a, err)
+	}
+	for _, action := range []string{"stop", "status", "restart"} {
+		a, err := parseArgs([]string{"web", "--data-dir", "D:/x", action})
+		if err != nil || a.webAction != action || a.dataDir != "D:/x" {
+			t.Fatalf("web %s: %+v %v", action, a, err)
+		}
+	}
+	for _, argv := range [][]string{{"web", "stop", "-c"}, {"web", "status", "--open=false"}, {"web", "start", "stop"}, {"web", "daemon"}} {
+		if _, err := parseArgs(argv); err == nil {
+			t.Errorf("不应接受 %v", argv)
+		}
+	}
+}
+
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

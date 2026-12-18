@@ -70,7 +70,7 @@ cmd/sprout/web.go ─ 装配 app ─ rpc.Server（与 sprout serve 同一个） 
                                  内核（agent、会话记录、MCP …）
 ```
 
-- **一个进程一个运行时**：`sprout web` 像 `sprout serve` 一样装配一个 app，在一对 `io.Pipe` 上跑一个 `rpc.Server`。
+- **每个 WebUI 实例一个运行时**：前台 `sprout web` 与后台 `sprout web start` 都装配独立的 app，在一对 `io.Pipe` 上跑一个 `rpc.Server`。后台实例与 Cron 在同一进程中，但不共享对话或 Agent。
   WebUI 不重新实现任何业务逻辑，`docs/rpc.md` 就是它的接口文档。
 - **`internal/webui` 只懂 JSON-RPC 的行**：它不 import 内核和 `internal/rpc`，只读写按行分隔的 JSON-RPC 消息，加上鉴权、SSE 和静态文件。
   所以以后要换成「每个会话起一个 `sprout serve` 子进程」（§9），只需要把管道换成子进程的 stdin / stdout，bridge 不用改。
@@ -158,13 +158,17 @@ bridge 用它维护快照：
 
 ```
 sprout web [--data-dir DIR] [--addr HOST:PORT] [--open=false] [-c | --resume ID] [--effort 档位]
+sprout web start [同上选项]
+sprout web status|stop|restart [--data-dir DIR]
 ```
 
 - 默认监听 `0.0.0.0:3939`，本机和局域网都需要登录令牌。端口被占用时报错退出并提示换端口，不自动换（书签和已打开的页面会对不上）。
 - 启动后在终端打印带令牌的地址（§6），并默认用 `platform.OpenURL` 打开浏览器；打不开时只打印地址。
 - 常用设置写在数据目录的 `webui.jsonc`（首次运行生成带注释的模板，§5.2），命令行参数优先于它。
 - `-c` / `--resume` / `--effort` 与 `sprout serve` 相同。
-- Ctrl+C 退出：取消进行中的一轮，最多等 5 秒让会话记录写完，关闭所有 SSE 连接，退出码 130。
+- 前台 Ctrl+C 退出：取消进行中的一轮，最多等 5 秒让会话记录写完，关闭所有 SSE 连接，退出码 130。
+- `web start` 在当前项目启动后台 WebUI，自动启动或复用同一数据目录的 `serve`。每个数据目录只托管一个 WebUI，重复启动不会替换现有会话。工作目录来自发起命令的终端，环境变量来自常驻进程；在命令端打开浏览器。若 Web 启动失败，常驻进程和定时调度仍保留。
+- `web status` 只显示 PID、地址和工作目录。`web restart` 沿用原工作目录和显式参数，重新读取配置、装配 Agent 并轮换令牌，不继承内存状态。`web stop` 只关托管实例；`serve stop` 关闭全部托管服务。常驻进程下次启动不自动恢复 Web，前台 Web 独立运行。
 - 日志照旧写数据目录的 `logs/`；终端只打印地址、监听失败这类启动信息，以及每次有新标签页通过鉴权（便于发现异常访问）。
 
 ### 5.1 端点
@@ -342,7 +346,7 @@ cmd/sprout/web.go   # sprout web：装配 app，在 io.Pipe 上跑 rpc.Server，
 
 ## 9. 已知限制与以后
 
-- **一个进程只有一个活动会话**：所有标签页看到同一个会话，不能一个标签页在 A 会话里跑、另一个同时在 B 会话里跑。
+- **一个 WebUI 实例只有一个活动会话**：所有标签页看到同一个会话，不能一个标签页在 A 会话里跑、另一个同时在 B 会话里跑。
   要并行，可以在 bridge 后面按会话起多个 `sprout serve` 子进程（§3 的分层就是为这个留的），届时再设计会话与标签页的对应、MCP 连接是否共享。
 - **设置不是文件编辑器**：不在页面内改写 Hooks、AGENTS.md、认证信息或内置工具配置。
 - **没有 HTTPS 与多用户**：只面向本机或可信局域网。

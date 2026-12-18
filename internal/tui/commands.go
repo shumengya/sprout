@@ -33,7 +33,7 @@ const helpText = `快捷键
   /goal 目标          推进并核验，达成、受阻或满 10 轮即停；/goal status 查看，/goal stop 停止
   /plan [任务]        只读调研，讨论并更新 Markdown 计划；status 查看路径，run 确认执行，stop 退出
   /loop 间隔 任务     立即执行，按间隔重复（如 5m）；/loop status 查看，/loop stop 停止
-  /serve              查看常驻服务状态；start 启动，stop 停止，autostart on|off 开关 Windows 登录自启
+  /serve              查看后台服务；start 启动，stop 停止所有托管服务（含后台 Web），autostart on|off 开关 Windows 登录自启
   /autostart          切换常驻服务的 Windows 登录自启；on 开启，off 关闭，不影响当前运行状态
   /cron               管理定时任务；/cron daily 08:00 搜索 AI 新闻（需 /serve start）
   /model              打开模型选择器，切换后保留对话历史；/model 引用 直接切换

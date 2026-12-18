@@ -99,6 +99,7 @@ M1（最小可用闭环）已实现并提交。本文件区分三类状态：**�
 
 ### CLI 与入口（`internal/cli`、`cmd/sprout`）
 - [x] `sprout serve start/stop/status` 常驻模式与 `/cron` 定时任务：每日、每周、每月、单次和五段表达式，独立会话执行，TUI 管理面板和 JSON-RPC `cron/*` 共享任务表。见 `docs/cron.md`。
+- [x] 统一后台服务：Cron 与按需启动的 WebUI 共用 `serve` 进程、鉴权和生命周期管理；`sprout web start/status/restart/stop` 独立管理后台 WebUI。
 - [x] TUI `/serve` 查看、启动和停止当前数据目录的常驻服务，`/autostart` 切换 Windows 当前用户登录自启，支持 `/autostart on/off` 和 `/serve autostart on/off`。
 - [x] `sprout`（TUI）、`sprout run "..."`（答案写 stdout，进度/错误写 stderr；退出码 0 / 1 / 2 / 130）。
 - [x] `--effort`、`--image`（可重复）、`-c` / `--resume`；完整说明见 `docs/cli.md`。

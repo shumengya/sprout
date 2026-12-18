@@ -45,9 +45,10 @@ type args struct {
 	serve       bool
 	serveAction string
 	// web 表示 `sprout web`：在本机起 WebUI 服务。webAddr 为空时取 webui.jsonc；webOpen 为 nil 时同样取配置。
-	web     bool
-	webAddr string
-	webOpen *bool
+	web       bool
+	webAction string
+	webAddr   string
+	webOpen   *bool
 	// mcpAuth 是 `sprout mcp login|logout <名字>` 的动作，mcpServer 是服务端名。
 	mcpAuth   string
 	mcpServer string
@@ -77,9 +78,11 @@ const usage = `用法:
   sprout run -i [同上选项] ["第一个提问"]          交互模式：不进全屏界面，一行一问，/exit 或 Ctrl+D 退出
   sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
                                                    在 stdin / stdout 上提供 JSON-RPC 2.0 服务（见 docs/rpc.md）
-  sprout serve start|stop|status [--data-dir DIR]   启动、停止或查看常驻服务（含 /cron 定时任务）
+  sprout serve start|stop|status [--data-dir DIR]   统一管理后台服务（Cron 和按需启动的 WebUI）
   sprout web [--data-dir DIR] [-c | --resume ID] [--effort 档位] [--addr HOST:PORT] [--open=false]
                                                    在浏览器里使用 Sprout（默认 0.0.0.0:3939，局域网凭令牌访问，设置见 webui.jsonc）
+  sprout web start [同上选项]                      后台启动 WebUI，自动启动或复用常驻服务
+  sprout web status|stop|restart [--data-dir DIR]   查看、停止或重启后台 WebUI，不影响 Cron
   sprout models update [--data-dir DIR]            从 models.dev 更新模型参数与价格的本地缓存
   sprout sessions clean --older-than 30d [--dry-run] [--data-dir DIR]
                                                    删除超过这么久没用过的会话（--dry-run 只列出不删）
@@ -176,53 +179,57 @@ func parseArgs(argv []string) (args, error) {
 		a.dataDirCmd = true
 		return a, nil
 	}
-	if rest[0] == "serve" {
-		sfs := flag.NewFlagSet("sprout serve", flag.ContinueOnError)
-		register(sfs)
+	if rest[0] == "serve" || rest[0] == "web" {
+		fs := flag.NewFlagSet("sprout "+rest[0], flag.ContinueOnError)
+		register(fs)
+		var open bool
+		if rest[0] == "web" {
+			fs.StringVar(&a.webAddr, "addr", "", "")
+			fs.BoolVar(&open, "open", true, "")
+		}
+		var action string
 		argv := rest[1:]
 		if len(argv) > 0 && !strings.HasPrefix(argv[0], "-") {
-			a.serveAction, argv = argv[0], argv[1:]
+			action, argv = argv[0], argv[1:]
 		}
-		if err := sfs.Parse(argv); err != nil {
+		if err := fs.Parse(argv); err != nil {
 			return a, fmt.Errorf("%w: %v", errUsage, err)
 		}
-		if sfs.NArg() == 1 && a.serveAction == "" {
-			a.serveAction = sfs.Arg(0)
-		} else if sfs.NArg() > 0 {
-			return a, fmt.Errorf("%w: sprout serve 不接受额外参数 %q", errUsage, sfs.Arg(0))
+		if fs.NArg() == 1 && action == "" {
+			action = fs.Arg(0)
+		} else if fs.NArg() > 0 {
+			return a, fmt.Errorf("%w: %s 不接受额外参数 %q", errUsage, fs.Name(), fs.Arg(0))
 		}
 		finish()
-		switch a.serveAction {
-		case "":
-		case "start", "stop", "status", "daemon":
-			if a.resume != "" || a.effort != "" {
-				return a, fmt.Errorf("%w: 常驻服务不接受会话或思考档位选项", errUsage)
+		if rest[0] == "serve" {
+			switch action {
+			case "":
+			case "start", "stop", "status", "daemon":
+				if a.resume != "" || a.effort != "" {
+					return a, fmt.Errorf("%w: 常驻服务不接受会话或思考档位选项", errUsage)
+				}
+			default:
+				return a, fmt.Errorf("%w: sprout serve 只支持 start、stop、status", errUsage)
 			}
-		default:
-			return a, fmt.Errorf("%w: sprout serve 只支持 start、stop、status", errUsage)
-		}
-		a.serve = true
-		return a, nil
-	}
-	if rest[0] == "web" {
-		wfs := flag.NewFlagSet("sprout web", flag.ContinueOnError)
-		register(wfs)
-		wfs.StringVar(&a.webAddr, "addr", "", "")
-		open := wfs.Bool("open", true, "")
-		if err := wfs.Parse(rest[1:]); err != nil {
-			return a, fmt.Errorf("%w: %v", errUsage, err)
-		}
-		if len(wfs.Args()) > 0 {
-			return a, fmt.Errorf("%w: sprout web 不接受额外参数 %q", errUsage, wfs.Args()[0])
+			a.serve, a.serveAction = true, action
+			return a, nil
 		}
 		// 只有显式写了 --open 才覆盖配置：默认值 true 不能当成用户的选择。
-		wfs.Visit(func(f *flag.Flag) {
+		fs.Visit(func(f *flag.Flag) {
 			if f.Name == "open" {
-				a.webOpen = open
+				a.webOpen = &open
 			}
 		})
-		finish()
-		a.web = true
+		switch action {
+		case "", "start":
+		case "stop", "status", "restart":
+			if a.resume != "" || a.effort != "" || a.webAddr != "" || a.webOpen != nil {
+				return a, fmt.Errorf("%w: web %s 只接受 --data-dir", errUsage, action)
+			}
+		default:
+			return a, fmt.Errorf("%w: sprout web 只支持 start、stop、status、restart", errUsage)
+		}
+		a.web, a.webAction = true, action
 		return a, nil
 	}
 	if rest[0] != "run" {

@@ -17,7 +17,7 @@
 | 命令 | 参数 | 作用 | 备注 |
 | --- | --- | --- | --- |
 | `/help` | 无 | 在对话区显示快捷键与命令说明 | 与空对话时新手引导中的 `/help` 指向同一帮助文本 |
-| `/serve` | `status`、`start`、`stop`、`autostart on`、`autostart off` | 无参查看状态；启动、停止当前数据目录的常驻服务，或开关 Windows 登录自启 | 支持参数补全。启停服务和开关自启互不影响。见 [常驻服务](cron.md) |
+| `/serve` | `status`、`start`、`stop`、`autostart on`、`autostart off` | 无参查看当前数据目录的进程及托管模块；`start` 启动调度，`stop` 停止所有托管服务（含后台 WebUI） | 只停后台 WebUI 用终端命令 `sprout web stop`。启停服务和开关 Windows 登录自启互不影响。见 [常驻服务](cron.md) |
 | `/autostart` | 无、`on` 或 `off` | 无参切换常驻服务的 Windows 登录自启；`on` 明确开启，`off` 明确关闭 | 只影响当前数据目录，不会立即启停服务。用 `/serve` 查看状态 |
 | `/cron` | 时间和任务，或 `list`、`pause`、`resume`、`delete`、`run`、`logs` | 无参打开定时任务管理面板；`/cron daily 08:00 搜索今天的 AI 新闻` 每天早上八点执行 | 先用 `/serve start` 启动常驻服务。支持参数补全、每周、每月、单次和五段表达式。见 [定时任务](cron.md) |
 | `/agents` | 无、`send 编号 消息` 或 `cancel 编号` | 列出运行中的子代理、给指定子代理补充任务或单独取消后台子代理 | 生成中也可用，编号取自列表。见 [子代理](subagents.md) |

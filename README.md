@@ -143,6 +143,13 @@ M1 与 M2 之间还陆续补入了 Anthropic Messages、Gemini、`read` / `write
 go build -o bin/sprout.exe ./cmd/sprout
 
 sprout                 # 全屏终端界面，也可用 sprout tui 或 sprout cli
+sprout web             # 前台启动 WebUI，Ctrl+C 退出
+sprout web start       # 后台启动 WebUI，自动启动或复用当前数据目录的常驻服务
+sprout web status      # 查看后台 WebUI 的地址和工作目录
+sprout web restart     # 用原工作目录和启动参数重启后台 WebUI，生成新登录链接
+sprout web stop        # 只停止后台 WebUI，不影响 Cron
+sprout serve status    # 查看后台进程和托管的服务
+sprout serve stop      # 停止后台进程及其托管的全部服务
 sprout run "..."       # 单次非交互，答案写 stdout，进度写 stderr
 git diff | sprout run 审一下 -   # 单独的 - 把 stdin 接在提问后面；不写提问时整段从 stdin 读
 sprout run -i          # 交互模式：不进全屏界面，一行一问
@@ -156,7 +163,7 @@ sprout update          # 更新到 GitHub Releases 上的最新版本（校验�
 
 首次运行会在 `<程序所在目录>/data/.sprout/models.jsonc` 生成带注释的配置，填入 API Key（或设置对应环境变量，如 `DEEPSEEK_API_KEY`）后重启即可。想把全局配置放在 `~/.sprout` 时运行 `sprout datadir home`（`sprout datadir install` 改回，只改位置不搬数据）。也可用 `--data-dir` 或 `SPROUT_DATA_DIR` 指定数据目录；用 `go run` 开发时必须显式指定，例如 `go run ./cmd/sprout --data-dir ./data/.sprout`。
 
-其他程序可以用 `sprout serve` 通过 stdin / stdout 上的 JSON-RPC 2.0 驱动 Sprout，协议见 `docs/rpc.md`。
+后台服务按数据目录共用一个进程。`sprout serve start` 启动定时调度，不自动开放 Web 端口；需要时在项目目录执行 `sprout web start`。不带子命令的 `sprout serve` 仍供其他程序通过 stdin / stdout 上的 JSON-RPC 2.0 驱动 Sprout，协议见 `docs/rpc.md`。
 
 想先讨论方案再改代码，在 TUI 输入 `/plan 任务`。Sprout 只读调研，把方案存到 `<数据目录>/plans/` 下的 Markdown 文档。可以直接在对话里提修改意见，也可以用编辑器改同一份文件；用 `/plan run` 查看并确认后才执行。见 [计划模式](docs/slash-commands.md#计划模式)。
 

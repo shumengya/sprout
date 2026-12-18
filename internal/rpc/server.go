@@ -114,9 +114,11 @@ type Info struct {
 type Server struct {
 	Subagents *agent.Subagents
 	Cron      cron.Call
-	b         Backend
-	out       io.Writer
-	log       *slog.Logger
+	// Manage 仅供通过本机鉴权的管理连接使用，不向对话客户端暴露常驻进程控制权。
+	Manage func(string, json.RawMessage) (any, *Error)
+	b      Backend
+	out    io.Writer
+	log    *slog.Logger
 
 	wmu sync.Mutex // 一条消息一行，事件通知和响应来自不同 goroutine，写入必须整行互斥
 
@@ -281,12 +283,9 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 	}
 	// 常驻服务的本机管理连接不挂载用户的对话后端，也不接受 turn/* 等方法。
 	if s.b == nil {
-		if method == "serve/status" || method == "serve/stop" {
-			result, err := s.Cron(method, cron.Request{})
-			if err != nil {
-				return nil, nil, errorf(CodeCron, "%v", err)
-			}
-			return result, nil, nil
+		if s.Manage != nil {
+			result, err := s.Manage(method, params)
+			return result, nil, err
 		}
 		return nil, nil, errorf(CodeMethodNotFound, "未知管理方法 %q", method)
 	}

@@ -77,8 +77,9 @@ func TestServeDaemonCron(t *testing.T) {
 	if err := serveDaemon(dir, io.Discard, slog.Default()); err == nil {
 		t.Fatal("同目录重复启动")
 	}
-	if r, err := client("serve/status", cron.Request{}); err != nil || r.PID != os.Getpid() {
-		t.Fatal(r, err)
+	var status daemonStatus
+	if err := callDaemon(dir, "serve/status", nil, &status); err != nil || status.PID != os.Getpid() || status.Services["cron"] == "" || status.Services["web"] != "" {
+		t.Fatal(status, err)
 	}
 	if got, err := serveCommand("", dir); err != nil || !strings.Contains(got, "常驻服务运行中") {
 		t.Fatal(got, err)

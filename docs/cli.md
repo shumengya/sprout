@@ -18,10 +18,14 @@
 | `sprout run` | `-i`、`--interactive` `[第一个提问]` | 交互模式：不进全屏界面，一行一问，同一个会话里连续对话 | 选项与 `run` 相同（`--image`、`-c`、`--resume`、`--effort`）。提示符 `> ` 和进度写 stderr，答案写 stdout。行尾写 `\` 续行；`/exit`、`/quit` 或 Ctrl+D（Windows 是 Ctrl+Z 回车）退出；生成中 Ctrl+C 只取消当前回答，在提示符下 Ctrl+C 退出（退出码 130）。某一轮失败不退出。正文里的图片路径同样自动附加。不能和 `-` 一起用 |
 | `sprout run` | 同上三个选项 | 单次运行并指定数据目录或恢复会话 | 恢复失败则退出，不新开会话 |
 | `sprout serve` | `[--data-dir DIR] [-c \| --resume ID] [--effort 档位]` | 在 stdin / stdout 上提供 JSON-RPC 2.0 服务，供其他程序驱动 | 协议见 `docs/rpc.md`。stdout 只走协议消息；恢复会话失败则退出（退出码 1）；stdin 结束或 `shutdown` 后退出 |
-| `sprout serve start` | `[--data-dir DIR]` | 启动常驻服务，按日历调度 `/cron` 任务 | 每个数据目录一个进程，关闭 TUI 不影响它。Windows 登录自启需在 TUI 中单独用 `/serve autostart on` 开启。见 [定时任务](cron.md) |
-| `sprout serve status` | `[--data-dir DIR]` | 查看常驻服务的运行状态和 PID | 不启动服务，不需要模型密钥 |
-| `sprout serve stop` | `[--data-dir DIR]` | 停止常驻服务，取消进行中的定时任务 | 保留任务表和已写入的记录，不影响其他 TUI 或 stdio 客户端 |
+| `sprout serve start` | `[--data-dir DIR]` | 启动或复用统一后台进程，默认运行 Cron，不自动开放 Web 端口 | 每个数据目录一个进程，关闭终端不影响它。Windows 登录自启见 [定时任务](cron.md) |
+| `sprout serve status` | `[--data-dir DIR]` | 查看 PID 和当前托管的模块 | 不启动服务，不输出登录令牌 |
+| `sprout serve stop` | `[--data-dir DIR]` | 停止全部托管模块，取消进行中的定时任务并关闭后台 WebUI | 保留任务表和已写入的记录，不影响独立的前台 WebUI、TUI 和 stdio 客户端 |
 | `sprout web` | `[--data-dir DIR] [-c \| --resume ID] [--effort 档位] [--addr HOST:PORT] [--open=false]` | 启动 WebUI，用浏览器对话 | 默认监听 `0.0.0.0:3939`，自动打开本机浏览器；可信局域网用终端打印的带令牌链接登录。仅本机用 `--addr 127.0.0.1:3939`。命令行优先于数据目录的 `webui.jsonc`（首次运行生成）。端口被占用时报错退出（退出码 1）。设计见 `docs/m4-webui.md` |
+| `sprout web start` | 同 `sprout web` | 当前项目在后台启动 WebUI，常驻服务未运行时自动启动 | 每个数据目录只托管一个 WebUI。仅限本机示例：`sprout web start --addr 127.0.0.1:3939 --open=false` |
+| `sprout web status` | `[--data-dir DIR]` | 查看后台 WebUI 的 PID、监听地址和工作目录 | 不显示令牌，不启动服务 |
+| `sprout web restart` | `[--data-dir DIR]` | 停止并重新装配已运行的后台 WebUI | 沿用原工作目录及启动参数，重读配置并生成新登录链接。要更换项目或参数，先 `web stop` 再 `web start` |
+| `sprout web stop` | `[--data-dir DIR]` | 只停止后台 WebUI | 常驻进程和 Cron 继续运行 |
 | `sprout models update` | `[--data-dir DIR]` | 从 models.dev 下载模型目录，写入数据目录的 `models.dev.json` | 只在执行时联网；启动时不联网。报告本次配置里哪些模型对得上。重启后生效 |
 | `sprout sessions clean` | `--older-than 时长 [--dry-run] [--data-dir DIR]` | 删除超过这么久没用过的会话（JSONL 连同 `.images/`、`.agents/`），“没用过”按会话文件的修改时间算 | 时长写 `30d`（或 `30`）、`12h`、`90m`；必须写，没有默认值。`--dry-run` 只列出不删。列表和结果写 stdout。没有提问的空会话也会清掉。也可以在 `settings.jsonc` 里设 `cleanupPeriodDays`，启动时自动清理（默认 0，不自动删） |
 | `sprout mcp login` | `<服务端> [--data-dir DIR]` | 对 `mcp.jsonc` 里配了 `oauth` 的远程服务端做 OAuth 登录：打开浏览器授权，令牌存进数据目录的 `mcp-auth.json` | 浏览器打不开时打印地址让用户手动复制；等 5 分钟，Ctrl+C 取消。服务端名不存在、是 stdio 服务端或没配 `oauth` 时报错（退出码 1）。正在运行的 sprout 在 `/mcp` 面板按 `r` 重连生效。见 `docs/mcp.md`「OAuth」 |
