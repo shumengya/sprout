@@ -36,7 +36,7 @@ export function mountApp(host: HTMLElement) {
   system.addEventListener("change", apply);
   apply();
 
-  const ui = shell({ cron: () => tasks.cron("").catch(e => error(e.message)), open: openSidebar, settings: () => openSettings("appearance"), workspace: () => openSettings("workspace"), theme: toggleTheme });
+  const ui = shell({ update: configure, cron: () => tasks.cron("").catch(e => error(e.message)), open: openSidebar, settings: () => openSettings("appearance"), workspace: () => openSettings("workspace"), theme: toggleTheme });
   const error = (message: string) => ui.notify(message, true);
   const tasks = taskDialogs(ui.root, ui.notify);
   const dialog = settings({ close() { dialog.hide(); settingsOpen = false; }, update: configure, changeTheme });
@@ -81,7 +81,7 @@ export function mountApp(host: HTMLElement) {
     savePreferences(prefs);
     views.update(state.t.entries, prefs);
     syncControls();
-    if (patch.contentWidth !== undefined) box.resize();
+    if (patch.contentWidth !== undefined || patch.sidebarWidth !== undefined) box.resize();
   }
   function changeTheme(value: Theme) {
     theme = value;

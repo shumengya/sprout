@@ -1,0 +1,26 @@
+.divider {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 10px;
+  margin-inline: -3px -7px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.divider::before, .divider::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  background: var(--accent);
+}
+.divider::before { inset-block: 0; width: 2px; opacity: 0; }
+.divider::after {
+  top: calc(50% - 17px);
+  width: 3px;
+  height: 34px;
+  border-radius: 2px;
+  opacity: .3;
+}
+.divider:is(:hover, :focus-visible, .dragging)::before { opacity: .48; }
+.divider:is(:hover, :focus-visible, .dragging)::after { opacity: 1; }

@@ -3,6 +3,7 @@ import { defaults, widthRange, type Preferences } from "../../lib/preferences";
 import type { Theme } from "../../lib/theme";
 import type { Info } from "../../protocol/types";
 import { icon } from "../icons";
+import { sidebarDivider } from "../SidebarDivider";
 import { instructionSettings } from "./Instructions";
 import { memorySettings } from "./Memory";
 import { contextSettings, agentSettings } from "./Session";
@@ -40,12 +41,13 @@ export function settings(actions: Actions) {
   title.id = "settings-title";
   const nav = el("nav", s.nav, title);
   nav.ariaLabel = "设置分类";
+  const divider = sidebarDivider(nav, "settingsWidth", actions.update);
   const section = el("section", s.content);
   function close() {
     if ((memory?.dirty() || instructions?.dirty()) && !window.confirm("放弃未保存的修改并关闭设置？")) return;
     actions.close();
   }
-  const dialog = el("dialog", s.dialog, el("div", s.layout, nav, iconButton("关闭设置", icon("Close", 20), close, s.close), section));
+  const dialog = el("dialog", s.dialog, el("div", s.layout, nav, divider.root, iconButton("关闭设置", icon("Close", 20), close, s.close), section));
   dialog.setAttribute("aria-labelledby", title.id);
   dialog.oncancel = e => { e.preventDefault(); close(); };
   dialog.onclick = e => { if (e.target === dialog) close(); };
@@ -163,6 +165,7 @@ export function settings(actions: Actions) {
     // 调宽时保留正在拖动的滑块。
     const appearance = prefs?.fontSize !== next.fontSize || theme !== mode;
     const changed = info !== nextInfo || busy !== running;
+    divider.sync(next.settingsWidth);
     prefs = next;
     theme = mode;
     info = nextInfo;

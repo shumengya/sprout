@@ -447,12 +447,54 @@ it("拖动内容宽度实时生效，铺满和恢复默认会保存且不丢失�
   expect(host.querySelector("textarea")!.value).toBe(draft);
 });
 
+it("会话和设置侧栏独立拖动，松手才保存，取消和恢复默认不丢草稿", async () => {
+  dispose = mountApp(host);
+  await click("了解项目");
+  const draft = host.querySelector("textarea")!.value;
+  function handle(name: string, initial: number, available: number) {
+    const grip = host.querySelector<HTMLElement>(`[role="separator"][aria-label="${name}"]`)!;
+    const panel = grip.previousElementSibling as HTMLElement;
+    Object.defineProperty(grip.parentElement, "clientWidth", { value: available });
+    Object.defineProperty(panel, "offsetWidth", { get: () => parseInt(panel.style.getPropertyValue("--panel-width")) || initial });
+    grip.setPointerCapture = vi.fn();
+    const pointer = (type: string, clientX: number) => grip.dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true, clientX }));
+    return { grip, panel, pointer };
+  }
+  const main = handle("会话侧栏宽度", 284, 1200);
+  main.pointer("pointerdown", 284);
+  main.pointer("pointermove", 380);
+  expect(main.panel.offsetWidth).toBe(380);
+  expect(readPreferences().sidebarWidth).toBe("auto");
+  main.pointer("pointerup", 380);
+  expect(readPreferences().sidebarWidth).toBe(380);
+  main.pointer("pointerdown", 380);
+  main.pointer("pointermove", 40);
+  expect(main.panel.offsetWidth).toBe(224);
+  main.pointer("pointercancel", 40);
+  expect(main.panel.offsetWidth).toBe(380);
+  await click("设置");
+  const settings = handle("设置侧栏宽度", 220, 800);
+  settings.pointer("pointerdown", 510);
+  settings.pointer("pointermove", 950);
+  settings.pointer("pointerup", 950);
+  expect(settings.panel.offsetWidth).toBe(288);
+  settings.grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+  expect(readPreferences()).toMatchObject({ sidebarWidth: 380, settingsWidth: 280 });
+  settings.grip.dispatchEvent(new MouseEvent("dblclick"));
+  expect(settings.panel.offsetWidth).toBe(220);
+  expect(readPreferences()).toMatchObject({ sidebarWidth: 380, settingsWidth: "auto" });
+  await click("关闭设置");
+  main.grip.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(main.panel.offsetWidth).toBe(284);
+  expect(host.querySelector("textarea")!.value).toBe(draft);
+});
+
 it("读偏好时忽略损坏的 JSON 和无效宽度，保留旧宽屏和有效开关", () => {
   localStorage.setItem("sprout.preferences", "{");
   expect(readPreferences()).toEqual(defaults);
   localStorage.setItem("sprout.preferences", JSON.stringify({ wide: true, fontSize: -8, previewTools: "false" }));
   expect(readPreferences()).toEqual({ ...defaults, contentWidth: 1080 });
-  localStorage.setItem("sprout.preferences", JSON.stringify({ contentWidth: -1, collapsed: true }));
+  localStorage.setItem("sprout.preferences", JSON.stringify({ contentWidth: -1, sidebarWidth: 9999, settingsWidth: false, collapsed: true }));
   expect(readPreferences()).toEqual({ ...defaults, collapsed: true });
 });
 
