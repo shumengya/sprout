@@ -1,6 +1,8 @@
 import { rpc } from "../../api/rpc";
 import { button, el } from "../../lib/dom";
 import type { MemoryScope } from "../../protocol/types";
+import { icon } from "../icons";
+import { documentEditor } from "./DocumentEditor";
 import base from "./Settings.module.css";
 import s from "./Runtime.module.css";
 
@@ -11,11 +13,12 @@ export function memorySettings() {
   note.role = "status";
   const root = el("div", "", scopes, editor, note, el("div", base.levels, cancel));
   let busy = false, pending = false;
+  let active: ReturnType<typeof documentEditor> | undefined;
   function sync(running: boolean) {
     busy = running;
     scopes.inert = pending || busy;
     editor.inert = pending;
-    editor.querySelectorAll("button[data-write]").forEach(b => (b as HTMLButtonElement).disabled = busy);
+    editor.querySelectorAll("button[data-write]").forEach(b => (b as HTMLButtonElement).disabled = busy || pending);
   }
   function fail(e: Error) { note.className = base.error; note.textContent = e.message; }
   async function run(action: () => Promise<string>) {
@@ -55,23 +58,24 @@ export function memorySettings() {
       return result.notice;
     }), "立即整理");
     organize.disabled = !enabled;
-    const buttons = files.map(name => button("", () => run(() => edit(scope, name)), name));
+    const buttons = files.map(name => {
+      const open = button(s.fileRow, () => run(() => edit(scope, name)).then(() => active?.input.focus()), icon("File", 16), el("code", "", name),
+        el("span", s.edit, icon("Pencil", 15), "编辑"));
+      open.ariaLabel = name;
+      return open;
+    });
     return el("div", s.block, el("h3", "", scope + "记忆"), el("code", s.path, dir), toggle("启用记忆", enabled, "enabled"),
-      toggle("启动终端时自动整理", auto, "auto"), el("div", base.levels, ...buttons, organize));
+      toggle("启动终端时自动整理", auto, "auto"), ...buttons, el("div", base.levels, organize));
   }
   async function edit(scope: string, name: string) {
     const { text } = await rpc.readMemory(scope, name);
     scopes.hidden = true;
-    const input = el("textarea", s.editor);
-    input.ariaLabel = name;
-    input.value = text;
-    function back() { scopes.hidden = false; editor.replaceChildren(); note.textContent = ""; }
-    const save = button("", () => run(async () => {
-      const next = text.includes("\r\n") ? input.value.replaceAll("\n", "\r\n") : input.value;
+    function back() { active = undefined; scopes.hidden = false; editor.replaceChildren(); note.textContent = ""; }
+    active = documentEditor(scope, name, text, next => run(async () => {
       await rpc.saveMemory(scope, name, text, next);
       back();
       return "已保存，下轮生效";
-    }), "保存");
+    }), back);
     const remove = button(base.error, () => {
       if (!window.confirm(`删除${scope}记忆 ${name}？请同步检查索引引用。`)) return;
       void run(async () => {
@@ -81,10 +85,10 @@ export function memorySettings() {
         return "已删除";
       });
     }, "删除文件");
-    save.dataset.write = remove.dataset.write = "";
-    editor.replaceChildren(el("h3", "", `${scope} · ${name}`), input, el("div", base.levels, save, button("", back, "返回"), remove));
+    remove.dataset.write = "";
+    editor.replaceChildren(active.root, el("div", base.levels, remove));
     return "";
   }
   void run(list);
-  return { root, sync };
+  return { root, sync, dirty: () => active?.dirty() };
 }

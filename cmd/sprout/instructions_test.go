@@ -120,3 +120,77 @@ func TestInstructionsReachModelRequest(t *testing.T) {
 		}
 	}
 }
+
+func TestInstructionEditorAppliesOnNextTurn(t *testing.T) {
+	srv := newModelServer(t, "bash")
+	dir, cwd := t.TempDir(), t.TempDir()
+	writeServerConfig(t, dir, srv.URL)
+	global := writeAgents(t, dir, "OLD_RULE\r\n")
+	e := testEnv(nil, shellSet(true, false))
+	e.cwd = cwd
+	a, err := buildApp(dir, e, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	b := &rpcBackend{a: a}
+	run := func(text string) {
+		if err := a.ag.Run(t.Context(), agent.Input{Text: text}, event.SinkFunc(func(event.Event) {})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("FIRST_QUESTION")
+	project := config.AgentsPath(cwd)
+	files := b.InstructionFiles()
+	if files[0].Path != global || files[len(files)-1].Path != project || files[len(files)-1].Text != "" {
+		t.Fatal(files)
+	}
+	if err := b.SaveInstruction(global, "OLD_RULE\r\n", "NEW_RULE\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SaveInstruction(project, "", "PROJECT_RULE"); err != nil {
+		t.Fatal(err)
+	}
+	run("SECOND_QUESTION")
+	req := srv.bodies[len(srv.bodies)-1]
+	if !strings.Contains(req, "FIRST_QUESTION") || !strings.Contains(req, "NEW_RULE") || !strings.Contains(req, "PROJECT_RULE") || strings.Contains(req, "OLD_RULE") {
+		t.Fatal(req)
+	}
+	if err := b.SaveInstruction(project, "PROJECT_RULE", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range b.Settings().Instructions {
+		if d.Path == project {
+			t.Fatal("空文件仍在提示词里")
+		}
+	}
+	if raw, err := os.ReadFile(global); err != nil || string(raw) != "NEW_RULE\r\n" {
+		t.Fatal(string(raw), err)
+	}
+}
+
+func TestInstructionEditorRejectsUnsafeOverwrite(t *testing.T) {
+	dir, cwd := t.TempDir(), t.TempDir()
+	b := &rpcBackend{a: &app{dataDir: dir, cwd: cwd}}
+	path := writeAgents(t, dir, "外部修改")
+	for _, target := range []string{path, config.AgentsPath(t.TempDir()), filepath.Join(cwd, "other.md")} {
+		if err := b.SaveInstruction(target, "", "覆盖"); err == nil {
+			t.Fatal(target)
+		}
+	}
+	if err := b.SaveInstruction(path, "外部修改", strings.Repeat("字", maxInstructionBytes)); err == nil {
+		t.Fatal("未限制新文件大小")
+	}
+	if raw, err := os.ReadFile(path); err != nil || string(raw) != "外部修改" {
+		t.Fatal(string(raw), err)
+	}
+	large := strings.Repeat("x", maxInstructionBytes+1)
+	writeAgents(t, dir, large)
+	preview := b.InstructionFiles()[0]
+	if preview.ReadOnly == "" || b.SaveInstruction(path, preview.Text, "覆盖") == nil {
+		t.Fatal("不应覆盖截断的文件")
+	}
+	if raw, err := os.ReadFile(path); err != nil || string(raw) != large {
+		t.Fatal("文件被改动", err)
+	}
+}

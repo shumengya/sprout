@@ -65,7 +65,7 @@ type app struct {
 	plugins     pluginSet
 	hookSession hook.Session
 	prompt      *agent.PromptTemplate // SYSTEMPROMPT.md；切模型、/new 时按同一份模板重新渲染
-	instr       []agent.Instruction   // AGENTS.md：启动时读一次，切模型时按同一份重新拼接
+	instr       []agent.Instruction   // AGENTS.md：启动或设置页保存时更新
 	skills      []skills.Skill        // 注册表里已加载的技能；/skills 重新扫描时整体替换
 	// skillCfg 是数据目录与项目的技能注册表；skillsDirty 表示改过、等待空闲时重建 agent。
 	skillCfg    *skillRegistry
@@ -527,13 +527,13 @@ func (a *app) buildAgent(sel config.Selection, key string, reg *tool.Registry, r
 
 // systemPrompt 按 SYSTEMPROMPT.md、AGENTS.md 和技能目录拼出系统提示词。子代理也用它，只是工具表不同。
 func (a *app) systemPrompt(sel config.Selection, reg *tool.Registry, e env) (string, error) {
-	_, _, full, err := a.systemParts(sel, reg, e)
+	_, _, full, err := a.systemParts(sel, reg, e, a.instr)
 	return full, err
 }
 
 // systemParts 按拼接顺序返回系统提示词的三个阶段：模板渲染结果、追加 AGENTS.md 之后、再追加技能目录之后（完整提示词）。
 // /context 用相邻两段的差估算 AGENTS.md 与技能目录各占多少。
-func (a *app) systemParts(sel config.Selection, reg *tool.Registry, e env) (base, withInstr, full string, err error) {
+func (a *app) systemParts(sel config.Selection, reg *tool.Registry, e env, docs []agent.Instruction) (base, withInstr, full string, err error) {
 	base, err = a.prompt.Render(agent.PromptInfo{
 		OS: platform.OSName(), Cwd: e.cwd, Now: e.now(), Tools: reg.Names(),
 		Vision: sel.Model.SupportsVision(),
@@ -541,7 +541,7 @@ func (a *app) systemParts(sel config.Selection, reg *tool.Registry, e env) (base
 	if err != nil {
 		return "", "", "", err
 	}
-	withInstr = agent.AppendInstructions(base, a.instr)
+	withInstr = agent.AppendInstructions(base, docs)
 	// 技能目录追加在最后：和 AGENTS.md 一样，做成模板变量会让旧模板静默失效。
 	// 只列启用的：/skills 里停用的技能不该再出现在提示词里。
 	_, hasRead := reg.Get(config.ToolRead)

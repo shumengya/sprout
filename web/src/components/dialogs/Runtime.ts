@@ -11,14 +11,13 @@ const hints = {
   mcp: "管理 MCP 服务和工具，开关写回对应的 mcp.jsonc。",
   skills: "控制模型可用的技能，开关写回对应的 skills.jsonc。",
   hooks: "当前生效的命令钩子。修改 hooks.jsonc 后重启服务生效。",
-  instructions: "按加载顺序显示本次启动读入的说明。修改原文件后重启服务生效。",
 };
 const empty = {
   tools: "没有可用工具", plugins: "没有已注册的插件",
-  mcp: "尚未配置 MCP 服务", skills: "没有已注册的技能", hooks: "没有启用的钩子", instructions: "没有加载 AGENTS.md",
+  mcp: "尚未配置 MCP 服务", skills: "没有已注册的技能", hooks: "没有启用的钩子",
 };
 const states = { connected: "已连接", connecting: "连接中", disconnected: "未连接", disabled: "已停用", failed: "连接失败", unsupported: "当前模型不支持工具" };
-type Page = keyof RuntimeSettings;
+type Page = keyof typeof hints;
 
 export function runtimeSettings() {
   const hint = el("span"), status = el("div", base.note), list = el("div");
@@ -127,12 +126,6 @@ export function runtimeSettings() {
       const meta = summary(h.event, h.scope, [h.name, h.async ? "异步" : "同步", h.sequential ? "顺序执行" : "", `超时 ${timeout}`].filter(Boolean).join(" · "));
       meta.append(el("code", s.matcher, `匹配：${h.matcher}`), el("code", s.path, h.dir));
       list.append(el("div", base.row, meta));
-    }
-    if (page === "instructions") for (const doc of data.instructions) {
-      const details = el("details", `${s.details} ${s.document}`,
-        el("summary", "", icon("Chevron", 15), el("span", s.scope, doc.scope), el("code", "", doc.path)), el("pre", "", doc.text));
-      details.open = true;
-      list.append(details);
     }
     sync(busy);
   }

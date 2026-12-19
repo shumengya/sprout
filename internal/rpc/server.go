@@ -49,6 +49,8 @@ type Backend interface {
 	Compact(ctx context.Context, opts agent.CompactOptions, sink event.Sink) error
 	ListModels() []ModelInfo
 	Settings() Settings
+	InstructionFiles() []Instruction
+	SaveInstruction(path, before, text string) error
 	ReloadSettings(kind string) (string, error)
 	SetEnabled(kind, name, tool string, enabled bool) (string, error)
 	// SwitchModel 切换到 ref（provider/model），对话历史带过去，返回给用户看的说明。
@@ -382,6 +384,10 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return s.contextSettings(method, params)
 	case "memory/list", "memory/read", "memory/save", "memory/delete", "memory/set", "memory/organize":
 		return s.memoryCommand(id, method, params)
+	case "instructions/list":
+		return map[string]any{"files": s.b.InstructionFiles()}, nil, nil
+	case "instructions/save":
+		return s.saveInstruction(params)
 	case "settings/reload":
 		return s.reloadSettings(params)
 	case "settings/list":

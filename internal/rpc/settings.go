@@ -69,9 +69,31 @@ type HookSetting struct {
 }
 
 type Instruction struct {
-	Scope string `json:"scope"`
-	Path  string `json:"path"`
-	Text  string `json:"text"`
+	Scope    string `json:"scope"`
+	Path     string `json:"path"`
+	Text     string `json:"text"`
+	ReadOnly string `json:"readOnly,omitempty"`
+}
+
+func (s *Server) saveInstruction(params json.RawMessage) (any, func(), *Error) {
+	var p struct {
+		Path   string  `json:"path"`
+		Before *string `json:"before"`
+		Text   *string `json:"text"`
+	}
+	if err := decodeParams(params, &p); err != nil {
+		return nil, nil, err
+	}
+	if p.Path == "" || p.Before == nil || p.Text == nil {
+		return nil, nil, errorf(CodeInvalidParams, "需要 path、before 和 text")
+	}
+	if s.busy() {
+		return nil, nil, errBusy()
+	}
+	if err := s.b.SaveInstruction(p.Path, *p.Before, *p.Text); err != nil {
+		return nil, nil, errorf(CodeSettings, "%v", err)
+	}
+	return struct{}{}, nil, nil
 }
 
 func (s *Server) setEnabled(params json.RawMessage) (any, func(), *Error) {

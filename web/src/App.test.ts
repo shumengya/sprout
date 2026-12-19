@@ -26,6 +26,7 @@ vi.mock("./api/rpc", () => ({ rpc: {
   setEnabled: vi.fn(async () => ({ notice: "已保存" })),
   efforts: vi.fn(async () => ({ current: "low", levels: [{ name: "high", detail: "" }] })),
   setEffort: vi.fn(async () => ({ notice: "已切换" })),
+  instructions: vi.fn(), saveInstruction: vi.fn(),
   memories: vi.fn(), readMemory: vi.fn(), saveMemory: vi.fn(), setMemory: vi.fn(),
   context: vi.fn(), setContext: vi.fn(), reloadSettings: vi.fn(),
   subagents: vi.fn(), sendSubagent: vi.fn(async () => ({})), cancelSubagent: vi.fn(async () => ({})),
@@ -384,7 +385,7 @@ it("新供应商拉取失败仍能手动添加，取消不会写入", async () =
   expect(rpc.saveModels).not.toHaveBeenCalled();
 });
 
-it("扩展设置按需加载，开关写回后刷新；Hooks 和 AGENTS.md 只读、正文按纯文本显示", async () => {
+it("扩展设置按需加载，开关写回后刷新；Hooks 只读、AGENTS.md 按纯文本显示", async () => {
   const data = {
     tools: [], plugins: [],
     mcp: [{ name: "fs", transport: "stdio", version: "v1", scope: "项目", enabled: true, status: "connected" as const, tools: [{ name: "read", enabled: true }] }],
@@ -412,6 +413,7 @@ it("扩展设置按需加载，开关写回后刷新；Hooks 和 AGENTS.md 只�
   await click("Hooks");
   expect(section.textContent).toContain("PreToolUse");
   expect(section.querySelector("input")).toBeNull();
+  vi.mocked(rpc.instructions).mockResolvedValueOnce({ files: data.instructions });
   await click("AGENTS.md");
   expect(section.querySelector("pre")?.textContent).toBe("<img src=x>规则");
   expect(section.querySelector("img")).toBeNull();
@@ -691,6 +693,38 @@ it("定时任务复用 cron 接口、取消删除不提交请求", async () => {
   expect(rpc.cron).toHaveBeenLastCalledWith("cron/pause", { id: 7 });
 });
 
+it("编辑说明保留原稿和换行；切标签不丢草稿，冲突后可以继续编辑", async () => {
+  const doc = { scope: "项目", path: "/work/AGENTS.md", text: "旧规则\r\n" };
+  vi.mocked(rpc.instructions).mockResolvedValueOnce({ files: [
+    { scope: "全局", path: "/global/AGENTS.md", text: "预览", readOnly: "超过 32 KiB" }, doc,
+  ] });
+  vi.mocked(rpc.saveInstruction).mockRejectedValueOnce(new Error("文件已变化")).mockResolvedValueOnce({});
+  dispose = mountApp(host);
+  await click("设置");
+  await click("AGENTS.md");
+  const section = host.querySelector("dialog section")!;
+  expect(section.textContent).toContain("超过 32 KiB");
+  await click("编辑");
+  const input = section.querySelector("textarea")!;
+  expect(input.value).toBe("旧规则\n");
+  input.value = "新规则\n";
+  input.dispatchEvent(new Event("input"));
+  await click("外观");
+  await click("AGENTS.md");
+  expect(section.querySelector("textarea")).toBe(input);
+  dispatch({ type: "compacting", on: true });
+  await click("保存");
+  expect(rpc.saveInstruction).not.toHaveBeenCalled();
+  dispatch({ type: "compacting", on: false });
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true }));
+  await vi.waitFor(() => expect(section.textContent).toContain("文件已变化"));
+  expect(input.value).toBe("新规则\n");
+  expect(rpc.saveInstruction).toHaveBeenCalledWith(doc.path, "旧规则\r\n", "新规则\r\n");
+  await click("保存");
+  await vi.waitFor(() => expect(section.textContent).toContain("已保存，下轮生效"));
+  expect(section.querySelectorAll("pre")[1].textContent).toContain("新规则");
+});
+
 it("记忆按层加载，保存时保留原稿和 Windows 换行", async () => {
   vi.mocked(rpc.memories).mockResolvedValueOnce({ scopes: [{ scope: "项目", dir: "/project/.sprout/memory", enabled: true, auto: false, files: ["MEMORY.md"] }] });
   vi.mocked(rpc.readMemory).mockResolvedValueOnce({ text: "原文\r\n" });
@@ -698,6 +732,7 @@ it("记忆按层加载，保存时保留原稿和 Windows 换行", async () => {
   dispose = mountApp(host);
   await click("设置");
   await click("记忆");
+  expect(host.querySelector('button[aria-label="MEMORY.md"]')?.textContent).toContain("编辑");
   await click("MEMORY.md");
   const input = host.querySelector<HTMLTextAreaElement>("dialog textarea")!;
   expect(input.value).toBe("原文\n");

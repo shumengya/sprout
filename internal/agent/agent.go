@@ -163,6 +163,14 @@ func (a *Agent) Restore(history []Message, summary string) {
 	a.resetCalibration()
 }
 
+// SetSystemPrompt 更新后，旧请求的 token 数不能再用来校准新提示词。
+func (a *Agent) SetSystemPrompt(system string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.cfg.System = system
+	a.resetCalibration()
+}
+
 func (t *turn) request() Request {
 	a := t.a
 	system := a.cfg.System + a.memory

@@ -58,6 +58,8 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `effort/list` | 无 | `{current, levels: [{name, detail}], unsupported?}` |
 | `effort/set` | `{name}` | `{effort, notice}`：下一次请求生效 |
 | `settings/list` | 无 | 当前运行时的 `{mcp, skills, tools, plugins, hooks, instructions}`，不重新扫描磁盘 |
+| `instructions/list` | 无 | `{files: [{scope, path, text, readOnly?}]}`：按加载顺序读取磁盘上的 AGENTS.md，`readOnly` 是只读原因 |
+| `instructions/save` | `{path, before, text}` | `{}`：空闲时校对原文并原子保存，更新当前会话的系统提示词 |
 | `settings/reload` | `{kind}` | `{notice}`：重新连接 `mcp`、重扫 `skills` 或重载 `plugins` |
 | `context/get` | 无 | 当前窗口 `window`、模型上限 `modelWindow`、全局上限 `limit`、压缩线 `budget`、当前占用 `current`、估算 `estimated`、分类 `parts` 和最大工具定义 `tools` |
 | `context/set` | `{limit}` | `{notice}`：与 `/context` 同样接受 `256k`、`1m`、数字字符串和 `off` |
@@ -171,12 +173,14 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 
 `memory/*` 只接受 `memory/list` 返回的 `scope` 和文件名，不接受任意路径。修改、整理、`context/get` 和运行时重载须在空闲时进行，冲突返回 `-32001`。`context/set` 在生成中也可用，下次请求生效。
 
+`instructions/save` 只接受 `instructions/list` 列出的可编辑路径。允许新建全局和当前工作目录的 AGENTS.md，上级目录只列已有文件。符号链接和超过 32 KiB 的预览不可写；原文有变化或新内容超过 32 KiB 时拒绝保存。保存空白内容会让该文件退出提示词，不删除文件。
+
 `settings/list` 返回六个数组。`scope` 标记来源（全局、项目或插件）。
 
 - `mcp`：`{name, scope, enabled, transport, version, status, tools: [{name, enabled}]}`。状态为 `connecting`、`connected`、`disconnected`、`disabled`、`failed` 或 `unsupported`。不返回 URL、认证信息或启动命令。
 - `skills`：`{name, scope, enabled, description, path, broken}`。`broken` 非空时表示注册后加载失败。
 - `hooks`：`{event, name, scope, dir, matcher, async, sequential, timeoutMs}`。只列已生效的命令处理器，不返回命令内容或参数。
-- `instructions`：`{scope, path, text}`，按系统提示词的拼接顺序列出启动时实际加载的 AGENTS.md，遵循相同的截断规则。
+- `instructions`：`{scope, path, text}`，按系统提示词的拼接顺序列出当前实际加载的 AGENTS.md，遵循相同的截断规则。
 
 - `tools` 提供内置和外部工具名、类型、是否启用及是否已接入，不返回外部命令。
 - `plugins` 提供插件 ID、来源、版本、描述、开关、组件名与加载错误。

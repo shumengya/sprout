@@ -24,6 +24,21 @@ const maxInstructionBytes = 32 * 1024
 // 这些文件不归 sprout 管理（上级目录可能是别人的），所以读不了只记下问题、不阻止启动；
 // 空文件跳过，不生成模板。
 func loadInstructions(dataDir, cwd string) (docs []agent.Instruction, problems []string) {
+	for _, doc := range instructionPaths(dataDir, cwd) {
+		text, err := readInstruction(doc.Path)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("读取 %s 失败，已跳过：%v", doc.Path, err))
+		case strings.TrimSpace(text) != "":
+			doc.Text = text
+			docs = append(docs, doc)
+		}
+	}
+	return docs, problems
+}
+
+func instructionPaths(dataDir, cwd string) (paths []agent.Instruction) {
 	seen := map[string]bool{}
 	add := func(path, scope string) {
 		key := strings.ToLower(filepath.Clean(path)) // Windows 路径不区分大小写；其他平台同名不同大小写的祖先目录极少见
@@ -31,14 +46,7 @@ func loadInstructions(dataDir, cwd string) (docs []agent.Instruction, problems [
 			return
 		}
 		seen[key] = true
-		text, err := readInstruction(path)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-		case err != nil:
-			problems = append(problems, fmt.Sprintf("读取 %s 失败，已跳过：%v", path, err))
-		case strings.TrimSpace(text) != "":
-			docs = append(docs, agent.Instruction{Path: path, Scope: scope, Text: text})
-		}
+		paths = append(paths, agent.Instruction{Path: path, Scope: scope})
 	}
 
 	add(config.AgentsPath(dataDir), "全局")
@@ -58,7 +66,7 @@ func loadInstructions(dataDir, cwd string) (docs []agent.Instruction, problems [
 			add(filepath.Join(dir, config.AgentsFileName), "项目")
 		}
 	}
-	return docs, problems
+	return paths
 }
 
 // readInstruction 读取一份说明文件，超过上限时按字符边界截断并注明。

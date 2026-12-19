@@ -143,6 +143,45 @@ func (f *fakeBackend) Settings() Settings {
 	return Settings{Skills: []SkillSetting{{Name: "demo", Enabled: true}}}
 }
 
+func (f *fakeBackend) InstructionFiles() []Instruction {
+	return []Instruction{{Path: "AGENTS.md", Scope: "全局", Text: "原文"}}
+}
+
+func (f *fakeBackend) SaveInstruction(path, before, text string) error {
+	if path != "AGENTS.md" || before != "原文" || text != "" {
+		return errors.New("参数不匹配")
+	}
+	return nil
+}
+
+func TestInstructionEditing(t *testing.T) {
+	h := start(t, &fakeBackend{block: true})
+	h.send(`{"jsonrpc":"2.0","id":1,"method":"instructions/list"}`)
+	if got := h.next()["result"].(map[string]any)["files"].([]any); len(got) != 1 || got[0].(map[string]any)["text"] != "原文" {
+		t.Fatal(got)
+	}
+	h.send(`{"jsonrpc":"2.0","id":2,"method":"instructions/save","params":{"path":"AGENTS.md","text":""}}`)
+	if got := h.next(); errCode(got) != CodeInvalidParams {
+		t.Fatal(got)
+	}
+	change := `{"jsonrpc":"2.0","id":3,"method":"instructions/save","params":{"path":"AGENTS.md","before":"原文","text":""}}`
+	h.send(change)
+	if got := h.next(); got["result"] == nil {
+		t.Fatal(got)
+	}
+	h.send(`{"jsonrpc":"2.0","id":4,"method":"turn/start","params":{"text":"测试"}}`)
+	h.next()
+	h.send(change)
+	for {
+		if got := h.next(); got["id"] != nil {
+			if errCode(got) != CodeBusy {
+				t.Fatal(got)
+			}
+			break
+		}
+	}
+}
+
 func (f *fakeBackend) ReloadSettings(kind string) (string, error) { return kind, nil }
 
 func (f *fakeBackend) SetEnabled(kind, name, tool string, enabled bool) (string, error) {

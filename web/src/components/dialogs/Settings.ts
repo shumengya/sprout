@@ -3,6 +3,7 @@ import { defaults, widthRange, type Preferences } from "../../lib/preferences";
 import type { Theme } from "../../lib/theme";
 import type { Info } from "../../protocol/types";
 import { icon } from "../icons";
+import { instructionSettings } from "./Instructions";
 import { memorySettings } from "./Memory";
 import { contextSettings, agentSettings } from "./Session";
 import { modelSettings } from "./Models";
@@ -40,10 +41,14 @@ export function settings(actions: Actions) {
   const nav = el("nav", s.nav, title);
   nav.ariaLabel = "设置分类";
   const section = el("section", s.content);
-  const dialog = el("dialog", s.dialog, el("div", s.layout, nav, iconButton("关闭设置", icon("Close", 20), actions.close, s.close), section));
+  function close() {
+    if ((memory?.dirty() || instructions?.dirty()) && !window.confirm("放弃未保存的修改并关闭设置？")) return;
+    actions.close();
+  }
+  const dialog = el("dialog", s.dialog, el("div", s.layout, nav, iconButton("关闭设置", icon("Close", 20), close, s.close), section));
   dialog.setAttribute("aria-labelledby", title.id);
-  dialog.oncancel = actions.close;
-  dialog.onclick = e => { if (e.target === dialog) actions.close(); };
+  dialog.oncancel = e => { e.preventDefault(); close(); };
+  dialog.onclick = e => { if (e.target === dialog) close(); };
   const tabs = new Map<SettingsPage, HTMLButtonElement>();
   for (const page of Object.keys(pages) as SettingsPage[]) {
     const [label, shape] = pages[page];
@@ -53,6 +58,7 @@ export function settings(actions: Actions) {
   }
   let current: SettingsPage, prefs: Preferences, theme: Theme, info: Info | null, busy: boolean;
   let models: ReturnType<typeof modelSettings> | undefined;
+  let instructions: ReturnType<typeof instructionSettings> | undefined;
   let memory: ReturnType<typeof memorySettings> | undefined;
   let runtime: ReturnType<typeof runtimeSettings> | undefined;
   function toggle(key: "expandThinking" | "previewTools" | "showUsage", label: string, hint: string) {
@@ -100,13 +106,19 @@ export function settings(actions: Actions) {
     if (page === "workspace") return workspace(section, info);
     if (page === "context") return contextSettings(section);
     if (page === "agents") return agentSettings(section);
+    if (page === "instructions") {
+      instructions ??= instructionSettings();
+      instructions.sync(busy);
+      section.append(instructions.root);
+      return;
+    }
     if (page === "memory") {
       memory ??= memorySettings();
       memory.sync(busy);
       section.append(memory.root);
       return;
     }
-    if (page === "tools" || page === "plugins" || page === "mcp" || page === "skills" || page === "hooks" || page === "instructions") {
+    if (page === "tools" || page === "plugins" || page === "mcp" || page === "skills" || page === "hooks") {
       runtime ??= runtimeSettings();
       section.append(runtime.open(page, busy));
       return;
@@ -158,6 +170,7 @@ export function settings(actions: Actions) {
     if (!dialog.isConnected) return;
     if (changed && models) models(info, busy);
     if (changed && runtime) runtime.sync(busy);
+    if (changed && instructions) instructions.sync(busy);
     if (changed && memory) memory.sync(busy);
     if ((changed && current === "workspace") || (appearance && current === "appearance")) {
       const focus = Array.from(section.querySelectorAll("button,input")).indexOf(document.activeElement!);
@@ -178,6 +191,7 @@ export function settings(actions: Actions) {
     dialog.remove();
     runtime = undefined;
     memory = undefined;
+    instructions = undefined;
   }
   return { show, hide, sync };
 }

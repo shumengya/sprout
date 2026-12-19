@@ -1,4 +1,4 @@
-import type { ContextReport, MemoryScope, ReloadKind, CronMethod, CronRequest, CronResult, WorkflowInfo, WorkflowKind, EffortList, ModelList, ModelDeletion, ModelParams, ProviderConfig, ProviderSettings, RuntimeSettings, SessionInfo, SettingChange, Tree } from "../protocol/types";
+import type { ContextReport, InstructionFile, MemoryScope, ReloadKind, CronMethod, CronRequest, CronResult, WorkflowInfo, WorkflowKind, EffortList, ModelList, ModelDeletion, ModelParams, ProviderConfig, ProviderSettings, RuntimeSettings, SessionInfo, SettingChange, Tree } from "../protocol/types";
 
 export class RpcError extends Error {
   constructor(
@@ -80,6 +80,8 @@ export const rpc = {
   context: () => call<ContextReport>("context/get"),
   setContext: (limit: string) => call<{ notice: string }>("context/set", { limit }),
   reloadSettings: (kind: ReloadKind) => call<{ notice: string }>("settings/reload", { kind }),
+  instructions: () => call<{ files: InstructionFile[] }>("instructions/list"),
+  saveInstruction: (path: string, before: string, text: string) => call<object>("instructions/save", { path, before, text }),
   memories: () => call<{ scopes: MemoryScope[] }>("memory/list"),
   setMemory: (scope: string, options: { enabled: boolean } | { auto: boolean }) => call<object>("memory/set", { scope, ...options }),
   readMemory: (scope: string, name: string) => call<{ text: string }>("memory/read", { scope, name }),

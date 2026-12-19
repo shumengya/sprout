@@ -107,7 +107,7 @@ func (s contextStore) Usage() tui.ContextReport {
 	a := s.a
 	u := a.ag.ContextUsage()
 	instr, skill := 0, 0
-	if base, withInstr, full, err := a.systemParts(a.sel, a.reg, a.env); err == nil {
+	if base, withInstr, full, err := a.systemParts(a.sel, a.reg, a.env, a.instr); err == nil {
 		bt, it := agent.EstimateTokens(base), agent.EstimateTokens(withInstr)
 		instr, skill = max(it-bt, 0), max(agent.EstimateTokens(full)-it, 0)
 	}

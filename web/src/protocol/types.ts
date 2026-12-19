@@ -214,6 +214,13 @@ export interface ContextReport {
   model: string; messages: number; toolCount: number;
 }
 export type ReloadKind = "skills" | "plugins" | "mcp";
+export interface InstructionFile {
+  scope: string;
+  path: string;
+  text: string;
+  readOnly?: string;
+}
+
 export interface RuntimeSettings {
   tools: { name: string; enabled: boolean; builtin: boolean; active: boolean }[];
   plugins: {
@@ -227,7 +234,7 @@ export interface RuntimeSettings {
   }[];
   skills: { name: string; scope: string; description: string; path: string; enabled: boolean; broken: string }[];
   hooks: { event: string; name: string; scope: string; dir: string; matcher: string; async: boolean; sequential: boolean; timeoutMs: number }[];
-  instructions: { scope: string; path: string; text: string }[];
+  instructions: InstructionFile[];
 }
 
 export interface SettingChange {
