@@ -79,9 +79,6 @@ func (s Scope) Save(name, before, text string) error {
 
 func (s Scope) index() (string, error) {
 	f, err := os.Open(filepath.Join(s.Dir(), Index))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
 	if err != nil {
 		return "", err
 	}
@@ -116,12 +113,20 @@ func Prompt(scopes []Scope, access Access) (string, []error) {
 			continue
 		}
 		index, err := s.index()
-		if err != nil {
+		missing := errors.Is(err, fs.ErrNotExist)
+		if err != nil && !missing {
 			problems = append(problems, err)
 			continue
 		}
-		if index == "" && !(writable && access.Write) {
-			continue
+		if index == "" {
+			if !writable || !access.Write {
+				continue
+			}
+			if missing {
+				index = "（本轮开始时索引尚未创建，无需用 read 确认；首次记忆时再用 write 创建。）"
+			} else {
+				index = "（本轮开始时索引为空，无需重复读取。）"
+			}
 		}
 		fmt.Fprintf(&body, "\n\n### %s记忆：%s\n%s", s.Label, filepath.Join(s.Dir(), Index), index)
 	}
@@ -135,7 +140,7 @@ func Prompt(scopes []Scope, access Access) (string, []error) {
 	}
 	if writable {
 		b.WriteString("\n用户要求记住、纠正或忘记时，更新相应 Markdown；也可主动记录明确且可复用的偏好、决策和教训。只在列出的层操作：全局仅存跨项目个人偏好；项目知识只存项目层，不得回退到全局。不要记录密钥、临时进度或未经确认的推测。")
-		b.WriteString("先读原文，合并同类项，保持 MEMORY.md 简短；详情放在同目录的主题.md，索引写 - [主题](主题.md)：一句摘要。遗忘时同步清除正文和索引。")
+		b.WriteString("修改已有内容前先读原文，合并同类项，保持 MEMORY.md 简短；详情放在同目录的主题.md，索引写 - [主题](主题.md)：一句摘要。遗忘时同步清除正文和索引。")
 		if access.Write {
 			b.WriteString("用 write 新建文件。")
 		}

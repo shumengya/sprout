@@ -60,6 +60,26 @@ func TestScopeAndIndex(t *testing.T) {
 	}
 }
 
+func TestPromptDistinguishesMissingAndEmptyIndex(t *testing.T) {
+	global := Scope{t.TempDir(), "全局"}
+	project := Scope{t.TempDir(), "项目"}
+	if err := project.Save(Index, "", "\ufeff\n"); err != nil {
+		t.Fatal(err)
+	}
+	scopes := []Scope{global, project}
+	prompt, errs := Prompt(scopes, Access{Read: true, Write: true})
+	if len(errs) != 0 || !strings.Contains(prompt, filepath.Join(global.Dir(), Index)+"\n（本轮开始时索引尚未创建") ||
+		!strings.Contains(prompt, filepath.Join(project.Dir(), Index)+"\n（本轮开始时索引为空") {
+		t.Fatal(prompt, errs)
+	}
+	if _, err := os.Stat(global.Dir()); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("查看记忆不应创建目录", err)
+	}
+	if prompt, errs := Prompt(scopes, Access{Read: true}); prompt != "" || len(errs) != 0 {
+		t.Fatal("只读时不注入空索引", prompt, errs)
+	}
+}
+
 func TestLongIndexDoesNotChangeFile(t *testing.T) {
 	s := Scope{t.TempDir(), "全局"}
 	text := strings.Repeat("芽", indexLimit) + "尾部"
