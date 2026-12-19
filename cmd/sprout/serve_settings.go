@@ -18,7 +18,11 @@ func (b *rpcBackend) Settings() rpc.Settings {
 	for _, tool := range (toolStore{a}).Tools() {
 		out.Tools = append(out.Tools, rpc.RuntimeTool{Name: tool.Name, Builtin: tool.Builtin, Enabled: tool.Enabled, Active: tool.Active})
 	}
+	pluginSkills := make(map[string]string)
 	for _, p := range a.plugins.info {
+		for _, name := range p.Skills {
+			pluginSkills[name] = p.Source
+		}
 		out.Plugins = append(out.Plugins, rpc.PluginSetting{
 			ID: p.ID, Name: p.Name, Description: p.Description, Version: p.Version, Scope: p.Source,
 			Enabled: p.Enabled, Error: p.Err, Hooks: p.Hooks, Servers: p.Servers,
@@ -32,6 +36,9 @@ func (b *rpcBackend) Settings() rpc.Settings {
 	for _, srv := range set.servers {
 		item := rpc.ServerSetting{Name: srv.Name, Scope: srv.Scope, Enabled: cfg.Servers[srv.Name].Enable,
 			Version: srv.Version, Transport: "stdio", Tools: []rpc.ToolSetting{}}
+		if srv.Scope == "插件" {
+			item.PluginScope = scopeLabel(cfg.Servers[srv.Name].Project)
+		}
 		if srv.URL != "" {
 			item.Transport = "HTTP"
 		}
@@ -55,18 +62,26 @@ func (b *rpcBackend) Settings() rpc.Settings {
 		out.MCP = append(out.MCP, item)
 	}
 	for _, sk := range (skillStore{a}).Skills() {
-		out.Skills = append(out.Skills, rpc.SkillSetting{Name: sk.Name, Scope: sk.Source, Path: sk.Path, Description: sk.Desc, Enabled: sk.Enabled, Broken: sk.Broken})
+		out.Skills = append(out.Skills, rpc.SkillSetting{Name: sk.Name, Scope: sk.Source, PluginScope: pluginSkills[sk.Name],
+			Path: sk.Path, Description: sk.Desc, Enabled: sk.Enabled, Broken: sk.Broken})
 	}
 	project := projectDir(a.dataDir, a.cwd)
 	for _, h := range a.hooks.Describe() {
-		scope := "插件"
+		scope, pluginScope := "插件", ""
 		if platform.SamePath(h.Dir, a.dataDir) {
 			scope = "全局"
 		} else if project != "" && platform.SamePath(h.Dir, project) {
 			scope = "项目"
+		} else {
+			for _, p := range a.plugins.info {
+				if platform.SamePath(h.Dir, p.Root) {
+					pluginScope = p.Source
+					break
+				}
+			}
 		}
 		out.Hooks = append(out.Hooks, rpc.HookSetting{Event: h.Event, Name: h.Name, Matcher: h.Matcher, Scope: scope,
-			Dir: h.Dir, Async: h.Async, Sequential: h.Sequential, TimeoutMS: h.Timeout.Milliseconds()})
+			PluginScope: pluginScope, Dir: h.Dir, Async: h.Async, Sequential: h.Sequential, TimeoutMS: h.Timeout.Milliseconds()})
 	}
 	for _, d := range a.instr {
 		out.Instructions = append(out.Instructions, rpc.Instruction{Scope: d.Scope, Path: d.Path, Text: d.Text})

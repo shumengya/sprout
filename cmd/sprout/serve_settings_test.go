@@ -75,6 +75,37 @@ func TestRuntimeSettings(t *testing.T) {
 	}
 }
 
+func TestPluginSettingsInheritScope(t *testing.T) {
+	for _, scope := range []string{"全局", "项目"} {
+		t.Run(scope, func(t *testing.T) {
+			data, cwd := t.TempDir(), t.TempDir()
+			writeServerConfig(t, data, "http://127.0.0.1:1")
+			base := data
+			if scope == "项目" {
+				base = filepath.Join(cwd, ".sprout")
+			}
+			root := filepath.Join(base, "plugins", "demo")
+			writePluginFile(t, filepath.Join(root, "plugin.jsonc"), `{"kind":"bundle","id":"demo"}`)
+			writeMCPConfig(t, root, `{"servers":{"docs":{"enable":false,"command":"node"}}}`)
+			writeSkillAt(t, filepath.Join(root, "skills", "guide"), "guide")
+			writePluginFile(t, config.HooksPath(root), `{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"check","args":[]}]}]}}`)
+			e := testEnv(nil, shellSet(false, false))
+			e.cwd = cwd
+			a, err := buildApp(data, e, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer a.close()
+			s := (&rpcBackend{a: a}).Settings()
+			if len(s.MCP) != 1 || s.MCP[0].Scope != "插件" || s.MCP[0].PluginScope != scope ||
+				len(s.Skills) != 1 || s.Skills[0].Scope != "插件" || s.Skills[0].PluginScope != scope ||
+				len(s.Hooks) != 1 || s.Hooks[0].Scope != "插件" || s.Hooks[0].PluginScope != scope {
+				t.Fatal(s.MCP, s.Skills, s.Hooks, a.notices)
+			}
+		})
+	}
+}
+
 func TestRuntimeMCPSettings(t *testing.T) {
 	srv := fakeMCPServer(t)
 	defer srv.Close()

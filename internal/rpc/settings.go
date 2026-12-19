@@ -34,13 +34,14 @@ type Settings struct {
 }
 
 type ServerSetting struct {
-	Name      string        `json:"name"`
-	Scope     string        `json:"scope"`
-	Transport string        `json:"transport"`
-	Enabled   bool          `json:"enabled"`
-	Status    string        `json:"status"`
-	Version   string        `json:"version"`
-	Tools     []ToolSetting `json:"tools"`
+	Name        string        `json:"name"`
+	Scope       string        `json:"scope"`
+	PluginScope string        `json:"pluginScope,omitempty"`
+	Transport   string        `json:"transport"`
+	Enabled     bool          `json:"enabled"`
+	Status      string        `json:"status"`
+	Version     string        `json:"version"`
+	Tools       []ToolSetting `json:"tools"`
 }
 
 type ToolSetting struct {
@@ -51,6 +52,7 @@ type ToolSetting struct {
 type SkillSetting struct {
 	Name        string `json:"name"`
 	Scope       string `json:"scope"`
+	PluginScope string `json:"pluginScope,omitempty"`
 	Path        string `json:"path"`
 	Description string `json:"description"`
 	Enabled     bool   `json:"enabled"`
@@ -58,14 +60,15 @@ type SkillSetting struct {
 }
 
 type HookSetting struct {
-	Event      string `json:"event"`
-	Name       string `json:"name"`
-	Scope      string `json:"scope"`
-	Dir        string `json:"dir"`
-	Matcher    string `json:"matcher"`
-	Async      bool   `json:"async"`
-	Sequential bool   `json:"sequential"`
-	TimeoutMS  int64  `json:"timeoutMs"`
+	Event       string `json:"event"`
+	Name        string `json:"name"`
+	Scope       string `json:"scope"`
+	PluginScope string `json:"pluginScope,omitempty"`
+	Dir         string `json:"dir"`
+	Matcher     string `json:"matcher"`
+	Async       bool   `json:"async"`
+	Sequential  bool   `json:"sequential"`
+	TimeoutMS   int64  `json:"timeoutMs"`
 }
 
 type Instruction struct {

@@ -175,7 +175,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 
 `instructions/save` 只接受 `instructions/list` 列出的可编辑路径。仅列出数据目录和当前工作目录的 AGENTS.md，缺失时可新建；不列出或编辑父目录的文件。符号链接和超过 32 KiB 的预览不可写；原文有变化或新内容超过 32 KiB 时拒绝保存。保存空白内容会让该文件退出提示词，不删除文件。
 
-`settings/list` 返回六个数组。`scope` 标记来源（全局、项目或插件）。
+`settings/list` 返回六个数组。`scope` 标记来源（全局、项目或插件）。插件提供的 `mcp`、`skills` 和 `hooks` 条目保留 `scope: "插件"`，另用 `pluginScope` 标明所属插件的作用域（全局或项目），供界面分组。
 
 - `mcp`：`{name, scope, enabled, transport, version, status, tools: [{name, enabled}]}`。状态为 `connecting`、`connected`、`disconnected`、`disabled`、`failed` 或 `unsupported`。不返回 URL、认证信息或启动命令。
 - `skills`：`{name, scope, enabled, description, path, broken}`。`broken` 非空时表示注册后加载失败。

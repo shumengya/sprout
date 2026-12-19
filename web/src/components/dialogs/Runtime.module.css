@@ -1,10 +1,13 @@
 .intro { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 14px; color: var(--text-muted); }
 .intro .refresh { flex: none; display: grid; place-items: center; width: 32px; height: 32px; color: var(--text-muted); }
-.block + .block, .document + .document { border-top: 1px solid var(--border-soft); }
+.group h3:first-child { margin: 0 0 6px; color: var(--accent); font-size: 17px; line-height: 1.6; }
+.group:first-child { margin-top: 22px; }
+.divider { border: 0; border-top: 1px solid var(--border); margin: 12px 0 24px; }
+.placeholder { margin: 0; padding: 10px 0 16px; font-size: 14px; color: var(--text-muted); }
+.block + .block { border-top: 1px solid var(--border-soft); }
 .block .line { padding: 16px 0; }
 .meta { min-width: 0; }
 .name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.scope { flex: none; font-size: 12px; color: var(--accent); background: var(--accent-soft); border-radius: var(--radius-sm); padding: 1px 6px; }
 .path, .matcher { display: block; font-size: 12px; margin-top: 5px; color: var(--text-muted); user-select: all; }
 .matcher { color: var(--text); }
 .details summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; padding: 0 0 14px; color: var(--text-muted); }

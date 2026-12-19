@@ -3,6 +3,7 @@ import { button, el, iconButton } from "../../lib/dom";
 import type { InstructionFile } from "../../protocol/types";
 import { icon } from "../icons";
 import { documentEditor } from "./DocumentEditor";
+import { scopeGroups } from "./ScopeGroups";
 import base from "./Settings.module.css";
 import s from "./Runtime.module.css";
 
@@ -55,7 +56,7 @@ export function instructionSettings() {
     const toggle = button(s.fileTitle, () => {
       preview.hidden = !preview.hidden;
       toggle.ariaExpanded = String(!preview.hidden);
-    }, icon("Chevron", 15), el("span", s.scope, doc.scope), el("code", "", doc.path));
+    }, icon("Chevron", 15), el("code", "", doc.path));
     toggle.ariaExpanded = "true";
     const action = doc.readOnly ? el("small", base.note, doc.readOnly)
       : button(s.edit, () => edit(doc, preview), icon("Pencil", 15), "编辑");
@@ -68,7 +69,7 @@ export function instructionSettings() {
     note.textContent = "读取中…";
     try {
       const { files } = await rpc.instructions();
-      list.replaceChildren(...files.map(row));
+      list.replaceChildren(...scopeGroups(files.map(doc => [doc.scope, row(doc)]), "暂无说明文件"));
       note.textContent = "";
     } catch (e) { fail(e); }
     finally { pending = false; sync(busy); }

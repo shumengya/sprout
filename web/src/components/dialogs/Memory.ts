@@ -3,6 +3,7 @@ import { button, el } from "../../lib/dom";
 import type { MemoryScope } from "../../protocol/types";
 import { icon } from "../icons";
 import { documentEditor } from "./DocumentEditor";
+import { scopeGroups } from "./ScopeGroups";
 import base from "./Settings.module.css";
 import s from "./Runtime.module.css";
 
@@ -32,7 +33,7 @@ export function memorySettings() {
   }
   async function list() {
     const { scopes: items } = await rpc.memories();
-    scopes.replaceChildren(...items.map(group));
+    scopes.replaceChildren(...scopeGroups(items.map(item => [item.scope, group(item)]), "当前没有可用的记忆目录"));
     editor.replaceChildren();
     return "";
   }
@@ -64,7 +65,7 @@ export function memorySettings() {
       open.ariaLabel = name;
       return open;
     });
-    return el("div", s.block, el("h3", "", scope + "记忆"), el("code", s.path, dir), toggle("启用记忆", enabled, "enabled"),
+    return el("div", s.block, el("code", s.path, dir), toggle("启用记忆", enabled, "enabled"),
       toggle("启动终端时自动整理", auto, "auto"), ...buttons, el("div", base.levels, organize));
   }
   async function edit(scope: string, name: string) {

@@ -451,6 +451,45 @@ it("新供应商拉取失败仍能手动添加，取消不会写入", async () =
   expect(rpc.saveModels).not.toHaveBeenCalled();
 });
 
+it("设置按全局和项目级分区，插件组件随插件归组且没有独立开关", async () => {
+  const plugin = { name: "项目插件", id: "demo", scope: "项目", version: "", enabled: true, description: "", error: "",
+    hooks: 1, skills: ["demo:guide"], servers: ["demo:fs"], prompts: [], agents: [] };
+  const server = { transport: "stdio", version: "", enabled: true, status: "connected" as const, tools: [{ name: "read", enabled: true }] };
+  const skill = { path: "", description: "", enabled: true, broken: "" };
+  vi.mocked(rpc.settings).mockResolvedValueOnce({
+    tools: [{ name: "write", builtin: true, enabled: true, active: true }], plugins: [plugin], instructions: [],
+    mcp: [{ ...server, name: "demo:fs", scope: "插件", pluginScope: "项目" }, { ...server, name: "docs", scope: "全局" },
+      { ...server, name: "local", scope: "项目" }],
+    skills: [{ ...skill, name: "demo:guide", scope: "插件", pluginScope: "项目" }, { ...skill, name: "review", scope: "全局" }],
+    hooks: [{ event: "PreToolUse", name: "检查", matcher: "read", scope: "插件", pluginScope: "项目", dir: "/demo", timeoutMs: 5000, async: false, sequential: false }],
+  });
+  dispose = mountApp(host);
+  await click("设置");
+  const section = host.querySelector("dialog section")!;
+  const group = (label: string) => section.querySelector(`[role="group"][aria-label="${label}"]`)!;
+  await click("MCP");
+  expect(Array.from(section.querySelectorAll("h3"), h => h.textContent)).toEqual(["全局", "项目级"]);
+  expect(section.querySelector('[role="group"] + hr + [role="group"]')).toBe(group("项目级"));
+  expect(section.textContent?.match(/全局|项目级/g)).toEqual(["全局", "项目级"]);
+  expect(group("全局").textContent).toContain("docs");
+  expect(group("项目级").textContent).toMatch(/demo:fs.*local/);
+  expect(group("项目级").querySelectorAll("input")).toHaveLength(2);
+  expect(group("项目级").querySelector('[aria-label="local / read"]')).not.toBeNull();
+  await click("Skills");
+  expect(group("项目级").textContent).toContain("demo:guide");
+  expect(group("项目级").querySelector("input")).toBeNull();
+  expect(group("全局").textContent).toContain("review");
+  await click("Hooks");
+  expect(group("项目级").textContent).toContain("检查");
+  expect(group("全局").textContent).toContain("没有启用的钩子");
+  await click("插件");
+  expect(group("项目级").querySelector('[aria-label="demo"]')).not.toBeNull();
+  await click("工具");
+  expect(group("全局").textContent).toContain("write");
+  expect(group("项目级").querySelector("input")).toBeNull();
+  expect(group("项目级").textContent).toContain("MCP 页面");
+});
+
 it("扩展设置按需加载，开关写回后刷新；Hooks 只读、AGENTS.md 按纯文本显示", async () => {
   const data = {
     tools: [], plugins: [],
@@ -811,7 +850,8 @@ it("编辑说明保留原稿和换行；切标签不丢草稿，冲突后可以�
   await click("设置");
   await click("AGENTS.md");
   const section = host.querySelector("dialog section")!;
-  expect(section.textContent).toContain("超过 32 KiB");
+  expect(section.querySelector('[aria-label="项目级"] pre')?.textContent).toContain("旧规则");
+  expect(section.querySelector('[aria-label="全局"]')?.textContent).toContain("超过 32 KiB");
   await click("编辑");
   const input = section.querySelector("textarea")!;
   expect(input.value).toBe("旧规则\n");
@@ -840,7 +880,7 @@ it("记忆按层加载，保存时保留原稿和 Windows 换行", async () => {
   dispose = mountApp(host);
   await click("设置");
   await click("记忆");
-  expect(host.querySelector('button[aria-label="MEMORY.md"]')?.textContent).toContain("编辑");
+  expect(host.querySelector('[aria-label="项目级"] button[aria-label="MEMORY.md"]')?.textContent).toContain("编辑");
   await click("MEMORY.md");
   const input = host.querySelector<HTMLTextAreaElement>("dialog textarea")!;
   expect(input.value).toBe("原文\n");

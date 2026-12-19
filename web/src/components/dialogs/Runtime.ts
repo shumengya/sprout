@@ -2,12 +2,13 @@ import { rpc } from "../../api/rpc";
 import { button, el, iconButton } from "../../lib/dom";
 import type { ReloadKind, RuntimeSettings, SettingChange } from "../../protocol/types";
 import { icon } from "../icons";
+import { scopeGroups, type ScopedRow } from "./ScopeGroups";
 import base from "./Settings.module.css";
 import s from "./Runtime.module.css";
 
 const hints = {
-  tools: "工具开关写回 tools.jsonc，MCP 工具在 MCP 页面管理。",
-  plugins: "管理全局和项目插件，重载后同步更新技能、提示词、钩子和工具。",
+  tools: "内置和外部工具的开关写回 tools.jsonc。",
+  plugins: "重载插件后同步更新技能、提示词、钩子和工具。",
   mcp: "管理 MCP 服务和工具，开关写回对应的 mcp.jsonc。",
   skills: "控制模型可用的技能，开关写回对应的 skills.jsonc。",
   hooks: "当前生效的命令钩子。修改 hooks.jsonc 后重启服务生效。",
@@ -67,32 +68,33 @@ export function runtimeSettings() {
     input.onchange = () => load({ ...item, enabled: input.checked });
     return input;
   }
-  function summary(name: string, scope: string, detail: string) {
-    return el("div", s.meta, el("div", s.name, name, el("span", s.scope, scope)), el("small", "", detail));
+  function summary(name: string, detail: string) {
+    return el("div", s.meta, el("div", s.name, name), el("small", "", detail));
   }
   function render() {
     list.replaceChildren();
     if (!data) return;
-    if (!data[page].length) list.append(el("p", s.empty, empty[page]));
+    const rows: ScopedRow[] = [];
     if (page === "tools") for (const tool of data.tools) {
       const { name, builtin, enabled, active } = tool;
-      const meta = summary(name, builtin ? "内置" : "外部", active ? "已接入" : enabled ? "当前不可用" : "已停用");
-      list.append(el("label", base.row, meta, toggle(name, { kind: "tool", name, enabled })));
+      const state = active ? "已接入" : enabled ? "当前不可用" : "已停用";
+      const meta = summary(name, `${builtin ? "内置" : "外部"} · ${state}`);
+      rows.push(["全局", el("label", base.row, meta, toggle(name, { kind: "tool", name, enabled }))]);
     }
     if (page === "plugins") for (const plugin of data.plugins) {
       const { name, id, version, scope, enabled, description, error, hooks, skills, servers, prompts, agents } = plugin;
-      const meta = summary([name, version].filter(Boolean).join(" · "), scope, description);
+      const meta = summary([name, version].filter(Boolean).join(" · "), description);
       meta.append(el("code", s.path, id));
       if (error) meta.append(el("small", base.error, error));
       if (hooks) meta.append(el("small", "", `Hooks · ${hooks}`));
       for (const [label, items] of [["技能", skills], ["MCP", servers], ["提示词", prompts], ["子代理", agents]] as const) {
         if (items?.length) meta.append(el("small", "", `${label} · ${items.join("、")}`));
       }
-      list.append(el("label", base.row, meta, toggle(id, { kind: "plugin", name: id, enabled })));
+      rows.push([scope, el("label", base.row, meta, toggle(id, { kind: "plugin", name: id, enabled }))]);
     }
     if (page === "mcp") for (const server of data.mcp) {
       const { name, scope, transport, version, tools, enabled } = server;
-      const meta = summary(name, scope, [states[server.status], transport, version].filter(Boolean).join(" · "));
+      const meta = summary(name, [states[server.status], transport, version].filter(Boolean).join(" · "));
       const row = el("div", `${base.row} ${s.line}`, meta);
       const editable = scope !== "插件" && server.status !== "unsupported" && server.status !== "connecting";
       if (editable) row.append(toggle(name, { kind: "mcp", name, enabled }));
@@ -111,22 +113,23 @@ export function runtimeSettings() {
         }
         block.append(details);
       }
-      list.append(block);
+      rows.push([server.pluginScope ?? scope, block]);
     }
     if (page === "skills") for (const skill of data.skills) {
-      const meta = summary(skill.name, skill.scope, skill.description);
+      const meta = summary(skill.name, skill.description);
       if (skill.broken) meta.append(el("small", base.error, skill.broken));
       if (skill.path) meta.append(el("code", s.path, skill.path));
       const row = el("label", base.row, meta);
       if (skill.scope !== "插件") row.append(toggle(skill.name, { kind: "skill", name: skill.name, enabled: skill.enabled }));
-      list.append(row);
+      rows.push([skill.pluginScope ?? skill.scope, row]);
     }
     if (page === "hooks") for (const h of data.hooks) {
       const timeout = h.timeoutMs < 1000 ? `${h.timeoutMs} ms` : `${h.timeoutMs / 1000} s`;
-      const meta = summary(h.event, h.scope, [h.name, h.async ? "异步" : "同步", h.sequential ? "顺序执行" : "", `超时 ${timeout}`].filter(Boolean).join(" · "));
+      const meta = summary(h.event, [h.name, h.async ? "异步" : "同步", h.sequential ? "顺序执行" : "", `超时 ${timeout}`].filter(Boolean).join(" · "));
       meta.append(el("code", s.matcher, `匹配：${h.matcher}`), el("code", s.path, h.dir));
-      list.append(el("div", base.row, meta));
+      rows.push([h.pluginScope ?? h.scope, el("div", base.row, meta)]);
     }
+    list.append(...scopeGroups(rows, empty[page], page === "tools" ? "项目级 MCP 工具请在 MCP 页面管理。" : empty[page]));
     sync(busy);
   }
   function open(next: Page, running: boolean) {

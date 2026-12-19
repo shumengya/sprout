@@ -228,12 +228,12 @@ export interface RuntimeSettings {
     hooks: number; skills: string[] | null; servers: string[] | null; prompts: string[] | null; agents: string[] | null;
   }[];
   mcp: {
-    name: string; scope: string; transport: string; version: string; enabled: boolean;
+    name: string; scope: string; pluginScope?: string; transport: string; version: string; enabled: boolean;
     status: "connected" | "connecting" | "disconnected" | "failed" | "disabled" | "unsupported";
     tools: { name: string; enabled: boolean }[];
   }[];
-  skills: { name: string; scope: string; description: string; path: string; enabled: boolean; broken: string }[];
-  hooks: { event: string; name: string; scope: string; dir: string; matcher: string; async: boolean; sequential: boolean; timeoutMs: number }[];
+  skills: { name: string; scope: string; pluginScope?: string; description: string; path: string; enabled: boolean; broken: string }[];
+  hooks: { event: string; name: string; scope: string; pluginScope?: string; dir: string; matcher: string; async: boolean; sequential: boolean; timeoutMs: number }[];
   instructions: InstructionFile[];
 }
 

@@ -28,7 +28,7 @@ export function documentEditor(scope: string, name: string, text: string, saveTe
     }
   };
   const actions = el("div", base.levels, cancel, save);
-  const header = el("div", s.toolbar, el("div", s.name, el("span", s.scope, scope), el("code", "", name), status), actions);
+  const header = el("div", s.toolbar, el("div", s.name, el("span", "", scope === "项目" ? "项目级" : scope), el("code", "", name), status), actions);
   const root = el("div", "", header, input);
   return { root, input, dirty };
 }
