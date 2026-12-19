@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/shumengya/sprout/internal/agent"
@@ -111,7 +112,9 @@ type Info struct {
 
 // Server 在一对读写流上服务一个客户端。同一时刻最多一轮在进行，进行中再 turn/start 返回 busy。
 type Server struct {
-	Archives interface {
+	PickFolder func(string, <-chan struct{}) (string, error)
+	picking    atomic.Bool
+	Archives   interface {
 		ListArchived(bool) ([]SessionInfo, error)
 		Archive(string) error
 		Unarchive(string) error
@@ -345,6 +348,8 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return s.archiveSession(method, params)
 	case "session/title", "session/tidy":
 		return s.sessionChore(id, method, params)
+	case "workspace/pick":
+		return s.pickWorkspace(id)
 	case "workspace/list":
 		return listWorkspace(params)
 	case "session/list":

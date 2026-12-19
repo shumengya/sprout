@@ -64,3 +64,29 @@ func listWorkspace(params json.RawMessage) (any, func(), *Error) {
 	slices.Reverse(trail)
 	return map[string]any{"trail": trail, "folders": folders}, nil, nil
 }
+
+// 系统对话框可能长时间等待用户操作，不占用 RPC 读循环或对话轮次。
+func (s *Server) pickWorkspace(id json.RawMessage) (any, func(), *Error) {
+	if s.PickFolder == nil || len(id) == 0 {
+		return map[string]bool{"supported": false}, nil, nil
+	}
+	if s.busy() || !s.picking.CompareAndSwap(false, true) {
+		return nil, nil, errBusy()
+	}
+	cwd := s.b.Info().Cwd
+	go func() {
+		path, err := s.PickFolder(cwd, s.closed)
+		s.picking.Store(false)
+		select {
+		case <-s.closed:
+			return
+		default:
+		}
+		if err != nil {
+			s.reply(id, nil, errorf(CodeSession, "%v", err))
+			return
+		}
+		s.reply(id, map[string]any{"supported": true, "path": path}, nil)
+	}()
+	return pending{}, nil, nil
+}

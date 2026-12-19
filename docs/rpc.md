@@ -35,6 +35,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `subagent/send` | `{id, text}` | `{}`：将非空文本排入指定子代理，不打断当前工具 |
 | `subagent/cancel` | `{id}` | `{}`：请求取消指定后台子代理；结果仍发 `background.finished` |
 | `turn/cancel` | 无 | `{cancelled}`：有一轮在进行时为 true |
+| `workspace/pick` | 无 | `{supported, path?}`：本机 Windows WebUI 弹出原生文件夹选择器，初始位置取当前工作区。选定返回路径，取消时 `path` 为空串；局域网远端、其他平台和 stdio 返回 `supported: false`。只选择，不切换会话。 |
 | `workspace/list` | `{path?}` | 不传路径返回 `{roots, home}`（服务端盘符或根目录、用户主目录）；指定绝对路径返回 `{trail, folders}`，分别是从根到当前目录的路径链和直属子目录，元素为 `{name, path}`。只浏览，不切换项目或加载配置。 |
 | `session/new` | `{cwd?}` | 开始空白会话，保留旧会话文件。省略目录返回 `{}`，指定目录返回 `{info}`（新工作区的运行时信息） |
 | `session/archive` / `session/unarchive` | `{path}` | `{}`：移入归档区或移回，连同图片、子代理记录和完整输出一起移动。当前会话不能归档 |

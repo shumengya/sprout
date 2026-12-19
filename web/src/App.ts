@@ -43,8 +43,22 @@ export function mountApp(host: HTMLElement) {
   const status = statusBar();
   const create = (cwd?: string) => changeSession({ path: "", cwd });
   const picker = workspacePicker(ui.root, create);
+  let picking = false;
+  async function chooseWorkspace() {
+    if (picking) return;
+    picking = true;
+    const before = state.info?.cwd;
+    const path = views.path;
+    try {
+      const result = await rpc.pickWorkspace();
+      if (!ui.root.isConnected || request || busy() || pending || before !== state.info?.cwd || path !== views.path) return;
+      if (!result.supported) picker.show(side.workspaces());
+      else if (result.path) await create(result.path);
+    } catch (e) { error((e as Error).message); }
+    finally { picking = false; }
+  }
   const side = sidebar({
-    create, choose: () => picker.show(side.workspaces()), resume: (path, title) => changeSession({ path, title }),
+    create, choose: chooseWorkspace, resume: (path, title) => changeSession({ path, title }),
     navigate: (branch, edit) => changeSession({ path: views.path, branch, edit }),
     current(path) { views.bind(path); syncSidebar(); },
     forget: path => views.forget(path), close: () => ui.drawer(false), collapse: () => configure({ collapsed: true }),

@@ -732,7 +732,7 @@ func TestBridgeShutdownFailsWaiters(t *testing.T) {
 	go b.run(r)
 	done := make(chan []byte, 1)
 	go func() {
-		resp, _ := b.forward(context.Background(), []byte(`{"jsonrpc":"2.0","id":3,"method":"turn/start"}`), false)
+		resp, _ := b.forward(context.Background(), []byte(`{"jsonrpc":"2.0","id":3,"method":"turn/start"}`), false, true)
 		done <- resp
 	}()
 	time.Sleep(50 * time.Millisecond)
@@ -762,5 +762,36 @@ func TestBackgroundRequestSurvivesParentTurn(t *testing.T) {
 	e.rpc.notify("request/cancelled", map[string]string{"id": "srv-child"})
 	if m := decode(t, b.nextOf("resolved").data); m["id"] != "srv-child" {
 		t.Fatal(m)
+	}
+}
+
+func TestRemoteBrowserCannotOpenNativePicker(t *testing.T) {
+	e := newTestEnv(t, Options{})
+	for _, peer := range []string{"192.168.1.41:1234", "[::1]:1234", "127.0.0.1:1234"} {
+		req := httptest.NewRequest("POST", e.base+"/api/rpc", strings.NewReader(`{"jsonrpc":"2.0","id":42,"method":"workspace/pick"}`))
+		req.RemoteAddr = peer
+		req.AddCookie(e.cookie)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Sprout", "1")
+		req.Header.Set("Origin", e.base)
+		req.Header.Set("X-Forwarded-For", "127.0.0.1")
+		w := httptest.NewRecorder()
+		e.srv.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		r := decode(t, w.Body.String())["result"].(map[string]any)
+		if (r["supported"] == false) != strings.HasPrefix(peer, "192.") {
+			t.Fatal(peer, r)
+		}
+	}
+	count := 0
+	for _, m := range e.rpc.received() {
+		if m["method"] == "workspace/pick" {
+			count++
+		}
+	}
+	if count != 2 {
+		t.Fatalf("转发了 %d 次原生选择请求", count)
 	}
 }

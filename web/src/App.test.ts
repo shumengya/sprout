@@ -14,6 +14,7 @@ vi.mock("./api/rpc", () => ({ rpc: {
   resume: vi.fn(async () => ({ notice: "" })),
   tree: vi.fn(async () => ({ current: 0, nodes: [] })),
   navigate: vi.fn(async () => ({ notice: "" })),
+  pickWorkspace: vi.fn(async () => ({ supported: false })),
   workspaceRoots: vi.fn(async () => ({ roots: ["C:\\", "D:\\"], home: "C:\\Users\\smy" })),
   workspaceFolders: vi.fn(),
   newSession: vi.fn(async () => ({})),
@@ -552,4 +553,27 @@ it("浏览目录失败可继续选择，离开后晚到的目录列表不会覆�
   expect(host.textContent).toContain("最近工作区");
   expect(host.textContent).not.toContain("没有子文件夹");
   expect(rpc.newSession).not.toHaveBeenCalled();
+});
+
+it("本机直接选用系统文件夹，跳过网页弹窗，选好才新建", async () => {
+  const path = "D:\\SmyProjects\\GitHub";
+  vi.mocked(rpc.pickWorkspace).mockResolvedValueOnce({ supported: true, path });
+  dispose = mountApp(host);
+  await click("新会话");
+  await vi.waitFor(() => expect(rpc.newSession).toHaveBeenCalledWith(path));
+  expect(rpc.workspaceRoots).not.toHaveBeenCalled();
+  expect(host.querySelector("dialog")).toBeNull();
+});
+
+it("取消系统文件夹选择不再弹网页窗口，不清空草稿", async () => {
+  vi.mocked(rpc.pickWorkspace).mockResolvedValueOnce({ supported: true, path: "" });
+  dispose = mountApp(host);
+  await click("了解项目");
+  const draft = host.querySelector("textarea")!.value;
+  await click("新会话");
+  expect(rpc.pickWorkspace).toHaveBeenCalledOnce();
+  expect(rpc.newSession).not.toHaveBeenCalled();
+  expect(rpc.workspaceRoots).not.toHaveBeenCalled();
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(host.querySelector("textarea")!.value).toBe(draft);
 });

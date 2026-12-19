@@ -46,3 +46,32 @@ func TestWorkspaceBrowser(t *testing.T) {
 		t.Fatal("浏览时不应切换会话")
 	}
 }
+
+func TestPickWorkspace(t *testing.T) {
+	h := start(t, &fakeBackend{})
+	if r := h.request("workspace/pick", nil, 0); r["supported"] != false {
+		t.Fatal(r)
+	}
+	picks := make(chan string, 2)
+	h.srv.PickFolder = func(_ string, closed <-chan struct{}) (string, error) {
+		select {
+		case path := <-picks:
+			return path, nil
+		case <-closed:
+			return "", nil
+		}
+	}
+	h.send(`{"jsonrpc":"2.0","id":1,"method":"workspace/pick"}`)
+	h.request("workspace/pick", nil, CodeBusy)
+	h.request("initialize", nil, 0)
+	path := t.TempDir()
+	picks <- path
+	r := h.until(isResponse(1), nil)["result"].(map[string]any)
+	if r["supported"] != true || r["path"] != path {
+		t.Fatal(r)
+	}
+	picks <- ""
+	if r := h.request("workspace/pick", nil, 0); r["supported"] != true || r["path"] != "" {
+		t.Fatal(r)
+	}
+}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/shumengya/sprout/internal/agent/config"
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/agent/platform"
 	"github.com/shumengya/sprout/internal/cli"
 	"github.com/shumengya/sprout/internal/webui"
 )
@@ -105,6 +106,7 @@ func prepareWeb(ap *app, a args) (webLaunch, func(context.Context) error, error)
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	srv, closeCurrent := newConversationServer(ap, outW, history)
+	srv.PickFolder = platform.PickFolder
 	rpcDone := make(chan struct{})
 	ws, err := webui.New(ln, inW, outR, webui.Options{
 		AllowOrigins: cfg.AllowOrigins, SessionsDir: config.SessionsDir(ap.dataDir), Log: ap.log,

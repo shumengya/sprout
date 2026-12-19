@@ -88,6 +88,7 @@ export const rpc = {
   organizeMemory: (scope: string) => call<{ notice: string }>("memory/organize", { scope }),
   sendSubagent: (id: string, text: string) => call<object>("subagent/send", { id, text }),
   cancelSubagent: (id: string) => call<object>("subagent/cancel", { id }),
+  pickWorkspace: () => call<{ supported: boolean; path?: string }>("workspace/pick"),
   workspaceRoots: () => call<{ roots: string[]; home: string }>("workspace/list"),
   workspaceFolders: (path: string) => call<{ trail: WorkspaceFolder[]; folders: WorkspaceFolder[] }>("workspace/list", { path }),
   newSession: (cwd?: string) => call<object>("session/new", cwd ? { cwd } : undefined),

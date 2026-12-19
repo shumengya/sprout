@@ -331,7 +331,7 @@ func (b *bridge) send(line []byte) {
 
 // forward 处理浏览器 POST 来的一条消息。是请求时等到响应再返回（status 200）；
 // 是通知或对服务端请求的回答时转发后立即返回 202，没有响应体。
-func (b *bridge) forward(ctx context.Context, body []byte, minimal bool) ([]byte, int) {
+func (b *bridge) forward(ctx context.Context, body []byte, minimal, onHost bool) ([]byte, int) {
 	body = bytes.TrimSpace(body)
 	if len(body) > 0 && body[0] == '[' {
 		return errorResponse(nil, -32600, "不支持批量请求，请逐条发送"), 200
@@ -339,6 +339,12 @@ func (b *bridge) forward(ctx context.Context, body []byte, minimal bool) ([]byte
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(body, &m); err != nil {
 		return errorResponse(nil, -32700, "不是合法的 JSON: "+err.Error()), 200
+	}
+	// 后端按结构体解码时不区分大小写，桥接层和后端必须看到同一个方法名。
+	for key := range m {
+		if key != "method" && strings.EqualFold(key, "method") {
+			return errorResponse(nil, -32600, "请使用小写 method 字段"), 200
+		}
 	}
 	var method string
 	_ = json.Unmarshal(m["method"], &method)
@@ -353,6 +359,12 @@ func (b *bridge) forward(ctx context.Context, body []byte, minimal bool) ([]byte
 		b.send(body)
 		b.resolve(id)
 		return nil, 202
+	case method == "workspace/pick" && !onHost:
+		// 远端用户不能在服务端桌面弹出窗口，仍可用 workspace/list 浏览目录。
+		if !hasID {
+			return nil, 202
+		}
+		return mustJSON(map[string]any{"jsonrpc": "2.0", "id": origID, "result": map[string]bool{"supported": false}}), 200
 	case method == "shutdown":
 		if hasID {
 			return errorResponse(origID, -32601, "WebUI 里不能调用 shutdown：服务随 sprout web 进程退出"), 200
