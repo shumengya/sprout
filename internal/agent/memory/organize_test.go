@@ -26,6 +26,9 @@ func TestOrganizePreservesManualAndProvenance(t *testing.T) {
 		if len(req.Tools) > 0 || !strings.Contains(req.System, "当前项目") || !strings.Contains(req.Messages[0].Text(), "用新命令") {
 			t.Fatal(req)
 		}
+		if !strings.Contains(req.System, retentionRule) || !strings.Contains(req.System, "用户要求不记录") {
+			t.Fatal("历史整理缺少记忆筛选规则", req.System)
+		}
 		return agent.Response{Message: agent.NewTextMessage(agent.RoleAssistant, reply), Usage: agent.Usage{InputTokens: 77}}
 	})
 	run := func() error {

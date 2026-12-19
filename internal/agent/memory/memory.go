@@ -99,6 +99,8 @@ type Access struct {
 	Session, Date             string
 }
 
+const retentionRule = "只提炼会改变下次做法的长期结论，拿不准就不记。每条用一句话写清适用条件和结论。不记闲聊客套、对话复述、一次性要求、临时进度、操作流水账、日志输出、常识或猜测；不抄代码、文档或 AGENTS.md 已写明的内容。"
+
 func Prompt(scopes []Scope, access Access) (string, []error) {
 	var body strings.Builder
 	var problems []error
@@ -139,9 +141,9 @@ func Prompt(scopes []Scope, access Access) (string, []error) {
 		b.WriteString("需要细节时用 read 读取索引链接的同目录主题文件。")
 	}
 	if writable {
-		b.WriteString("\n用户要求记住、纠正或忘记时，更新相应 Markdown；明确要求不记录的内容不得写入。每轮最终答复前检查：若有新增或变化的长期偏好、已确认的项目决策或验证过的可复用教训，应主动更新记忆。已有相同内容就不写，纠正时替换旧结论，不要重复追加。")
-		b.WriteString("只在下列可写层操作：全局仅存跨项目个人偏好；项目决策和经验只存项目层，不得回退到全局。不要记录密钥、一次性要求、临时进度或未经确认的推测。")
-		b.WriteString("修改已有内容前先读原文，合并同类项，保持 MEMORY.md 简短；详情放在同目录的主题.md，索引写 - [主题](主题.md)：一句摘要。遗忘时同步清除正文和索引。")
+		b.WriteString("\n按用户要求记住、纠正或忘记；密钥和用户明确要求不记录的内容不得写入。每轮最终答复前检查：长期偏好、已确认的项目决策或验证过的经验有新增或变化时，应主动更新记忆。")
+		b.WriteString(retentionRule)
+		b.WriteString("\n全局仅存跨项目个人偏好；项目决策和经验只存项目层，不得回退到全局。修改已有内容前先读原文，已有相同内容就不写，合并同类项，纠正时替换旧结论。必要详情放同目录的主题.md，索引写 - [主题](主题.md)：一句摘要。遗忘时同步清除正文和索引。")
 		if access.Write {
 			b.WriteString("用 write 新建文件。")
 		}

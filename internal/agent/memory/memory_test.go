@@ -19,7 +19,10 @@ func TestScopeAndIndex(t *testing.T) {
 	if len(errs) > 0 || !strings.Contains(prompt, "source-id") || !strings.Contains(prompt, project.Dir()) {
 		t.Fatal(prompt, errs)
 	}
-	for _, rule := range []string{"每轮最终答复前检查", "应主动更新记忆", "已有相同内容就不写", "明确要求不记录的内容不得写入"} {
+	for _, rule := range []string{
+		"每轮最终答复前检查", "应主动更新记忆", "已有相同内容就不写", "明确要求不记录的内容不得写入",
+		"会改变下次做法", "拿不准就不记", "每条用一句话", "操作流水账", "日志输出", "AGENTS.md 已写明",
+	} {
 		if !strings.Contains(prompt, rule) {
 			t.Fatalf("动态提示缺少规则：%s", rule)
 		}
