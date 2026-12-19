@@ -178,11 +178,40 @@ it("扩展设置按需加载，开关写回后刷新；Hooks 和 AGENTS.md 只�
   expect(rpc.settings).toHaveBeenCalledTimes(3);
 });
 
-it("读偏好时忽略损坏的 JSON 和无效字号，保留有效开关", () => {
+it("拖动内容宽度实时生效，铺满和恢复默认会保存且不丢失草稿", async () => {
+  dispose = mountApp(host);
+  await click("了解项目");
+  const draft = host.querySelector("textarea")!.value;
+  const width = () => host.querySelector("main")!.style.getPropertyValue("--content-w");
+  expect(width()).toBe("892px");
+  await click("设置");
+  const slider = host.querySelector<HTMLInputElement>('input[type="range"]')!;
+  for (const size of [1080, 1320]) {
+    slider.value = String(size);
+    slider.dispatchEvent(new Event("input"));
+    expect(slider.isConnected).toBe(true);
+    expect(slider.ariaValueText).toBe(`${size} px`);
+    expect(width()).toBe(`${size}px`);
+  }
+  expect(readPreferences().contentWidth).toBe(1320);
+  await click("铺满");
+  expect(width()).toBe("100%");
+  expect(slider.value).toBe(slider.max);
+  expect(readPreferences().contentWidth).toBe("full");
+  await click("默认");
+  expect(width()).toBe("892px");
+  expect(readPreferences().contentWidth).toBe(defaults.contentWidth);
+  await click("关闭设置");
+  expect(host.querySelector("textarea")!.value).toBe(draft);
+});
+
+it("读偏好时忽略损坏的 JSON 和无效宽度，保留旧宽屏和有效开关", () => {
   localStorage.setItem("sprout.preferences", "{");
   expect(readPreferences()).toEqual(defaults);
   localStorage.setItem("sprout.preferences", JSON.stringify({ wide: true, fontSize: -8, previewTools: "false" }));
-  expect(readPreferences()).toEqual({ ...defaults, wide: true });
+  expect(readPreferences()).toEqual({ ...defaults, contentWidth: 1080 });
+  localStorage.setItem("sprout.preferences", JSON.stringify({ contentWidth: -1, collapsed: true }));
+  expect(readPreferences()).toEqual({ ...defaults, collapsed: true });
 });
 
 it("思考和工具预览按偏好展示，关闭预览后仍可展开原文", async () => {

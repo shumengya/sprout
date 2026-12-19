@@ -1,6 +1,7 @@
+export const widthRange = { min: 720, max: 1920, step: 4 };
 export const defaults = {
   fontSize: 16,
-  wide: false,
+  contentWidth: 892 as number | "full",
   modifierEnter: false,
   expandThinking: false,
   previewTools: true,
@@ -17,6 +18,11 @@ export function readPreferences(): Preferences {
     for (const k of Object.keys(defaults) as (keyof Preferences)[]) {
       if (k === "fontSize") {
         if ([14, 16, 18].includes(stored[k])) prefs[k] = stored[k];
+      } else if (k === "contentWidth") {
+        const width = stored[k];
+        if (width === "full" || (Number.isInteger(width) && width >= widthRange.min && width <= widthRange.max && width % widthRange.step === 0)) {
+          prefs[k] = width;
+        } else if (stored.wide === true) prefs[k] = 1080;
       } else if (typeof stored[k] === "boolean") prefs[k] = stored[k];
     }
     return prefs;

@@ -92,11 +92,14 @@ export function composer(actions: Actions) {
     setText("/" + cmd.name + (cmd.hint ? " " : ""));
     input.focus();
   }
+  function resize() {
+    input.style.height = "";
+    if (input.value) input.style.height = `${input.scrollHeight}px`;
+  }
   function setText(value: string) {
     draft.text = value;
     if (input.value !== value) input.value = value;
-    input.style.height = "";
-    if (value) input.style.height = `${input.scrollHeight}px`;
+    resize();
     checkSend();
     if (!matches.length && !value.startsWith("/")) return;
     matches = slashMatches(value, skills);
@@ -188,5 +191,5 @@ export function composer(actions: Actions) {
     if (input.value !== next.text) setText(next.text);
     media.render();
   }
-  return { root, setText, update, useDraft };
+  return { root, setText, resize, update, useDraft };
 }

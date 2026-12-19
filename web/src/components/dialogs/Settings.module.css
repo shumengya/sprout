@@ -57,7 +57,7 @@
 .row, .model { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 21px 0; }
 .row + .row { border-top: 1px solid var(--border-soft); }
 .row select, .search { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 10px; font-size: 13px; }
-.row small, .model small, .note { display: block; font-size: 13.5px; margin-top: 3px; color: var(--text-muted); font-weight: 400; }
+.row small, .model small, .widthSetting small, .note { display: block; font-size: 13.5px; margin-top: 3px; color: var(--text-muted); font-weight: 400; }
 .row input { appearance: none; margin: 0; flex: none; width: 38px; height: 23px; border-radius: var(--radius); background: var(--switch); padding: 3px; cursor: pointer; transition: background var(--ease); }
 .row input::after { content: ""; display: block; width: 17px; height: 17px; background: white; border-radius: 3px; box-shadow: var(--shadow-sm); transition: transform .2s ease; }
 .row input:checked { background: var(--accent); }
@@ -65,6 +65,10 @@
 .segment { display: flex; background: var(--bg-inset); padding: 3px; border-radius: var(--radius); }
 .segment button, .levels button { padding: 5px 16px; font-size: 14px; border-radius: var(--radius-sm); }
 .segment button[aria-pressed="true"] { background: var(--bg-elev); box-shadow: var(--shadow-sm); }
+.widthSetting { border-top: 1px solid var(--border-soft); padding-bottom: 4px; }
+.widthSetting .row { padding-bottom: 8px; flex-wrap: wrap; gap: 6px; }
+.widthSetting output { margin-left: 12px; color: var(--accent); font-size: 14px; }
+.widthSetting input { display: block; width: 100%; height: 26px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .sample, .notices { margin: 18px 0 22px; padding: 20px 22px; border-radius: var(--radius); background: var(--bg-panel); }
 .sample code { display: block; font-size: .85em; color: var(--accent); }
 .notices { color: var(--warn); background: color-mix(in srgb, var(--warn) 9%, transparent); font-size: 13px; white-space: pre-wrap; }

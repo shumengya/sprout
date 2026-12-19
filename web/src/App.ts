@@ -81,6 +81,7 @@ export function mountApp(host: HTMLElement) {
     savePreferences(prefs);
     views.update(state.t.entries, prefs);
     syncControls();
+    if (patch.contentWidth !== undefined) box.resize();
   }
   function changeTheme(value: Theme) {
     theme = value;
@@ -123,7 +124,7 @@ export function mountApp(host: HTMLElement) {
     ui.main.ariaBusy = String(!!pending);
     const loading = views.empty ? selected?.title : undefined;
     const empty = views.empty && !loading;
-    ui.layout(prefs.collapsed, prefs.wide, empty, loading);
+    ui.layout(prefs, empty, loading);
     box.update(state.info, busy(), empty, prefs.modifierEnter, state.queue, !!pending, selected?.edit !== undefined);
     dialog.sync(prefs, theme, state.info, busy() || !!pending);
     syncStatus();

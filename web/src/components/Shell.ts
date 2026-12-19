@@ -1,4 +1,5 @@
 import { button, el, iconButton } from "../lib/dom";
+import type { Preferences } from "../lib/preferences";
 import type { Info } from "../protocol/types";
 import { icon, seedling } from "./icons";
 import { baseName } from "./sidebar/groups";
@@ -33,9 +34,9 @@ export function shell(actions: { open: () => void; cron: () => void; settings: (
     side.classList.toggle(s.drawerOpen, open);
     scrim.hidden = !open;
   }
-  function layout(collapsed: boolean, wide: boolean, empty: boolean, title?: string) {
+  function layout({ collapsed, contentWidth }: Preferences, empty: boolean, title?: string) {
     root.classList.toggle(s.collapsed, collapsed);
-    root.classList.toggle(s.wide, wide);
+    main.style.setProperty("--content-w", contentWidth === "full" ? "100%" : `${contentWidth}px`);
     loading.hidden = !title;
     if (title) loading.textContent = title;
     welcome.hidden = !empty;

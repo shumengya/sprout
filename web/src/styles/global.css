@@ -47,7 +47,6 @@
   --radius: 6px;
   --radius-lg: 10px;
   --sidebar-w: min(284px, 87vw);
-  --content-w: 892px;
   --ease: 0.16s ease;
   color-scheme: dark;
 }

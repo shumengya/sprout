@@ -1,5 +1,5 @@
 import { button, el, iconButton } from "../../lib/dom";
-import type { Preferences } from "../../lib/preferences";
+import { defaults, widthRange, type Preferences } from "../../lib/preferences";
 import type { Theme } from "../../lib/theme";
 import type { Info } from "../../protocol/types";
 import { icon } from "../icons";
@@ -55,7 +55,7 @@ export function settings(actions: Actions) {
   let models: ReturnType<typeof modelSettings> | undefined;
   let memory: ReturnType<typeof memorySettings> | undefined;
   let runtime: ReturnType<typeof runtimeSettings> | undefined;
-  function toggle(key: "wide" | "expandThinking" | "previewTools" | "showUsage", label: string, hint: string) {
+  function toggle(key: "expandThinking" | "previewTools" | "showUsage", label: string, hint: string) {
     const input = el("input");
     input.type = "checkbox";
     input.role = "switch";
@@ -63,6 +63,32 @@ export function settings(actions: Actions) {
     input.checked = prefs[key];
     input.onchange = () => actions.update({ [key]: input.checked });
     section.append(el("label", s.row, el("span", "", label, el("small", "", hint)), input));
+  }
+  function widthSetting() {
+    const slider = el("input");
+    slider.type = "range";
+    slider.ariaLabel = "内容宽度";
+    slider.min = String(widthRange.min);
+    slider.step = String(widthRange.step);
+    // 最后一格取消最大宽度限制，窗口变化时仍铺满。
+    slider.max = String(widthRange.max + widthRange.step);
+    const value = el("output");
+    const reset = button("", () => change(defaults.contentWidth), "默认");
+    const full = button("", () => change("full"), "铺满");
+    function display(width: Preferences["contentWidth"]) {
+      slider.value = width === "full" ? slider.max : String(width);
+      slider.ariaValueText = value.value = width === "full" ? "铺满" : `${width} px`;
+      reset.ariaPressed = String(width === defaults.contentWidth);
+      full.ariaPressed = String(width === "full");
+    }
+    function change(width: Preferences["contentWidth"]) {
+      display(width);
+      actions.update({ contentWidth: width });
+    }
+    slider.oninput = () => change(slider.value === slider.max ? "full" : slider.valueAsNumber);
+    display(prefs.contentWidth);
+    return el("div", s.widthSetting, el("div", s.row, el("span", "", "内容宽度", value),
+      el("div", s.segment, reset, full)), slider, el("small", "", "同步调整对话正文和输入框的最大宽度"));
   }
   function select(page: SettingsPage) {
     current = page;
@@ -106,7 +132,7 @@ export function settings(actions: Actions) {
           btn.ariaPressed = String(prefs.fontSize === fontSize);
           return btn;
         }))));
-      toggle("wide", "宽屏阅读", "加宽对话正文和输入框");
+      section.append(widthSetting());
       const sample = el("div", s.sample, "你好，我是 Sprout。", el("code", "", 'console.log("Hello")'));
       sample.style.fontSize = `${prefs.fontSize}px`;
       section.append(sample);
@@ -122,7 +148,8 @@ export function settings(actions: Actions) {
     section.append(el("p", s.note, "这些偏好只保存在当前浏览器。"));
   }
   function sync(next: Preferences, mode: Theme, nextInfo: Info | null, running: boolean) {
-    const appearance = prefs !== next || theme !== mode;
+    // 调宽时保留正在拖动的滑块。
+    const appearance = prefs?.fontSize !== next.fontSize || theme !== mode;
     const changed = info !== nextInfo || busy !== running;
     prefs = next;
     theme = mode;
