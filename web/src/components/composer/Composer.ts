@@ -1,3 +1,4 @@
+import type { Preferences, Starter } from "../../lib/preferences";
 import type { Info, QueueItem, WorkflowKind } from "../../protocol/types";
 import { el, button } from "../../lib/dom";
 import { icon } from "../icons";
@@ -5,12 +6,6 @@ import { attachments, type Attachment, type Draft } from "./attachments";
 import { quickPicker } from "./QuickPicker";
 import { slashMatches } from "./commands";
 import s from "./Composer.module.css";
-
-const starters = [
-  ["了解项目", "Folder", "请阅读当前项目，介绍它的用途、目录结构和主要入口。"],
-  ["审查改动", "Branch", "请审查当前 Git 改动，指出潜在问题和缺少的测试，先不要修改文件。"],
-  ["排查问题", "Code", "请帮我定位下面的问题，分析原因并给出修复建议：\n"],
-] as const;
 
 interface Actions {
   submit: (text: string, images: Attachment[]) => Promise<boolean>;
@@ -50,14 +45,16 @@ export function composer(actions: Actions) {
     menu.hidden = true;
     void quick.toggle(trigger);
   }
-  const suggestions = el("div", s.starters, ...starters.map(([label, shape, prompt]) => {
+  const suggestions = el("div", s.starters);
+  let starters: Starter[];
+  function starterButton({ label, shape, prompt }: Starter) {
     const btn = button("", () => {
       setText(input.value ? `${input.value}\n${prompt}` : prompt);
       input.focus();
-    }, icon(shape), label);
+    }, icon(shape), el("span", "", label));
     btn.title = prompt;
     return btn;
-  }));
+  }
   root.append(el("div", s.box, input, el("div", s.toolbar, media.add, media.files, el("span", s.divider),
     model, effort, el("span", s.spacer), stop, send)), suggestions);
 
@@ -142,7 +139,7 @@ export function composer(actions: Actions) {
     }
   };
 
-  function update(info: Info | null, busy: boolean, empty: boolean, modifierEnter: boolean, items: QueueItem[], changing: boolean, editingBranch: boolean) {
+  function update(info: Info | null, busy: boolean, empty: boolean, prefs: Preferences, items: QueueItem[], changing: boolean, editingBranch: boolean) {
     if (running !== busy || !send.hasChildNodes()) send.replaceChildren(busy ? "排队" : icon("Arrow", 21));
     if (skills !== info?.skills) {
       skills = info?.skills;
@@ -168,7 +165,7 @@ export function composer(actions: Actions) {
     }
     quick.update(info, busy, changing);
     running = busy;
-    modifier = modifierEnter;
+    modifier = prefs.modifierEnter;
     switching = changing;
     const disabled = info && !info.available ? info.disabled || "当前不能对话" : "";
     input.placeholder = disabled || (running ? "继续输入以排队，Esc 停止当前任务" : "描述任务，或输入 / 查看命令");
@@ -176,7 +173,11 @@ export function composer(actions: Actions) {
     input.readOnly = editingBranch;
     input.disabled = !!disabled;
     media.add.disabled = changing || !!disabled;
-    suggestions.hidden = !empty || !!workflow;
+    if (starters !== prefs.starters) {
+      starters = prefs.starters;
+      suggestions.replaceChildren(...starters.map(starterButton));
+    }
+    suggestions.hidden = !empty || !!workflow || !starters.length;
     suggestions.querySelectorAll("button").forEach(btn => btn.disabled = changing || !!disabled);
     if (!modelName.textContent || model.title !== (info?.model ?? "")) {
       modelName.textContent = info?.model.split("/").slice(1).join("/") || info?.model || "选择模型";

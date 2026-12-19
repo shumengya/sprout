@@ -126,7 +126,7 @@ export function mountApp(host: HTMLElement) {
     const loading = views.empty ? selected?.title : undefined;
     const empty = views.empty && !loading;
     ui.layout(prefs, empty, loading);
-    box.update(state.info, busy(), empty, prefs.modifierEnter, state.queue, !!pending, selected?.edit !== undefined);
+    box.update(state.info, busy(), empty, prefs, state.queue, !!pending, selected?.edit !== undefined);
     dialog.sync(prefs, theme, state.info, busy() || !!pending);
     syncStatus();
   }

@@ -131,6 +131,72 @@ it("图片粘贴不抢搜索框和弹窗的焦点，纯文字仍走原生粘贴"
   expect(host.textContent).toContain("不支持这种图片格式");
 });
 
+it("自定义快捷按钮保留多行提示词和顺序，点击只追加到已有草稿", async () => {
+  dispose = mountApp(host);
+  await click("了解项目");
+  const input = host.querySelector("textarea")!, draft = input.value;
+  await click("设置");
+  await click("快捷按钮");
+  await click("添加按钮");
+  const name = host.querySelector<HTMLInputElement>("dialog input")!;
+  const prompt = host.querySelector<HTMLTextAreaElement>("dialog textarea")!;
+  name.value = "  补测试  ";
+  prompt.value = "  ";
+  prompt.dispatchEvent(new Event("input"));
+  await click("保存按钮");
+  expect(readPreferences().starters).toEqual(defaults.starters);
+  prompt.value = "检查遗漏的分支。\n补充测试：\n";
+  prompt.dispatchEvent(new Event("input"));
+  await click("检查");
+  await click("对话");
+  await click("快捷按钮");
+  expect(host.querySelector("dialog textarea")).toBe(prompt);
+  await click("保存按钮");
+  await click("上移 补测试");
+  await click("下移 了解项目");
+  await click("编辑 排查问题");
+  host.querySelector<HTMLInputElement>("dialog input")!.value = "定位问题";
+  await click("保存按钮");
+  await click("关闭设置");
+  const items = readPreferences().starters;
+  expect(items.map(x => x.label)).toEqual(["审查改动", "了解项目", "补测试", "定位问题"]);
+  expect(items[2]).toEqual({ label: "补测试", shape: "Check", prompt: prompt.value });
+  expect(items[3].prompt).toBe(defaults.starters[2].prompt);
+  await click("补测试");
+  expect(input.value).toBe(`${draft}\n${prompt.value}`);
+  expect(document.activeElement).toBe(input);
+  expect(rpc.startTurn).not.toHaveBeenCalled();
+  dispose();
+  dispose = mountApp(host);
+  await click("定位问题");
+  expect(host.querySelector("textarea")!.value).toBe(items[3].prompt);
+});
+
+it("快捷按钮可以全部隐藏并恢复默认，取消编辑不改原文", async () => {
+  vi.stubGlobal("confirm", vi.fn(() => true));
+  dispose = mountApp(host);
+  const group = host.querySelector(`button[title="${defaults.starters[0].prompt}"]`)!.parentElement!;
+  await click("设置");
+  await click("快捷按钮");
+  await click("编辑 了解项目");
+  host.querySelector<HTMLTextAreaElement>("dialog textarea")!.value = "未保存";
+  await click("取消");
+  expect(readPreferences().starters).toEqual(defaults.starters);
+  for (const item of defaults.starters) await click(`删除 ${item.label}`);
+  expect(readPreferences().starters).toEqual([]);
+  expect(group.hidden).toBe(true);
+  await click("恢复默认");
+  expect(group.hidden).toBe(false);
+  expect(Array.from(group.children, b => b.textContent)).toEqual(["了解项目", "审查改动", "排查问题"]);
+});
+
+it("忽略无效快捷按钮，不影响其他偏好", () => {
+  for (const item of [null, { label: " ", prompt: "内容", shape: "Chat" }, { label: "按钮", prompt: "内容", shape: "constructor" }]) {
+    localStorage.setItem("sprout.preferences", JSON.stringify({ starters: [item], fontSize: 18 }));
+    expect(readPreferences()).toEqual({ ...defaults, fontSize: 18 });
+  }
+});
+
 it("启动提示收进工作区，调整设置不会丢失草稿或触发请求", async () => {
   dispose = mountApp(host);
   await click("了解项目");

@@ -9,10 +9,12 @@ import { memorySettings } from "./Memory";
 import { contextSettings, agentSettings } from "./Session";
 import { modelSettings } from "./Models";
 import { runtimeSettings } from "./Runtime";
+import { starterSettings } from "./Starters";
 import s from "./Settings.module.css";
 
 const pages = {
-  appearance: ["外观", "Sun"], chat: ["对话", "Chat"], model: ["模型", "Model"], workspace: ["工作区", "Folder"],
+  appearance: ["外观", "Sun"], chat: ["对话", "Chat"], starters: ["快捷按钮", "Lightbulb"],
+  model: ["模型", "Model"], workspace: ["工作区", "Folder"],
   context: ["上下文", "Code"], memory: ["记忆", "Book"], agents: ["子代理", "Branch"],
   tools: ["工具", "Code"], plugins: ["插件", "Plug"],
   mcp: ["MCP", "Plug"], skills: ["Skills", "Book"], hooks: ["Hooks", "Hook"], instructions: ["AGENTS.md", "File"],
@@ -44,7 +46,8 @@ export function settings(actions: Actions) {
   const divider = sidebarDivider(nav, "settingsWidth", actions.update);
   const section = el("section", s.content);
   function close() {
-    if ((memory?.dirty() || instructions?.dirty()) && !window.confirm("放弃未保存的修改并关闭设置？")) return;
+    if ((memory?.dirty() || instructions?.dirty() || starters?.dirty()) && !window.confirm("放弃未保存的修改并关闭设置？")) return;
+    starters = undefined;
     actions.close();
   }
   const dialog = el("dialog", s.dialog, el("div", s.layout, nav, divider.root, iconButton("关闭设置", icon("Close", 20), close, s.close), section));
@@ -62,6 +65,7 @@ export function settings(actions: Actions) {
   let models: ReturnType<typeof modelSettings> | undefined;
   let instructions: ReturnType<typeof instructionSettings> | undefined;
   let memory: ReturnType<typeof memorySettings> | undefined;
+  let starters: ReturnType<typeof starterSettings> | undefined;
   let runtime: ReturnType<typeof runtimeSettings> | undefined;
   function toggle(key: "expandThinking" | "previewTools" | "showUsage", label: string, hint: string) {
     const input = el("input");
@@ -105,6 +109,11 @@ export function settings(actions: Actions) {
     section.ariaLabel = pages[page][0];
     section.scrollTop = 0;
     section.replaceChildren(el("h2", "", pages[page][0]));
+    if (page === "starters") {
+      starters ??= starterSettings(prefs.starters, items => actions.update({ starters: items }));
+      section.append(starters.root);
+      return;
+    }
     if (page === "workspace") return workspace(section, info);
     if (page === "context") return contextSettings(section);
     if (page === "agents") return agentSettings(section);

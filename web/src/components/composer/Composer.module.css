@@ -49,7 +49,8 @@
 .send:disabled { opacity: .55; }
 .toolbar .stop { color: var(--error); background: color-mix(in srgb, var(--error) 9%, transparent); }
 .starters { justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-.starters button { gap: 8px; border: 1px solid var(--border-soft); height: 37px; background: var(--bg-elev); padding: 0 15px; }
+.starters button { max-width: 100%; gap: 8px; border: 1px solid var(--border-soft); height: 37px; background: var(--bg-elev); padding: 0 15px; }
+.starters span { overflow: hidden; text-overflow: ellipsis; }
 .starters svg { color: var(--accent); }
 .starters button:nth-child(2) svg { color: var(--tool); }
 .starters button:nth-child(3) svg { color: var(--user); }
