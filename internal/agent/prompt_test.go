@@ -50,6 +50,20 @@ func TestPromptSingleShellHasNoPreferenceLine(t *testing.T) {
 	}
 }
 
+func TestPromptProactiveMemory(t *testing.T) {
+	for _, tools := range [][]string{{"read", "write"}, {"read", "edit"}} {
+		p := promptFor(tools...)
+		if !strings.Contains(p, "「长期记忆」部分允许写入") || !strings.Contains(p, "主动记录或更新") || !strings.Contains(p, "只有写入成功后") {
+			t.Fatalf("%v 缺少主动记忆规则或写入边界", tools)
+		}
+	}
+	for _, tools := range [][]string{nil, {"read"}, {"write"}, {"read", "delete"}} {
+		if strings.Contains(promptFor(tools...), "主动记录或更新") {
+			t.Fatalf("%v 不具备记忆读写条件", tools)
+		}
+	}
+}
+
 func TestPromptSearchTools(t *testing.T) {
 	for _, name := range []string{"glob", "grep"} {
 		if !strings.Contains(promptFor(name), "优先用 "+name) || strings.Contains(promptFor("read"), "优先用 "+name) {

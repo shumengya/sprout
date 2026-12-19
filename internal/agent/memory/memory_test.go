@@ -19,6 +19,11 @@ func TestScopeAndIndex(t *testing.T) {
 	if len(errs) > 0 || !strings.Contains(prompt, "source-id") || !strings.Contains(prompt, project.Dir()) {
 		t.Fatal(prompt, errs)
 	}
+	for _, rule := range []string{"每轮最终答复前检查", "应主动更新记忆", "已有相同内容就不写", "明确要求不记录的内容不得写入"} {
+		if !strings.Contains(prompt, rule) {
+			t.Fatalf("动态提示缺少规则：%s", rule)
+		}
+	}
 	if _, err := os.Stat(project.Base); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
@@ -32,7 +37,7 @@ func TestScopeAndIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	prompt, errs = Prompt(both, Access{Read: true})
-	if len(errs) > 0 || !strings.Contains(prompt, "偏好简洁") || strings.Index(prompt, "仅部署") < strings.Index(prompt, "偏好简洁") || strings.Contains(prompt, "详情不提前加载") || strings.Contains(prompt, "用 write") {
+	if len(errs) > 0 || !strings.Contains(prompt, "偏好简洁") || strings.Index(prompt, "仅部署") < strings.Index(prompt, "偏好简洁") || strings.Contains(prompt, "详情不提前加载") || strings.Contains(prompt, "用 write") || strings.Contains(prompt, "应主动更新记忆") {
 		t.Fatal(prompt, errs)
 	}
 	if err := project.Save(Index, "旧版", "覆盖"); err == nil {

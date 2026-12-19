@@ -40,7 +40,7 @@ func TestMemoryReloadBetweenTurns(t *testing.T) {
 		defer srv.mu.Unlock()
 		return srv.bodies[len(srv.bodies)-1]
 	}
-	if req := runTurn("一"); !strings.Contains(req, "长期记忆") {
+	if req := runTurn("一"); !strings.Contains(req, "主动记录或更新") || !strings.Contains(req, "应主动更新记忆") {
 		t.Fatal(req)
 	}
 	if _, err := os.Stat(a.memories[1].Dir()); !os.IsNotExist(err) {
