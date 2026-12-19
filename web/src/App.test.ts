@@ -14,6 +14,8 @@ vi.mock("./api/rpc", () => ({ rpc: {
   resume: vi.fn(async () => ({ notice: "" })),
   tree: vi.fn(async () => ({ current: 0, nodes: [] })),
   navigate: vi.fn(async () => ({ notice: "" })),
+  workspaceRoots: vi.fn(async () => ({ roots: ["C:\\", "D:\\"], home: "C:\\Users\\smy" })),
+  workspaceFolders: vi.fn(),
   newSession: vi.fn(async () => ({})),
   models: vi.fn(async () => ({ models: [{ ref: "test/model", provider: "test", model: "model", current: true, contextWindow: 10000 }] })),
   switchModel: vi.fn(async () => ({ notice: "已切换" })),
@@ -503,4 +505,51 @@ it("可粘贴含空格的工作目录，切换失败时保留原来的草稿和�
   await vi.waitFor(() => expect(host.textContent).toContain("目录不存在"));
   expect(host.querySelector("header")?.textContent).toContain("project");
   expect(host.querySelector("textarea")!.value).toBe(draft);
+});
+
+it("从盘符逐级浏览，点击上一级或面包屑不切换会话，确认才新建", async () => {
+  const disk = { name: "D:\\", path: "D:\\" };
+  const work = { name: "项目", path: "D:\\项目" };
+  const target = { name: "新 文件夹", path: "D:\\项目\\新 文件夹" };
+  vi.mocked(rpc.workspaceFolders).mockImplementation(async path => {
+    if (path === disk.path) return { trail: [disk], folders: [work] };
+    if (path === work.path) return { trail: [disk, work], folders: [target] };
+    return { trail: [disk, work, target], folders: [] };
+  });
+  dispose = mountApp(host);
+  await click("新会话");
+  await click(disk.path);
+  await vi.waitFor(() => expect(host.querySelector('button[aria-label="打开 项目"]')).not.toBeNull());
+  await click("打开 项目");
+  await click("打开 新 文件夹");
+  expect(host.textContent).toContain("没有子文件夹");
+  await click("上一级");
+  expect(rpc.workspaceFolders).toHaveBeenLastCalledWith(work.path);
+  await click("打开 新 文件夹");
+  await click("项目");
+  expect(rpc.workspaceFolders).toHaveBeenLastCalledWith(work.path);
+  await click("打开 新 文件夹");
+  expect(rpc.newSession).not.toHaveBeenCalled();
+  await click("在此新建会话");
+  expect(rpc.newSession).toHaveBeenCalledWith(target.path);
+  expect(host.querySelector("dialog")).toBeNull();
+});
+
+it("浏览目录失败可继续选择，离开后晚到的目录列表不会覆盖最近项目", async () => {
+  vi.mocked(rpc.workspaceFolders).mockRejectedValueOnce(new Error("无法访问磁盘"));
+  dispose = mountApp(host);
+  await click("新会话");
+  await click("C:\\");
+  await vi.waitFor(() => expect(host.textContent).toContain("无法访问磁盘"));
+  type Listing = Awaited<ReturnType<typeof rpc.workspaceFolders>>;
+  let finish!: (listing: Listing) => void;
+  const slow = new Promise<Listing>(resolve => { finish = resolve; });
+  vi.mocked(rpc.workspaceFolders).mockReturnValueOnce(slow);
+  await click("主目录");
+  await click("最近");
+  finish({ trail: [{ path: "/home", name: "home" }], folders: [] });
+  await slow;
+  expect(host.textContent).toContain("最近工作区");
+  expect(host.textContent).not.toContain("没有子文件夹");
+  expect(rpc.newSession).not.toHaveBeenCalled();
 });

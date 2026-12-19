@@ -345,6 +345,8 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return s.archiveSession(method, params)
 	case "session/title", "session/tidy":
 		return s.sessionChore(id, method, params)
+	case "workspace/list":
+		return listWorkspace(params)
 	case "session/list":
 		return s.listSessions(params)
 	case "session/resume":

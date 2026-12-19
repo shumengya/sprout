@@ -35,6 +35,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `subagent/send` | `{id, text}` | `{}`：将非空文本排入指定子代理，不打断当前工具 |
 | `subagent/cancel` | `{id}` | `{}`：请求取消指定后台子代理；结果仍发 `background.finished` |
 | `turn/cancel` | 无 | `{cancelled}`：有一轮在进行时为 true |
+| `workspace/list` | `{path?}` | 不传路径返回 `{roots, home}`（服务端盘符或根目录、用户主目录）；指定绝对路径返回 `{trail, folders}`，分别是从根到当前目录的路径链和直属子目录，元素为 `{name, path}`。只浏览，不切换项目或加载配置。 |
 | `session/new` | `{cwd?}` | 开始空白会话，保留旧会话文件。省略目录返回 `{}`，指定目录返回 `{info}`（新工作区的运行时信息） |
 | `session/archive` / `session/unarchive` | `{path}` | `{}`：移入归档区或移回，连同图片、子代理记录和完整输出一起移动。当前会话不能归档 |
 | `session/title` | `{all?}` | `{notice, names, failed}`：给当前会话起标题；`all: true` 补齐当前目录未命名且有对话的会话，`names` 按路径给出新标题 |

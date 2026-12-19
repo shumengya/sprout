@@ -50,6 +50,8 @@ export async function respond(id: string, result: unknown): Promise<void> {
   await post({ id, result });
 }
 
+export interface WorkspaceFolder { name: string; path: string }
+
 export interface InputImage {
   data: string; // base64，不含 data: 前缀
   name: string;
@@ -86,6 +88,8 @@ export const rpc = {
   organizeMemory: (scope: string) => call<{ notice: string }>("memory/organize", { scope }),
   sendSubagent: (id: string, text: string) => call<object>("subagent/send", { id, text }),
   cancelSubagent: (id: string) => call<object>("subagent/cancel", { id }),
+  workspaceRoots: () => call<{ roots: string[]; home: string }>("workspace/list"),
+  workspaceFolders: (path: string) => call<{ trail: WorkspaceFolder[]; folders: WorkspaceFolder[] }>("workspace/list", { path }),
   newSession: (cwd?: string) => call<object>("session/new", cwd ? { cwd } : undefined),
   listSessions: (all = false, archived = false) => call<{ sessions: SessionInfo[] }>("session/list", { all, archived }),
   archive: (path: string) => call<object>("session/archive", { path }),

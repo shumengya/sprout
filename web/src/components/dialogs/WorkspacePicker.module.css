@@ -1,28 +1,53 @@
 .picker {
-  width: min(500px, 94vw);
-  max-height: min(600px, 82dvh);
+  width: min(620px, 94vw);
+  height: min(610px, 86dvh);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-lg);
   background: var(--bg-elev);
   color: var(--text);
   box-shadow: var(--shadow-lg);
-  padding: 16px;
+  padding: clamp(12px, 3vw, 20px);
 }
 .picker[open] { display: flex; flex-direction: column; gap: 12px; }
 .picker::backdrop { background: var(--scrim); }
-.head, .search, .row, .head button { display: flex; align-items: center; gap: 10px; }
+.head, .search, .places, .trail, .crumbs, .recent, .footer, .picker button { display: flex; align-items: center; gap: 9px; }
 .head { justify-content: space-between; }
-.head h2 { font-size: 18px; font-weight: 500; margin: 0; }
-.head button, .row { background: transparent; border: none; border-radius: var(--radius-sm); padding: 7px; color: var(--text-muted); }
-.head button:hover, .row:hover, .row:focus-visible { background: var(--bg-hover); color: var(--accent); }
+.head h2 { font-size: 19px; font-weight: 500; margin: 0; }
+.picker button { flex: none; background: transparent; border: none; border-radius: var(--radius-sm); padding: 7px; color: var(--text-muted); font-size: 14px; }
+.picker button:hover:not(:disabled), .picker button:focus-visible { background: var(--bg-hover); color: var(--accent); }
+.places, .trail, .footer { flex: none; }
+.places { gap: 6px; overflow-x: auto; padding-bottom: 12px; border-bottom: 1px solid var(--border-soft); }
+.places button { background: var(--bg-panel); padding: 7px 11px; white-space: nowrap; color: var(--text); }
+.places svg, .row > svg:first-child { color: var(--accent); }
+.trail, .crumbs { gap: 2px; min-width: 0; color: var(--text-muted); font-size: 13px; min-height: 30px; }
+.crumbs { overflow-x: auto; white-space: nowrap; scrollbar-width: thin; }
+.trail button { padding: 4px 6px; }
+.trail svg { flex: none; }
+.crumbs button:last-child { color: var(--accent); }
 .search { flex: none; border: 1px solid var(--border-soft); border-radius: var(--radius); padding: 9px 10px; color: var(--text-muted); }
 .search:focus-within { border-color: var(--accent); }
 .search input { min-width: 0; flex: 1; font-size: 14px; background: transparent; color: var(--text); border: 0; outline: 0; }
-.list { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
-.row { width: 100%; padding: 9px 10px; text-align: left; }
-.row span { min-width: 0; flex: 1; }
+.list { overflow-y: auto; flex: 1; min-height: 0; overscroll-behavior: contain; }
+.list[aria-busy="true"] { opacity: .55; cursor: progress; }
+.picker .row { width: 100%; min-width: 0; padding: 10px; text-align: left; }
+.recent { gap: 2px; }
+.recent .row { flex: 1; }
+.recent > button:last-child { padding: 12px 9px; }
+.row span, .row > strong, .footer small { min-width: 0; flex: 1; }
 .row strong { font-weight: 500; color: var(--text); font-size: 14px; }
-.row small, .empty { font-size: 12px; color: var(--text-muted); }
-.row strong, .row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row small, .empty, .footer small { font-size: 12px; color: var(--text-muted); }
+.row strong, .row small, .footer small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .current { color: var(--accent); }
 .empty { margin: 12px 6px; }
+.error { color: var(--error); font-size: 13px; overflow-wrap: anywhere; }
+.error:empty, .footer[hidden] { display: none; }
+.footer { padding-top: 12px; border-top: 1px solid var(--border-soft); }
+.footer .primary { background: var(--accent); color: var(--accent-text); padding: 8px 14px; }
+.footer .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); color: var(--accent-text); }
+.footer .primary:disabled { opacity: .55; }
+@media (max-width: 600px) {
+  .search input { font-size: 16px; }
+  .places { flex-wrap: wrap; max-height: 85px; overflow-y: auto; }
+  .footer { flex-wrap: wrap; justify-content: flex-end; }
+  .footer small { flex-basis: 100%; }
+}
