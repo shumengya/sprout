@@ -3,6 +3,20 @@ import { connectEvents } from "./events";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("将 MCP 连接警告的级别传给对话区，普通通知不提升为警告", () => {
+  const stream = Object.assign(new EventTarget(), { close() {} });
+  vi.stubGlobal("EventSource", class { constructor() { return stream; } });
+  const dispatch = vi.fn();
+  const close = connectEvents(dispatch);
+  for (const tone of ["warn", undefined]) {
+    const message = tone ? "MCP 服务端 x 连接失败：EOF" : "任务结束";
+    const data = JSON.stringify({ method: "notice", params: { message, tone } });
+    stream.dispatchEvent(new MessageEvent("rpc", { data }));
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "notice", text: message, tone });
+  }
+  close();
+});
+
 it("按连接复用快照历史，独立应用新状态，槽位覆盖后使用新内容", () => {
   class Stream extends EventTarget {
     onopen?: () => void;

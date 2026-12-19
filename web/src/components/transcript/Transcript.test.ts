@@ -2,6 +2,18 @@ import { expect, it, vi } from "vitest";
 import { defaults } from "../../lib/preferences";
 import type { Entry } from "../../state/transcript";
 import { transcript } from "./Transcript";
+import { entryNode } from "./entries";
+import s from "./Transcript.module.css";
+
+it("警告和错误各用独立颜色与图标，普通提示不加警示样式", () => {
+  for (const kind of ["notice", "warn", "error"] as const) {
+    const row = entryNode({ key: 1, kind, text: "<img src=x>" }, defaults, false, vi.fn());
+    expect(row.classList.contains(s[kind])).toBe(true);
+    expect(row.classList.contains(s.alert)).toBe(kind !== "notice");
+    expect(!!row.querySelector("svg")).toBe(kind !== "notice");
+    expect(row.querySelector("img")).toBeNull();
+  }
+});
 
 it("长历史只挂载视口附近的块，思考折叠状态在离开视口后保留", () => {
   let notify: IntersectionObserverCallback;

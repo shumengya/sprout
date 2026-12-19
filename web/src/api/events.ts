@@ -62,7 +62,8 @@ export function connectEvents(dispatch: (a: Action) => void): () => void {
     } else if (msg.method === "queue") {
       dispatch({ type: "queue", items: (msg.params as { items: QueueItem[] }).items ?? [] });
     } else if (msg.method === "notice") {
-      dispatch({ type: "notice", text: (msg.params as { message: string }).message });
+      const { message, tone } = msg.params as { message: string; tone?: "warn" };
+      dispatch({ type: "notice", text: message, tone });
     }
   });
 

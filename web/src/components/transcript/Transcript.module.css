@@ -22,13 +22,26 @@
   line-height: 1.8;
 }
 
-/* 提示行默认是淡色；写在下面几个语气色之前，重试（黄）和报错（红）才盖得过它。 */
+/* 普通提示用淡色，警告与错误沿用主题语义色。 */
 .notice {
   color: var(--text-faint);
   font-size: 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.alert {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 9px;
+  padding: 9px 13px;
+  border-left: 3px solid currentColor;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  line-height: 1.65;
+}
+.alert svg { margin-top: 3px; }
+.alert + .alert { margin-top: -12px; }
 
 .faint {
   color: var(--text-faint);

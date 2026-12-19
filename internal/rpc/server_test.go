@@ -299,6 +299,17 @@ func TestInitializeReportsInfoAndPreparedNotices(t *testing.T) {
 	}
 }
 
+func TestTurnPreparationWarning(t *testing.T) {
+	const message = "MCP 服务端 x 连接失败：EOF"
+	h := start(t, &fakeBackend{prepared: []string{message}})
+	h.send(`{"jsonrpc":"2.0","id":1,"method":"turn/start","params":{"text":"你好"}}`)
+	m := h.next()
+	p, _ := m["params"].(map[string]any)
+	if m["method"] != "notice" || p["tone"] != "warn" || p["message"] != message {
+		t.Fatal(m)
+	}
+}
+
 func TestTurnStreamsEventsAfterResponseAndFinishesIdle(t *testing.T) {
 	b := &fakeBackend{}
 	h := start(t, b)

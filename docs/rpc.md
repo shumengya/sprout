@@ -210,7 +210,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 
 **`request/cancelled`**：`{id}`，关闭对应的服务端请求。后台子代理可能仍在等待输入，不能在主轮结束时关闭全部表单。
 
-**`notice`**：`{message}`，给用户看的提示，例如后台连接的 MCP 服务端失败。
+**`notice`**：`{message, tone?}`。回合准备时的 MCP 连接或工具接入失败带 `tone: "warn"`，表示不阻断对话的警告；省略时为普通提示。
 
 **`queue`**：`{items: [{text, images: [{name, mediaType, bytes}]}]}`，排队内容的完整列表（不含 base64），每次变化（排入、被取走、自动开始、清空）都推一次。
 

@@ -75,8 +75,14 @@ export function entryNode(entry: Entry, prefs: Preferences, open: boolean, toggl
     case "thinking": return thinking(entry, open, toggle);
     case "tool": return toolCard(entry, prefs.previewTools, open, toggle, controls);
     case "notice": return el("div", s.notice, entry.text);
-    case "warn": return el("div", `${s.notice} ${s.warn}`, `⟳ ${entry.text}`);
-    case "error": return el("div", `${s.notice} ${s.error}`, `✗ 错误：${entry.text}`);
+    case "warn":
+    case "error": {
+      const failed = entry.kind === "error";
+      const row = el("div", `${s.notice} ${s.alert} ${failed ? s.error : s.warn}`, icon("Warning", 16),
+        el("span", "", failed ? `错误：${entry.text}` : entry.text));
+      row.role = failed ? "alert" : "status";
+      return row;
+    }
     case "stats": return el("div", s.stats, entry.text);
   }
 }

@@ -508,7 +508,7 @@ func (s *Server) launchChecked(in agent.Input, owner *workflow.Auto) (any, func(
 		return nil, nil, errorf(CodeUnavailable, "%s", info.Disabled)
 	}
 	for _, n := range s.b.Prepare() {
-		s.notify("notice", map[string]string{"message": n})
+		s.notify("notice", map[string]string{"message": n, "tone": "warn"})
 	}
 	in.Queued = s.takeQueue
 	in.Subagents = s.Subagents

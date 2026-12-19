@@ -27,6 +27,7 @@ const shapes = {
   Model: `<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5" />`,
   Lightbulb: `<path d="M9 17c0-3-4-4-4-8a7 7 0 1 1 14 0c0 4-4 5-4 8zM10 21h4" />`,
   Code: `<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16" />`,
+  Warning: `<path d="M10.3 4a2 2 0 0 1 3.4 0l8.1 14a2 2 0 0 1-1.7 3H3.9a2 2 0 0 1-1.7-3zM12 9v5m0 3v.2"/>`,
   Info: `<circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9v.5" />`,
   Check: `<path d="m5 12 4.5 4.5L19 7" />`,
   Plug: `<path d="m14 4 2-2m4 8 2-2m-10 4 4 4 3-3a5 5 0 0 0-7-7l-3 3 3 3Zm-4-2-4 4a4 4 0 0 0 6 6l4-4M2 22l3-3m2-10 8 8" />`,
