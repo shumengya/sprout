@@ -21,9 +21,7 @@ func AppendInstructions(system string, docs []Instruction) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimRight(system, "\n"))
 	b.WriteString("\n\n## 用户与项目说明\n")
-	b.WriteString("下面是用户在 AGENTS.md 里写给你的说明，按作用范围从宽到窄排列：全局说明适用于所有目录，" +
-		"项目说明适用于它所在的目录及其子目录。说明之间冲突时以靠后（更具体）的为准；" +
-		"用户在对话里直接说的话优先于这些文件。\n")
+	b.WriteString("以下是 AGENTS.md 中的说明。全局说明适用于所有工作目录，项目说明只针对当前工作目录。发生冲突时，用户在对话中的直接要求优先，其次是项目说明，最后是全局说明。\n")
 	for _, d := range docs {
 		b.WriteString("\n<instructions scope=\"")
 		b.WriteString(d.Scope)

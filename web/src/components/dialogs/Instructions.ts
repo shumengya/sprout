@@ -10,7 +10,7 @@ export function instructionSettings() {
   const list = el("div"), note = el("div", base.note), editor = el("div");
   note.role = "status";
   const refresh = iconButton("刷新说明文件", icon("Refresh", 17), () => load(), s.refresh);
-  const intro = el("div", s.intro, "按加载顺序显示。保存后，当前工作区下一轮生效。", el("div", base.levels, refresh));
+  const intro = el("div", s.intro, "只加载全局和当前工作目录的说明。保存后下一轮生效。", el("div", base.levels, refresh));
   const overview = el("div", "", intro, list);
   const root = el("div", "", note, overview, editor);
   let active: ReturnType<typeof documentEditor> | undefined;

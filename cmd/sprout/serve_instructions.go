@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/shumengya/sprout/internal/agent"
-	"github.com/shumengya/sprout/internal/agent/config"
 	"github.com/shumengya/sprout/internal/agent/tool/file"
 	"github.com/shumengya/sprout/internal/rpc"
 )
@@ -23,9 +22,7 @@ func (b *rpcBackend) InstructionFiles() []rpc.Instruction {
 		st, err := os.Lstat(src.Path)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
-			if src.Scope != "全局" && src.Path != config.AgentsPath(a.cwd) {
-				continue
-			}
+			// 缺失的文件也保留编辑入口，首次保存时创建。
 		case err != nil:
 			doc.ReadOnly = err.Error()
 		case !st.Mode().IsRegular() && st.Mode()&os.ModeSymlink == 0:

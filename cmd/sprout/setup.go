@@ -196,8 +196,6 @@ func loadApp(dataDir string, e env, log *slog.Logger, previous *app) (*app, erro
 	if err != nil {
 		return nil, err
 	}
-	// AGENTS.md 是用户写给 agent 的说明：数据目录一份全局，工作目录各级一份项目说明。
-	// 读不了只提示，不影响启动——上级目录里的文件可能根本不归当前用户管。
 	instr, instrProblems := loadInstructions(dataDir, e.cwd)
 	for _, d := range instr {
 		log.Info("已加载 AGENTS.md", "scope", d.Scope, "path", d.Path, "bytes", len(d.Text))

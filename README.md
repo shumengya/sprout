@@ -40,7 +40,7 @@
 | 数据目录 | `<exeDir>/data/.sprout`（安装级/系统级） | 默认跟随二进制；`sprout datadir home` 可改用 `~/.sprout`，`--data-dir` / `SPROUT_DATA_DIR` 可覆盖 |
 | 工具 | `bash`、`powershell`、`read`、`write`、`edit`、`delete` | 六个内置工具地位相同，都由数据目录的 `tools.jsonc` 显式启用（`"enable": true`）才会交给模型；只有 `bash` / `powershell` 额外要求本机装有可用的 shell，见 `docs/tools.md` |
 | 系统提示词 | 数据目录的 `SYSTEMPROMPT.md`（Go `text/template` 模板） | 缺失或为空时写入内置模板；环境、工具、识图等动态内容用 `{{.Cwd}}`、`{{if .Has "bash"}}` 等占位，见 `docs/system-prompt.md` |
-| 用户说明 | 数据目录与工作目录各级的 `AGENTS.md` | 全局说明 + 从上到下的项目说明，追加在系统提示词末尾，见 `docs/system-prompt.md` |
+| 用户说明 | 数据目录和当前工作目录的 `AGENTS.md` | 先全局、后项目，不向上查找，追加在系统提示词末尾，见 `docs/system-prompt.md` |
 | [长期记忆](docs/memory.md) | 数据目录和工作目录 `.sprout/` 下各自的 `memory/MEMORY.md` | 每轮加载索引，按需读取主题文件；`/memory` 查看、编辑、删除和启停，`/context` 单列占用 |
 | 权限 | 暂不实现 | 默认完全权限；后续做成独立模块，不混进内核 |
 

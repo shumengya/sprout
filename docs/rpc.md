@@ -173,7 +173,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 
 `memory/*` 只接受 `memory/list` 返回的 `scope` 和文件名，不接受任意路径。修改、整理、`context/get` 和运行时重载须在空闲时进行，冲突返回 `-32001`。`context/set` 在生成中也可用，下次请求生效。
 
-`instructions/save` 只接受 `instructions/list` 列出的可编辑路径。允许新建全局和当前工作目录的 AGENTS.md，上级目录只列已有文件。符号链接和超过 32 KiB 的预览不可写；原文有变化或新内容超过 32 KiB 时拒绝保存。保存空白内容会让该文件退出提示词，不删除文件。
+`instructions/save` 只接受 `instructions/list` 列出的可编辑路径。仅列出数据目录和当前工作目录的 AGENTS.md，缺失时可新建；不列出或编辑父目录的文件。符号链接和超过 32 KiB 的预览不可写；原文有变化或新内容超过 32 KiB 时拒绝保存。保存空白内容会让该文件退出提示词，不删除文件。
 
 `settings/list` 返回六个数组。`scope` 标记来源（全局、项目或插件）。
 

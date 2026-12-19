@@ -23,8 +23,7 @@ func writeAgents(t *testing.T, dir, text string) string {
 	return path
 }
 
-// 数据目录一份全局，工作目录到根各级一份项目说明，按"全局 → 最上层 → … → 工作目录"拼接。
-func TestInstructionsOrderedFromGeneralToSpecific(t *testing.T) {
+func TestInstructionsOnlyGlobalAndWorkingDirectory(t *testing.T) {
 	root := t.TempDir()
 	dataDir := filepath.Join(root, "data")
 	nested := filepath.Join(root, "proj", "sub")
@@ -34,28 +33,28 @@ func TestInstructionsOrderedFromGeneralToSpecific(t *testing.T) {
 		}
 	}
 	globalPath := writeAgents(t, dataDir, "全局说明：回复用中文")
-	projPath := writeAgents(t, filepath.Join(root, "proj"), "项目说明：Go 1.27")
-	subPath := writeAgents(t, nested, "子目录说明：这里都是测试")
-
+	writeAgents(t, root, "祖先目录说明")
+	parentPath := writeAgents(t, filepath.Dir(nested), "父目录说明")
+	b := &rpcBackend{a: &app{dataDir: dataDir, cwd: nested}}
+	if docs, problems := loadInstructions(dataDir, nested); len(problems) != 0 || len(docs) != 1 || docs[0].Path != globalPath {
+		t.Fatalf("工作目录没有说明时不应回退父目录：%+v %v", docs, problems)
+	}
+	projectPath := writeAgents(t, nested, "当前目录说明")
 	docs, problems := loadInstructions(dataDir, nested)
-	if len(problems) != 0 {
-		t.Fatalf("不该有问题: %v", problems)
+	if len(problems) != 0 || len(docs) != 2 || docs[0].Scope != "全局" || docs[0].Path != globalPath || docs[1].Scope != "项目" || docs[1].Path != projectPath {
+		t.Fatalf("只应依次加载全局和当前工作目录：%+v %v", docs, problems)
 	}
-	var got []string
-	for _, d := range docs {
-		got = append(got, d.Scope+"|"+d.Path)
+	if files := b.InstructionFiles(); len(files) != 2 || files[0].Path != globalPath || files[1].Path != projectPath {
+		t.Fatalf("设置页范围不正确：%+v", files)
 	}
-	// root 的上级可能也有 AGENTS.md（比如用户 home），只断言这三份的相对顺序。
-	want := []string{"全局|" + globalPath, "项目|" + projPath, "项目|" + subPath}
-	var filtered []string
-	set := map[string]bool{globalPath: true, projPath: true, subPath: true}
-	for _, item := range got {
-		if set[strings.SplitN(item, "|", 2)[1]] {
-			filtered = append(filtered, item)
-		}
+	if err := b.SaveInstruction(parentPath, "父目录说明", "修改"); err == nil {
+		t.Fatal("不应允许通过设置修改父目录的 AGENTS.md")
 	}
-	if strings.Join(filtered, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("顺序不对:\n%s\n期望:\n%s\n全部: %v", strings.Join(filtered, "\n"), strings.Join(want, "\n"), got)
+	if err := b.SaveInstruction(projectPath, "当前目录说明", "更新说明"); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.a.instr; len(got) != 2 || got[0].Path != globalPath || got[1].Text != "更新说明" {
+		t.Fatalf("保存后加载了多余说明：%+v", got)
 	}
 }
 
