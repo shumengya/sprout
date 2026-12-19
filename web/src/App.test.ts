@@ -78,6 +78,56 @@ async function click(title: string) {
   await Promise.resolve();
 }
 
+function paste(target: EventTarget, files: File[], items = files, text = "") {
+  const event = Object.assign(new Event("paste", { bubbles: true, cancelable: true }), {
+    clipboardData: { files, items: items.map(file => ({ kind: "file", getAsFile: () => file })), getData: () => text },
+  });
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+it("未聚焦输入框时可直接粘贴截图，files 和 items 不会重复添加，读取期间不会只发文字", async () => {
+  dispose = mountApp(host);
+  const input = host.querySelector("textarea")!;
+  input.value = "看图";
+  input.dispatchEvent(new Event("input"));
+  const image = new File(["png"], "截图.png", { type: "image/png" });
+  expect(paste(document.body, [image])).toBe(true);
+  expect(document.activeElement).toBe(input);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(rpc.startTurn).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(host.querySelectorAll('img[alt="截图.png"]')).toHaveLength(1));
+  await click("发送");
+  expect(rpc.startTurn).toHaveBeenCalledWith({ text: "看图", images: [{ name: "截图.png", data: "cG5n" }] });
+});
+
+it("仅有剪贴板 items 时支持多图，移除一张后可只发图片", async () => {
+  dispose = mountApp(host);
+  const input = host.querySelector("textarea")!;
+  input.focus();
+  const images = [new File(["a"], "a.png", { type: "image/png" }), new File(["b"], "b.jpg", { type: "image/jpeg" })];
+  expect(paste(input, [], images)).toBe(true);
+  await vi.waitFor(() => expect(host.querySelectorAll('button[aria-label="移除"]')).toHaveLength(2));
+  await click("移除");
+  await click("发送");
+  expect(rpc.startTurn).toHaveBeenCalledWith({ text: "", images: [{ name: "b.jpg", data: "Yg==" }] });
+});
+
+it("图片粘贴不抢搜索框和弹窗的焦点，纯文字仍走原生粘贴", async () => {
+  dispose = mountApp(host);
+  const image = new File(["png"], "截图.png", { type: "image/png" });
+  const search = host.querySelector<HTMLInputElement>('input[placeholder="搜索会话"]')!;
+  search.focus();
+  expect(paste(search, [image])).toBe(false);
+  expect(document.activeElement).toBe(search);
+  expect(paste(host.querySelector("textarea")!, [], [], "文字")).toBe(false);
+  await click("设置");
+  expect(paste(document.body, [image])).toBe(false);
+  await click("关闭设置");
+  expect(paste(document.body, [new File(["svg"], "a.svg", { type: "image/svg+xml" })])).toBe(true);
+  expect(host.textContent).toContain("不支持这种图片格式");
+});
+
 it("启动提示收进工作区，调整设置不会丢失草稿或触发请求", async () => {
   dispose = mountApp(host);
   await click("了解项目");

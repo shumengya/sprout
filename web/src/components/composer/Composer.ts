@@ -55,7 +55,7 @@ export function composer(actions: Actions) {
     model, effort, el("span", s.spacer), stop, send)), suggestions);
 
   function checkSend() {
-    send.disabled = input.disabled || switching || pending || (!input.value.trim() && !draft.images.length);
+    send.disabled = input.disabled || switching || pending || !!draft.reading || (!input.value.trim() && !draft.images.length);
   }
   async function submit() {
     checkSend();
@@ -191,5 +191,5 @@ export function composer(actions: Actions) {
     if (input.value !== next.text) setText(next.text);
     media.render();
   }
-  return { root, setText, resize, update, useDraft };
+  return { root, setText, resize, update, useDraft, paste: media.paste };
 }

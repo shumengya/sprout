@@ -200,9 +200,15 @@ export function mountApp(host: HTMLElement) {
     if (state.requests[0]?.id !== prev.requests[0]?.id) syncRequest();
   }
   syncControls();
+  function paste(e: ClipboardEvent) {
+    if (ui.main.inert || !box.root.isConnected || ui.root.querySelector("dialog")) return;
+    box.paste(e);
+  }
+  document.addEventListener("paste", paste);
   const disconnect = connectEvents(dispatch);
   return () => {
     disconnect();
+    document.removeEventListener("paste", paste);
     system.removeEventListener("change", apply);
     views.dispose();
     ui.dispose();
