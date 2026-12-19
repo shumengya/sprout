@@ -159,6 +159,26 @@ export interface Tree {
   nodes: TreeNode[];
 }
 
+export interface ModelParams {
+  contextWindow?: number;
+  maxOutput?: number;
+  tools?: boolean;
+  vision?: boolean;
+  maxTokensParam?: string;
+}
+export interface ProviderConfig {
+  name: string;
+  protocol: string;
+  baseUrl: string;
+  revision: string;
+}
+export interface ProviderSettings extends ProviderConfig {
+  hasKey: boolean;
+  usesEnv: boolean;
+  locked: Record<string, string>;
+  models: Record<string, ModelParams>;
+}
+
 export interface ModelInfo {
   ref: string;
   provider: string;

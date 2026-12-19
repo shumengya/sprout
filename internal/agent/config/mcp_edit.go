@@ -87,7 +87,8 @@ func editJSONC(path, what string, seed []byte, edit func(text []byte, v *hujson.
 		return fmt.Errorf("读取 %s 失败: %w", what, err)
 	}
 	// 记事本等编辑器可能写入 BOM；偏移量与编辑器里的位置对齐前先分开，写回时原样带上。
-	bom, body := splitBOM(raw)
+	// 修改语法树或拼回 BOM 时可能复用原缓冲区，回滚必须保留独立原文。
+	bom, body := splitBOM(bytes.Clone(raw))
 	v, err := hujson.Parse(body)
 	if err != nil {
 		return fmt.Errorf("解析 %s 失败: %w", what, err)

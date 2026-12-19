@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -39,6 +40,7 @@ func ModelsDevCachePath(dataDir string) string { return joinDataDir(dataDir, mod
 
 // ModelSpec 是一个模型从 models.dev 查到的规格。价格单位是美元 / 百万 token；0 表示该项目录里没有。
 type ModelSpec struct {
+	Tools, Vision *bool
 	ContextWindow int
 	MaxOutput     int
 	InputPrice    float64 // 没命中缓存的输入
@@ -47,7 +49,7 @@ type ModelSpec struct {
 	CacheWrite    float64
 }
 
-// modelsDevFile 是 api.json 里用到的部分。其余字段（描述、模态、状态）不需要，丢弃。
+// modelsDevFile 是 api.json 里用到的部分。其余字段（描述、状态）不需要，丢弃。
 type modelsDevFile struct {
 	Providers map[string]modelsDevProvider `json:"-"`
 }
@@ -58,6 +60,10 @@ type modelsDevProvider struct {
 }
 
 type modelsDevModel struct {
+	ToolCall   *bool `json:"tool_call"`
+	Modalities struct {
+		Input []string `json:"input"`
+	} `json:"modalities"`
 	Limit struct {
 		Context int `json:"context"`
 		Output  int `json:"output"`
@@ -76,7 +82,13 @@ func (f *modelsDevFile) UnmarshalJSON(b []byte) error {
 }
 
 func (m modelsDevModel) spec() ModelSpec {
+	var vision *bool
+	if m.Modalities.Input != nil {
+		v := slices.Contains(m.Modalities.Input, "image")
+		vision = &v
+	}
 	return ModelSpec{
+		Tools: m.ToolCall, Vision: vision,
 		ContextWindow: m.Limit.Context,
 		MaxOutput:     m.Limit.Output,
 		InputPrice:    m.Cost.Input,

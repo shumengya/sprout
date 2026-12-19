@@ -19,6 +19,7 @@ vi.mock("./api/rpc", () => ({ rpc: {
   workspaceFolders: vi.fn(),
   newSession: vi.fn(async () => ({})),
   models: vi.fn(async () => ({ models: [{ ref: "test/model", provider: "test", model: "model", current: true, contextWindow: 10000 }] })),
+  modelProvider: vi.fn(), discoverModels: vi.fn(), saveModels: vi.fn(async () => ({ notice: "已保存模型" })),
   switchModel: vi.fn(async () => ({ notice: "已切换" })),
   settings: vi.fn(),
   setEnabled: vi.fn(async () => ({ notice: "已保存" })),
@@ -192,6 +193,63 @@ it("模型按供应商分组，筛选和搜索组合后用完整引用切换同�
   expect(matches).toHaveLength(1);
   (matches[0] as HTMLButtonElement).click();
   expect(rpc.switchModel).toHaveBeenCalledWith("two/a");
+});
+
+it("拉取模型不回传旧密钥，保留已有参数和锁定项，批量操作只影响筛选结果", async () => {
+  const connection = { name: "test", baseUrl: "https://example.test/v1", protocol: "openai-chat", revision: "1" };
+  vi.mocked(rpc.modelProvider).mockResolvedValueOnce({ ...connection, usesEnv: false, hasKey: true,
+    locked: { model: "当前模型" }, models: { model: { contextWindow: 999 }, local: {} } });
+  vi.mocked(rpc.discoverModels).mockResolvedValueOnce({ models: {
+    model: { contextWindow: 123, vision: true }, "group/a": { maxOutput: 4096 }, "group/b": {}, unselected: {},
+  } });
+  dispose = mountApp(host);
+  await click("切换模型");
+  await click("拉取 test 的模型");
+  await vi.waitFor(() => expect(host.textContent).toContain("拉取到 4 个模型"));
+  expect(rpc.discoverModels).toHaveBeenCalledWith(connection);
+  const dialog = host.querySelector("dialog dialog")!;
+  expect(dialog.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe("");
+  expect(dialog.querySelector<HTMLInputElement>('input[aria-label="model"]')!.disabled).toBe(true);
+  await click("model 参数");
+  expect(dialog.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe("999");
+  await click("采用拉取值");
+  expect(dialog.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe("123");
+  const search = dialog.querySelector<HTMLInputElement>('input[type="search"]')!;
+  search.value = "group";
+  search.dispatchEvent(new Event("input"));
+  await click("全选");
+  expect(dialog.textContent).toContain("已选 4 / 共 5");
+  await click("全不选");
+  expect(dialog.textContent).toContain("已选 2 / 共 5");
+  dialog.querySelector<HTMLInputElement>('input[aria-label="group/a"]')!.click();
+  await click("group/a 参数");
+  const field = dialog.querySelector<HTMLInputElement>('input[type="number"]')!;
+  field.value = "128000";
+  field.dispatchEvent(new Event("input"));
+  await click("应用");
+  expect(rpc.saveModels).toHaveBeenCalledWith({ ...connection, models: {
+    model: { contextWindow: 123, vision: true }, local: {}, "group/a": { maxOutput: 4096, contextWindow: 128000 },
+  } });
+  expect(rpc.models).toHaveBeenCalledTimes(2);
+});
+
+it("新供应商拉取失败仍能手动添加，取消不会写入", async () => {
+  vi.mocked(rpc.discoverModels).mockRejectedValueOnce(new Error("HTTP 404"));
+  dispose = mountApp(host);
+  await click("切换模型");
+  await click("添加供应商");
+  const dialog = host.querySelector("dialog dialog")!;
+  dialog.querySelector<HTMLInputElement>('input[placeholder="例如 my-api"]')!.value = "new";
+  dialog.querySelector<HTMLInputElement>('input[type="url"]')!.value = "https://example.test/v1";
+  dialog.querySelector<HTMLInputElement>('input[type="password"]')!.value = "dummy";
+  Array.from(dialog.querySelectorAll("button")).find(b => b.textContent === "拉取模型")!.click();
+  await vi.waitFor(() => expect(dialog.textContent).toContain("HTTP 404"));
+  await click("手动添加");
+  dialog.querySelector<HTMLInputElement>('input[placeholder="输入模型 ID"]')!.value = "org/m";
+  await click("添加");
+  expect(dialog.textContent).toContain("已选 1 / 共 1");
+  await click("取消");
+  expect(rpc.saveModels).not.toHaveBeenCalled();
 });
 
 it("扩展设置按需加载，开关写回后刷新；Hooks 和 AGENTS.md 只读、正文按纯文本显示", async () => {

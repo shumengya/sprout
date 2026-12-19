@@ -3,7 +3,9 @@ import { button, el } from "../../lib/dom";
 import { fmtTokens } from "../../lib/format";
 import type { Info, EffortList, ModelInfo } from "../../protocol/types";
 import { icon } from "../icons";
+import { modelPicker } from "./ModelPicker";
 import s from "./Settings.module.css";
+import p from "./ModelPicker.module.css";
 
 export function modelSettings(section: HTMLElement) {
   const note = (text: string) => el("p", s.note, text);
@@ -13,12 +15,24 @@ export function modelSettings(section: HTMLElement) {
   search.type = "search";
   search.placeholder = "搜索模型或供应商";
   const collapsed = new Set<string>();
-  section.append(note("更改会保存到 settings.jsonc，并同步到当前服务的所有标签页。"), status,
+  const add = button(p.action, () => openPicker(), icon("Plus"), "添加供应商");
+  section.append(el("div", p.heading, note("选择会同步到当前服务的所有标签页。"), add), status,
     el("h3", "", "思考程度"), levels, el("h3", "", "切换模型"),
     el("div", s.filters, el("label", s.search, icon("Search"), search), provider), list);
   let info: Info | null, busy = false, pending = false;
   let models: ModelInfo[] | undefined, effort: EffortList | undefined;
-  let version = 0;
+  let version = 0, savedProvider = "";
+  function openPicker(name?: string, discover = false) {
+    modelPicker(section, name, discover, (saved, notice) => {
+      status.role = "status";
+      status.className = s.note;
+      status.textContent = notice;
+      search.value = "";
+      collapsed.delete(saved);
+      savedProvider = saved;
+      sync(info, busy, true);
+    });
+  }
   function fail(e: Error) {
     status.role = "alert";
     status.className = s.error;
@@ -36,6 +50,7 @@ export function modelSettings(section: HTMLElement) {
     finally { pending = false; render(); }
   }
   function render() {
+    add.disabled = pending || busy;
     levels.replaceChildren();
     if (effort?.unsupported) levels.append(note(effort.unsupported));
     else for (const level of effort?.levels ?? []) {
@@ -78,12 +93,17 @@ export function modelSettings(section: HTMLElement) {
         if (m.current) btn.append(icon("Check", 18));
         group.append(btn);
       }
-      list.append(group);
+      const edit = button(p.action, () => openPicker(name), "管理");
+      const pull = button(p.action, () => openPicker(name, true), icon("Refresh", 14), "拉取模型");
+      edit.ariaLabel = `管理 ${name}`;
+      pull.ariaLabel = `拉取 ${name} 的模型`;
+      edit.disabled = pull.disabled = pending || busy;
+      list.append(el("div", p.group, group, el("div", p.actions, edit, pull)));
     }
   }
   search.oninput = provider.onchange = renderList;
-  return (next: Info | null, running: boolean) => {
-    const reload = !version || info?.model !== next?.model;
+  function sync(next: Info | null, running: boolean, force = false) {
+    const reload = force || !version || info !== next;
     info = next;
     busy = running;
     if (reload) {
@@ -93,7 +113,8 @@ export function modelSettings(section: HTMLElement) {
       rpc.models().then(r => {
         if (id !== version) return;
         models = r.models;
-        const prev = provider.value, names = new Set(models.map(m => m.provider));
+        const prev = savedProvider || provider.value, names = new Set(models.map(m => m.provider));
+        savedProvider = "";
         provider.replaceChildren(new Option(`全部供应商 · ${models.length}`, ""), ...Array.from(names, name => new Option(name, name)));
         if (names.has(prev)) provider.value = prev;
         render();
@@ -101,5 +122,6 @@ export function modelSettings(section: HTMLElement) {
       rpc.efforts().then(r => { if (id === version) { effort = r; render(); } }, reject);
     }
     render();
-  };
+  }
+  return sync;
 }

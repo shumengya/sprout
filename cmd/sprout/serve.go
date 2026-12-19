@@ -258,6 +258,7 @@ func newConversationServer(ap *app, stdout io.Writer, history []event.Event) (*r
 func (b *rpcBackend) bind(ap *app) {
 	b.a, b.mcpApplied = ap, false
 	srv := b.srv
+	srv.Catalog = modelCatalog{ap}
 	srv.Archives = sessionStore{ap}
 	srv.Titler = titler{ap}
 	srv.Tidier = tidier{ap}

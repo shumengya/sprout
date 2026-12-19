@@ -126,6 +126,18 @@ func (a *app) useModel(sel config.Selection, key string, strip bool) (oldEffort 
 		return oldEffort, 0, err
 	}
 
+	if a.ag == nil {
+		a.enable(key, reg, a.env, a.log)
+		if a.ag == nil {
+			restore()
+			return oldEffort, 0, fmt.Errorf("%s", a.disabled)
+		}
+		a.mu.Lock()
+		a.key = key
+		a.mu.Unlock()
+		a.reg, a.disabled = reg, ""
+		return oldEffort, 0, nil
+	}
 	history, summary := a.ag.History(), a.ag.Summary()
 	if strip {
 		for i := range history {

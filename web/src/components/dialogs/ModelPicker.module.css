@@ -1,0 +1,78 @@
+.heading, .row, .summary, .footer, .actions, .action, .summary label, .item .row label, .search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.heading, .summary { justify-content: space-between; flex-wrap: wrap; }
+.heading p { margin: 0; }
+.group { position: relative; }
+.group summary { padding-right: 154px; overflow-wrap: anywhere; }
+.actions { position: absolute; right: 0; top: 9px; gap: 2px; }
+.group .action, .heading .action, .picker .action {
+  color: var(--accent);
+  padding: 5px 9px;
+  font-size: 13px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.heading .action, .actions .action:last-child, .fields + .row > .action:last-child { background: var(--accent-soft); }
+.picker {
+  width: min(690px, 95vw);
+  max-width: none;
+  max-height: 92dvh;
+  padding: 24px 26px 20px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+  overflow: auto;
+}
+.picker::backdrop { background: var(--scrim); }
+.picker .row h2 { display: block; margin: 0 auto 0 0; font-size: 20px; }
+.picker > .row button { display: grid; place-items: center; width: 28px; height: 28px; color: var(--text-muted); }
+.picker > p, .summary, .status, .empty { color: var(--text-muted); font-size: 13px; }
+.picker > p { margin: 3px 0 14px; }
+.fields, .parameters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.fields { padding-bottom: 16px; border-bottom: 1px solid var(--border-soft); }
+.fields label, .parameters label { display: grid; gap: 4px; min-width: 0; font-size: 13px; }
+.picker input:not([type="checkbox"]), .picker select, .picker .search {
+  min-width: 0; width: 100%; border-radius: 5px; border: 1px solid var(--border);
+  background: var(--bg-elev); padding: 6px 9px; height: 36px;
+}
+.picker input:focus, .picker select:focus, .picker .search:focus-within { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.picker input:read-only { color: var(--text-muted); }
+.picker .search input[type="search"] { padding: 0; border: 0; outline: none; background: none; height: auto; }
+.search { color: var(--text-muted); }
+.search input { color: var(--text); }
+.controls > .row { margin-top: 12px; }
+.controls > .row strong { font-weight: 500; font-size: 16px; margin-right: auto; }
+.summary { margin: 8px 0; }
+.picker input[type="checkbox"] { cursor: pointer; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); flex: none; }
+.list { overflow: auto; height: clamp(152px, calc(92dvh - 490px), 300px); border: 1px solid var(--border); border-radius: 6px; background: var(--bg-elev); }
+.empty { text-align: center; padding: 48px 14px; }
+.item + .item { border-top: 1px solid var(--border-soft); }
+.item .row { padding: 5px 6px 5px 13px; }
+.item .row:hover { background: var(--bg-hover); }
+.item .row label { flex: 1; min-width: 0; padding: 5px 0; gap: 10px; cursor: pointer; overflow-wrap: anywhere; }
+.item small { color: var(--text-muted); font-size: 12px; max-width: 44%; text-align: right; }
+.item .action[aria-expanded="true"] svg { transform: rotate(90deg); }
+.parameters { padding: 10px 14px 14px; background: var(--bg-panel); grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wide { grid-column: span 2; }
+.status { margin-top: 8px; overflow-wrap: anywhere; }
+.status:empty { margin: 0; }
+.error { color: var(--error); }
+.footer { margin-top: 16px; justify-content: flex-end; }
+.picker .cancel, .picker .primary { padding: 6px 18px; border: 1px solid var(--border); }
+.picker .primary, .picker .primary:hover:not(:disabled) { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
+@media (max-width: 680px) {
+  .picker { padding: 16px; }
+  .parameters { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .item .row { flex-wrap: wrap; gap: 2px; }
+  .item small { order: 1; width: 100%; max-width: none; padding-left: 26px; text-align: left; }
+  .group summary { padding-right: 123px; }
+  .group .action, .picker .action { padding-inline: 6px; }
+  .actions .action svg { display: none; }
+  .picker input, .picker select { font-size: 16px; }
+}

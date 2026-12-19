@@ -112,6 +112,7 @@ type Info struct {
 
 // Server 在一对读写流上服务一个客户端。同一时刻最多一轮在进行，进行中再 turn/start 返回 busy。
 type Server struct {
+	Catalog    ModelCatalog
 	PickFolder func(string, <-chan struct{}) (string, error)
 	picking    atomic.Bool
 	Archives   interface {
@@ -373,6 +374,8 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return s.deleteSession(params)
 	case "session/compact":
 		return s.compact(id, params)
+	case "model/provider", "model/discover", "model/save":
+		return s.modelCatalog(id, method, params)
 	case "model/list":
 		return s.listModels()
 	case "context/get", "context/set":

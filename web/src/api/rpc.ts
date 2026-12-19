@@ -1,4 +1,4 @@
-import type { ContextReport, MemoryScope, ReloadKind, CronMethod, CronRequest, CronResult, WorkflowInfo, WorkflowKind, EffortList, ModelInfo, RuntimeSettings, SessionInfo, SettingChange, Tree } from "../protocol/types";
+import type { ContextReport, MemoryScope, ReloadKind, CronMethod, CronRequest, CronResult, WorkflowInfo, WorkflowKind, EffortList, ModelInfo, ModelParams, ProviderConfig, ProviderSettings, RuntimeSettings, SessionInfo, SettingChange, Tree } from "../protocol/types";
 
 export class RpcError extends Error {
   constructor(
@@ -104,6 +104,9 @@ export const rpc = {
   remove: (path: string) => call<object>("session/delete", { path }),
   compact: (focus: string, keepLast: boolean) =>
     call<{ tokensBefore: number; tokensAfter: number; dropped: number }>("session/compact", { focus, keepLast }),
+  modelProvider: (name: string) => call<ProviderSettings>("model/provider", { name }),
+  discoverModels: (params: ProviderConfig & { apiKey?: string }) => call<{ models: Record<string, ModelParams> }>("model/discover", params),
+  saveModels: (params: ProviderConfig & { apiKey?: string; models: Record<string, ModelParams> }) => call<{ notice: string }>("model/save", params),
   models: () => call<{ models: ModelInfo[] }>("model/list"),
   settings: () => call<RuntimeSettings>("settings/list"),
   setEnabled: (change: SettingChange) => call<{ notice: string }>("settings/set", change),
