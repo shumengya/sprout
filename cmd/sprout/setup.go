@@ -47,11 +47,13 @@ type env struct {
 	// interactive 表示当前界面能向用户要输入（TUI）。为 false 时握手不声明 elicitation 与 sampling。
 	interactive bool
 	// remote 表示输入请求要转给 RPC 客户端（sprout serve），而不是终端界面。
-	remote bool
+	remote           bool
+	workspaceChanged func(string)
 }
 
 // app 是装配好的运行时。ag 为 nil 表示当前不能对话，原因在 disabled 里。
 type app struct {
+	closeOnce   sync.Once
 	memories    []memory.Scope
 	dataDir     string
 	cwd         string
@@ -105,7 +107,9 @@ type app struct {
 	modelsLoaded, modelsSeen fileStamp
 }
 
-func (a *app) close() {
+func (a *app) close() { a.closeOnce.Do(a.release) }
+
+func (a *app) release() {
 	if a.input != nil {
 		a.input.close() // 之后到达的输入请求直接失败，不再等一个已经退出的界面
 	}
@@ -143,6 +147,11 @@ func (a *app) remember() {
 // 配置文件缺失/语法错误/校验失败是致命的，返回 error；
 // 缺少 API Key 不是：界面照常启动并显示配置提示，只是不发起请求（app.disabled 非空）。
 func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
+	return loadApp(dataDir, e, log, nil)
+}
+
+// 切换项目时保留当前模型与档位，不重复执行启动时的会话清理。
+func loadApp(dataDir string, e env, log *slog.Logger, previous *app) (*app, error) {
 	if log == nil { // 测试和部分调用方不传日志；之后各处直接用 a.log，不再逐个判空
 		log = slog.New(slog.DiscardHandler)
 	}
@@ -244,6 +253,12 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 	}
 	restored := false
 	switch {
+	case previous != nil:
+		sel, err = cfg.Select(previous.sel.Ref())
+		if err != nil {
+			return nil, err
+		}
+		restored, saved.Effort, e.effort = true, previous.effort, ""
 	case stateErr != nil && !config.IsSettingsMissing(stateErr):
 		stateProblems = append(stateProblems, fmt.Sprintf("无法读取上次的选择记录，已使用默认模型：%v", stateErr))
 	case stateErr == nil && saved.Model != "":
@@ -264,7 +279,7 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 	// 自动清理旧会话：默认关闭，settings.jsonc 的 cleanupPeriodDays 打开。在启动时、还没有会话文件被打开时做；
 	// 随后 -c 找“最近的会话”时自然找不到已经删掉的。
 	var cleanNotices []string
-	if days := saved.CleanupPeriodDays; stateErr == nil && days > 0 {
+	if days := saved.CleanupPeriodDays; previous == nil && stateErr == nil && days > 0 {
 		removed, err := session.CleanOlder(config.SessionsDir(dataDir), e.now().AddDate(0, 0, -days), "", false)
 		if err != nil {
 			log.Warn("清理旧会话失败", "error", err.Error())
@@ -319,6 +334,7 @@ func buildApp(dataDir string, e env, log *slog.Logger) (*app, error) {
 	}
 	reg, err := a.registerTools(shells, e)
 	if err != nil {
+		a.close()
 		return nil, err
 	}
 

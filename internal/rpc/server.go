@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -30,7 +31,7 @@ type Backend interface {
 	// 返回要告知客户端的提示。
 	Prepare() []string
 	Run(ctx context.Context, in agent.Input, sink event.Sink) error
-	NewSession() error
+	NewSession(cwd string) error
 	// ListSessions 列出当前工作目录（all 为 true 时是全部目录）的会话，最近使用的在前。
 	ListSessions(all bool) ([]SessionInfo, error)
 	// ResumeSession 按选择器恢复会话：latest、ListSessions(false) 里的序号、ID 前缀或会话文件路径。
@@ -415,16 +416,31 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		}
 		return map[string]bool{"cancelled": cancel != nil}, nil, nil
 	case "session/new":
-		if s.busy() {
+		var p struct {
+			Cwd string `json:"cwd"`
+		}
+		if err := decodeParams(params, &p); err != nil {
+			return nil, nil, err
+		}
+		if p.Cwd != "" && !filepath.IsAbs(p.Cwd) {
+			return nil, nil, errorf(CodeInvalidParams, "工作目录必须是绝对路径")
+		}
+		if s.busy() || s.queueLen() != 0 {
 			return nil, nil, errBusy()
 		}
 		if !s.b.Info().Available {
 			return nil, nil, errorf(CodeUnavailable, "%s", s.b.Info().Disabled)
 		}
-		if err := s.b.NewSession(); err != nil {
+		if err := s.b.NewSession(p.Cwd); err != nil {
 			return nil, nil, errorf(CodeInternal, "新建会话失败: %v", err)
 		}
 		s.RestoreState(nil)
+		if p.Cwd != "" {
+			info := s.b.Info()
+			info.ProtocolVersion = ProtocolVersion
+			info.Cost = s.cost.String()
+			return map[string]any{"info": info}, nil, nil
+		}
 		return struct{}{}, nil, nil
 	case "shutdown":
 		return struct{}{}, nil, nil

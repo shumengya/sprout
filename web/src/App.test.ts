@@ -313,12 +313,14 @@ it("会话树改问在分支快照后填入原问题，新建会话清空草稿"
   dispatch({ type: "snapshot", snap, now: 2 });
   expect(input.value).toBe("原问题");
   await click("新会话");
+  await click("选择 /project");
   expect(input.value).toBe("");
   input.value = "新会话草稿";
   input.dispatchEvent(new Event("input"));
   dispatch({ type: "snapshot", snap: snapshot, now: 3 });
   expect(input.value).toBe("新会话草稿");
   await click("新会话");
+  await click("选择 /project");
   dispatch({ type: "snapshot", snap: snapshot, now: 4 });
   expect(input.value).toBe("");
 });
@@ -462,4 +464,43 @@ it("批量标题不作为聊天发送，结束时刷新会话", async () => {
   expect(host.textContent).toContain("生成标题 2/3");
   dispatch({ type: "chore", name: "" });
   expect(rpc.listSessions).toHaveBeenCalledTimes(2);
+});
+
+it("新会话先选择工作区，可搜索历史目录、关闭或从组头直接新建", async () => {
+  vi.mocked(rpc.listSessions).mockResolvedValueOnce({ sessions: [{ path: "A", id: "A", cwd: "/work/sprout", name: "", prompt: "任务",
+    provider: "p", model: "m", turns: 1, current: false, updated: "2026-12-19T01:00:00Z" }] });
+  dispose = mountApp(host);
+  await click("了解项目");
+  const draft = host.querySelector("textarea")!.value;
+  await click("新会话");
+  expect(rpc.newSession).not.toHaveBeenCalled();
+  const input = host.querySelector<HTMLInputElement>("dialog input")!;
+  input.value = "sprout";
+  input.dispatchEvent(new Event("input"));
+  expect(host.querySelector("dialog")?.textContent).not.toContain("/project");
+  await click("关闭工作区选择");
+  expect(host.querySelector("textarea")!.value).toBe(draft);
+  await click("新会话");
+  await click("选择 /work/sprout");
+  expect(rpc.newSession).toHaveBeenCalledWith("/work/sprout");
+  dispatch({ type: "snapshot", snap: { ...snapshot, info: { ...info, cwd: "/work/sprout" } }, now: 1 });
+  expect(host.querySelector("header")?.textContent).toContain("sprout");
+  await click("在 /work/sprout 新建会话");
+  expect(rpc.newSession).toHaveBeenCalledTimes(2);
+});
+
+it("可粘贴含空格的工作目录，切换失败时保留原来的草稿和工作区", async () => {
+  dispose = mountApp(host);
+  await click("了解项目");
+  const draft = host.querySelector("textarea")!.value;
+  vi.mocked(rpc.newSession).mockRejectedValueOnce(new Error("目录不存在"));
+  await click("新会话");
+  const input = host.querySelector<HTMLInputElement>("dialog input")!;
+  input.value = "D:\\新 项目";
+  input.dispatchEvent(new Event("input"));
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(rpc.newSession).toHaveBeenCalledWith(input.value);
+  await vi.waitFor(() => expect(host.textContent).toContain("目录不存在"));
+  expect(host.querySelector("header")?.textContent).toContain("project");
+  expect(host.querySelector("textarea")!.value).toBe(draft);
 });

@@ -6,7 +6,7 @@ import { groupSessions, shortAge, type SessionGroup } from "./groups";
 import s from "./Sidebar.module.css";
 
 interface Actions {
-  create: () => void;
+  create: (cwd: string) => void;
   resume: (path: string, title: string) => void;
   current: (path: string) => void;
   forget: (path: string) => void;
@@ -29,7 +29,8 @@ export function sessions(actions: Actions) {
   const root = el("div", s.body, el("label", s.search, icon("Search"), search), list);
   let items: SessionInfo[] = [], groups: SessionGroup[] = [];
   let active = "", cwd = "", busy = false, generation = 0;
-  let archived = false;
+  let archived = false, switching = false;
+  let recent: SessionInfo[] = [];
   let open = loadOpen();
   const rows = new Map<string, HTMLDivElement>();
   function load() {
@@ -37,6 +38,7 @@ export function sessions(actions: Actions) {
     rpc.listSessions(true, archived).then(result => {
       if (generation !== id) return;
       items = result.sessions;
+      if (!archived) recent = items;
       const current = items.find(x => x.current);
       if (current) actions.current(current.path);
       groups = groupSessions(items, cwd);
@@ -113,12 +115,13 @@ export function sessions(actions: Actions) {
       group.ariaExpanded = String(expanded);
       const head = el("div", s.groupHead, group);
       head.title = g.cwd;
-      if (g.current && !archived) {
-        head.classList.add(s.groupCurrent);
-        const add = iconButton("在这个工作目录开始新会话", icon("Plus", 15), actions.create, s.groupAdd);
-        add.disabled = busy;
+      if (g.current && !archived) head.classList.add(s.groupCurrent);
+      else head.append(el("span", s.groupCount, String(matches.length)));
+      if (!archived && (g.current || g.sessions[0]?.cwd)) {
+        const add = iconButton(`在 ${g.cwd} 新建会话`, icon("Plus", 15), () => actions.create(g.cwd), s.groupAdd);
+        add.disabled = busy || switching;
         head.append(add);
-      } else head.append(el("span", s.groupCount, String(matches.length)));
+      }
       const block = el("div", s.group, head);
       if (expanded && !matches.length) block.append(el("div", s.groupEmpty, archived ? "没有归档会话" : "还没有会话"));
       if (expanded) for (const x of matches) block.append(sessionRow(x));
@@ -128,18 +131,24 @@ export function sessions(actions: Actions) {
     list.replaceChildren(fragment);
   }
   search.oninput = render;
-  function update(dir: string, path: string, disabled: boolean, reload: boolean) {
+  function update(dir: string, path: string, disabled: boolean, reload: boolean, pending: boolean) {
     if (dir !== cwd) {
+      const changed = !!cwd;
       cwd = dir;
       groups = groupSessions(items, dir);
+      if (changed) {
+        const current = groups.find(g => g.current);
+        if (current) open?.add(current.key);
+        search.value = "";
+      }
       render();
     }
     const prev = active;
     active = path;
-    if (busy !== disabled) {
+    if (busy !== disabled || switching !== pending) {
       busy = disabled;
-      const add = list.querySelector<HTMLButtonElement>(`.${s.groupAdd}`);
-      if (add) add.disabled = busy;
+      switching = pending;
+      for (const add of list.querySelectorAll<HTMLButtonElement>(`.${s.groupAdd}`)) add.disabled = busy || switching;
       for (const [key, row] of rows) updateRow(row, active === key);
     } else if (prev !== path) {
       const old = rows.get(prev), next = rows.get(path);
@@ -158,5 +167,8 @@ export function sessions(actions: Actions) {
     list.replaceChildren();
     load();
   }
-  return { root, update, showArchive, load };
+  function workspaces() {
+    return groupSessions(recent.filter(x => x.cwd), cwd).sort((a, b) => Number(b.current) - Number(a.current));
+  }
+  return { root, update, showArchive, load, workspaces };
 }

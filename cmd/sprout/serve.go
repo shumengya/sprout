@@ -6,10 +6,12 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"time"
 
 	"github.com/shumengya/sprout/internal/agent"
 	"github.com/shumengya/sprout/internal/agent/event"
+	"github.com/shumengya/sprout/internal/agent/platform"
 	"github.com/shumengya/sprout/internal/agent/session"
 	"github.com/shumengya/sprout/internal/cli"
 	"github.com/shumengya/sprout/internal/rpc"
@@ -18,6 +20,7 @@ import (
 // rpcBackend 把 app 适配成 rpc.Backend。rpc.Server 保证除 Run 外的方法都在空闲时调用，
 // 所以这里可以直接改 app.ag（applyMCP、newSession 都要求没有 Run 在进行）。
 type rpcBackend struct {
+	srv        *rpc.Server
 	a          *app
 	mcpApplied bool // 后台连接结束后接入过一次
 }
@@ -73,7 +76,33 @@ func (b *rpcBackend) Run(ctx context.Context, in agent.Input, sink event.Sink) e
 	return b.a.ag.Run(ctx, in, sink)
 }
 
-func (b *rpcBackend) NewSession() error { return b.a.newSession() }
+func (b *rpcBackend) NewSession(cwd string) error {
+	old := b.a
+	if cwd == "" || platform.SamePath(cwd, old.cwd) {
+		return old.newSession()
+	}
+	cwd = filepath.Clean(cwd)
+	if st, err := os.Stat(cwd); err != nil || !st.IsDir() {
+		return fmt.Errorf("工作目录不存在或不可访问：%s", cwd)
+	}
+	// 不改变进程工作目录。新项目装配成功后再释放旧会话和项目连接。
+	e := old.env
+	e.cwd = cwd
+	next, err := loadApp(old.dataDir, e, old.log, old)
+	if err != nil {
+		return err
+	}
+	if next.ag == nil {
+		next.close()
+		return fmt.Errorf("%s", next.disabled)
+	}
+	old.close()
+	b.bind(next)
+	if e.workspaceChanged != nil {
+		e.workspaceChanged(cwd)
+	}
+	return nil
+}
 
 func (b *rpcBackend) ListSessions(all bool) ([]rpc.SessionInfo, error) {
 	return (sessionStore{b.a}).List(all)
@@ -210,15 +239,25 @@ func runServe(ap *app, resume string, stdin io.Reader, stdout, stderr io.Writer)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	srv := newConversationServer(ap, stdout, history)
+	srv, closeCurrent := newConversationServer(ap, stdout, history)
+	defer closeCurrent()
 	if err := srv.Serve(ctx, stdin, 5*time.Second); err != nil {
 		return cli.ExitCancelled
 	}
 	return cli.ExitOK
 }
 
-func newConversationServer(ap *app, stdout io.Writer, history []event.Event) *rpc.Server {
-	srv := rpc.NewServer(&rpcBackend{a: ap}, stdout, ap.log)
+func newConversationServer(ap *app, stdout io.Writer, history []event.Event) (*rpc.Server, func()) {
+	b := &rpcBackend{}
+	b.srv = rpc.NewServer(b, stdout, ap.log)
+	b.bind(ap)
+	b.srv.RestoreState(history)
+	return b.srv, func() { b.a.close() }
+}
+
+func (b *rpcBackend) bind(ap *app) {
+	b.a, b.mcpApplied = ap, false
+	srv := b.srv
 	srv.Archives = sessionStore{ap}
 	srv.Titler = titler{ap}
 	srv.Tidier = tidier{ap}
@@ -230,6 +269,4 @@ func newConversationServer(ap *app, stdout io.Writer, history []event.Event) *rp
 	if ap.input != nil {
 		ap.input.setForward(rpcForward(srv))
 	}
-	srv.RestoreState(history)
-	return srv
 }

@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -160,6 +162,74 @@ func TestWebEndToEnd(t *testing.T) {
 		t.Errorf("回答 = %q", answer.String())
 	}
 
+	// 项目切换失败不影响当前会话，成功后的首份快照就要带上新目录。
+	create := func(cwd string) map[string]any {
+		path, _ := json.Marshal(cwd)
+		return post(`{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":` + string(path) + `}}`)
+	}
+	project := t.TempDir()
+	for _, invalid := range []string{"relative", filepath.Join(project, "missing"), config.ModelsPath(dir)} {
+		if r := create(invalid); r["error"] == nil {
+			t.Fatalf("不应接受 %q: %v", invalid, r)
+		}
+	}
+	if r := post(`{"jsonrpc":"2.0","id":3,"method":"session/current"}`); !strings.Contains(fmt.Sprint(r), "我叫小明") {
+		t.Fatal("切换失败后历史丢失")
+	}
+	if err := os.WriteFile(filepath.Join(project, "AGENTS.md"), []byte("仅新项目可见的指令"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if r := create(project); r["error"] != nil {
+		t.Fatal(r)
+	}
+	for {
+		select {
+		case data := <-events:
+			var snap struct {
+				Info struct {
+					Cwd string `json:"cwd"`
+				} `json:"info"`
+				History []any `json:"history"`
+			}
+			if json.Unmarshal([]byte(data), &snap) != nil || snap.History == nil {
+				continue
+			}
+			if snap.Info.Cwd != project || len(snap.History) != 0 {
+				t.Fatalf("工作区快照错误: %s", data)
+			}
+		case <-deadline:
+			t.Fatal("没有收到工作区快照")
+		}
+		break
+	}
+	if r := post(`{"jsonrpc":"2.0","id":4,"method":"turn/start","params":{"text":"项目检查"}}`); r["error"] != nil {
+		t.Fatal(r)
+	}
+	for {
+		select {
+		case data := <-events:
+			if !strings.Contains(data, "turn.finished") {
+				continue
+			}
+		case <-deadline:
+			t.Fatal("新项目对话超时")
+		}
+		break
+	}
+	srv.mu.Lock()
+	last := srv.bodies[len(srv.bodies)-1]
+	srv.mu.Unlock()
+	if !strings.Contains(last, "仅新项目可见的指令") || strings.Contains(last, "我叫小明") {
+		t.Fatal("没有隔离项目指令和对话历史")
+	}
+	if r := post(`{"jsonrpc":"2.0","id":5,"method":"session/list"}`); r["result"] == nil {
+		t.Fatal(r)
+	} else {
+		items := r["result"].(map[string]any)["sessions"].([]any)
+		if len(items) != 1 || items[0].(map[string]any)["cwd"] != project {
+			t.Fatal(items)
+		}
+	}
 	cancel()
 	select {
 	case c := <-code:

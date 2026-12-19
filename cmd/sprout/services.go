@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"sync/atomic"
 
 	"github.com/shumengya/sprout/internal/cron"
 	"github.com/shumengya/sprout/internal/rpc"
@@ -27,6 +28,7 @@ type serviceHost struct {
 	services map[string]*hostedService
 	cron     cron.Call
 	web      webRequest
+	webDir   atomic.Pointer[string] // RPC 切换项目时不能等持有管理锁的 stop。
 }
 
 type hostedService struct {
@@ -110,6 +112,9 @@ func (h *serviceHost) manage(method string, params json.RawMessage) (any, *rpc.E
 		status := daemonStatus{PID: os.Getpid(), Services: make(map[string]string)}
 		for name, s := range h.services {
 			status.Services[name] = s.detail
+			if name == "web" {
+				status.Services[name] += " · " + *h.webDir.Load()
+			}
 		}
 		return status, nil
 	case "web/start", "web/restart", "web/stop":

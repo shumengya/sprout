@@ -7,7 +7,7 @@ export interface SlashCommand {
 }
 
 export const slashCommands: SlashCommand[] = [
-  { name: "new", hint: "", desc: "开始新会话，旧会话仍可在侧栏找回" },
+  { name: "new", hint: "[工作区绝对路径]", desc: "在当前或指定工作区开始新会话" },
   { name: "goal", hint: "目标", desc: "自动推进目标，最多 10 轮；stop 停止" },
   { name: "plan", hint: "[任务]", desc: "只读调研和修订计划；run 查看并确认执行" },
   { name: "loop", hint: "间隔 任务", desc: "在当前会话重复执行，例如 5m 检查构建；stop 停止" },

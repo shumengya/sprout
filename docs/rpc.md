@@ -35,7 +35,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `subagent/send` | `{id, text}` | `{}`：将非空文本排入指定子代理，不打断当前工具 |
 | `subagent/cancel` | `{id}` | `{}`：请求取消指定后台子代理；结果仍发 `background.finished` |
 | `turn/cancel` | 无 | `{cancelled}`：有一轮在进行时为 true |
-| `session/new` | 无 | `{}`：开始空白会话，旧会话文件保留 |
+| `session/new` | `{cwd?}` | 开始空白会话，保留旧会话文件。省略目录返回 `{}`，指定目录返回 `{info}`（新工作区的运行时信息） |
 | `session/archive` / `session/unarchive` | `{path}` | `{}`：移入归档区或移回，连同图片、子代理记录和完整输出一起移动。当前会话不能归档 |
 | `session/title` | `{all?}` | `{notice, names, failed}`：给当前会话起标题；`all: true` 补齐当前目录未命名且有对话的会话，`names` 按路径给出新标题 |
 | `session/tidy` | 无 | `{notice, archived, failed}`：模型检查当前目录未命名、不超过三轮的非当前会话，将判定无用的会话归档 |
@@ -98,6 +98,8 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 `available` 为 false 时（缺 API Key 等）服务照常运行，`disabled` 是原因；此时 `turn/start` 与 `session/new` 返回 `-32002`。
 `initialize` 不要求先调用，可以随时调用以刷新信息。`capabilities` 声明客户端愿意回答哪几类服务端请求（见「服务端请求」），
 每次 `initialize` 都以最新一次为准，不带或格式不对都当作什么都不支持，不会让 `initialize` 失败。
+
+`session/new` 的 `cwd` 是服务端已有目录的绝对路径。空闲且没有排队输入时才能新建；不指定或与当前目录相同则沿用运行时。跨目录时保留模型和思考档位，重新加载项目指令、记忆、技能、工具、插件、Hooks 与 MCP，不改变进程工作目录。装配失败时原会话和工作区不变。切换成功后，新任务以所选目录为准，已有定时任务的目录不变。
 
 `session/list` 传 `archived: true` 时只列归档区，使用归档列表返回的 `path` 调 `session/unarchive`。归档、移回、生成标题和整理会话均在空闲时启动。`session/title`、`session/tidy` 和 `memory/organize` 完成后才返回响应；运行期间可用 `turn/cancel` 中止，已完成的更改不回滚。`failed` 为单项失败说明列表，无失败时可为 `null`。
 

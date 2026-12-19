@@ -68,7 +68,7 @@ func (f *fakeBackend) Run(ctx context.Context, in agent.Input, sink event.Sink) 
 	return nil
 }
 
-func (f *fakeBackend) NewSession() error {
+func (f *fakeBackend) NewSession(cwd string) error {
 	if f.disabled != "" {
 		return errors.New("不可用")
 	}

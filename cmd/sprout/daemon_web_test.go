@@ -91,8 +91,10 @@ func TestDaemonWebLifecycle(t *testing.T) {
 		t.Fatal("服务发现文件不得包含 Web 令牌")
 	}
 	base := "http://" + req.Addr
-	for _, method := range []string{"initialize", "serve/stop", "web/stop"} {
-		r, _ := http.NewRequest("POST", base+"/api/rpc", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"`+method+`"}`))
+	project := t.TempDir()
+	for _, method := range []string{"initialize", "serve/stop", "web/stop", "session/new"} {
+		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": map[string]string{"cwd": project}})
+		r, _ := http.NewRequest("POST", base+"/api/rpc", bytes.NewReader(body))
 		r.AddCookie(cookie)
 		r.Header.Set("Origin", base)
 		r.Header.Set("X-Sprout", "1")
@@ -114,13 +116,23 @@ func TestDaemonWebLifecycle(t *testing.T) {
 			if reply.Result.Cwd != cwd {
 				t.Fatalf("工作目录: %s", reply.Result.Cwd)
 			}
+		} else if method == "session/new" {
+			if reply.Error != nil {
+				t.Fatal(reply.Error)
+			}
 		} else if reply.Error == nil || reply.Error.Code != rpc.CodeMethodNotFound {
 			t.Fatalf("网页不应有管理权限: %s", method)
 		}
 	}
+	if code, out, _ := run("serve", "status", "--data-dir", dir); code != 0 || !strings.Contains(out, project) {
+		t.Fatalf("常驻服务没切换工作目录：%s", out)
+	}
 	var fresh webLaunch
 	if err := callDaemon(dir, "web/restart", nil, &fresh); err != nil || fresh.URL == info.URL || fresh.Addr != info.Addr || fresh.Open {
 		t.Fatalf("重启应沿用启动选项并轮换令牌: %v", err)
+	}
+	if code, out, _ := run("web", "status", "--data-dir", dir); code != 0 || !strings.Contains(out, project) {
+		t.Fatalf("重启没沿用新工作目录：%s", out)
 	}
 	resp, err = client.Get(info.URL)
 	if err != nil {

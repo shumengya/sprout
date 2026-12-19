@@ -84,6 +84,9 @@ func (h *serviceHost) manageWeb(method string, params json.RawMessage) (webLaunc
 			return webLaunch{}, errors.New("后台 WebUI 未运行，请先执行 sprout web start")
 		}
 		req = h.web
+		if cwd := *h.webDir.Load(); cwd != req.Cwd {
+			req.Cwd, req.Resume = cwd, ""
+		}
 	case "web/start":
 		if err := json.Unmarshal(params, &req); err != nil {
 			return webLaunch{}, err
@@ -99,7 +102,8 @@ func (h *serviceHost) manageWeb(method string, params json.RawMessage) (webLaunc
 	err := h.start("web", func(ctx context.Context) (string, func() error, error) {
 		// 不能切换进程工作目录：同一进程还在为其他项目调度任务。
 		ap, err := buildApp(h.dir, env{getenv: os.Getenv, cwd: req.Cwd, home: homeDir(), version: version,
-			now: time.Now, detect: platform.DetectShells, effort: req.Effort, interactive: true, remote: true}, h.log)
+			now: time.Now, detect: platform.DetectShells, effort: req.Effort, interactive: true, remote: true,
+			workspaceChanged: func(cwd string) { h.webDir.Store(&cwd) }}, h.log)
 		if err != nil {
 			return "", nil, err
 		}
@@ -109,7 +113,8 @@ func (h *serviceHost) manageWeb(method string, params json.RawMessage) (webLaunc
 			return "", nil, err
 		}
 		h.web, info = req, launch
-		return launch.Addr + " · " + req.Cwd, func() error {
+		h.webDir.Store(&req.Cwd)
+		return launch.Addr, func() error {
 			defer ap.close()
 			return run(ctx)
 		}, nil

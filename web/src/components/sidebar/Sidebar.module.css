@@ -33,6 +33,7 @@
   border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent);
 }
+.newBtn svg:last-child { transform: rotate(90deg); }
 .newBtn:disabled { opacity: .55; }
 .newBtn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .tabs { display: flex; gap: 3px; padding: 3px; margin: 0 14px 10px; background: var(--bg-inset); border-radius: var(--radius); }
@@ -119,12 +120,13 @@
 .groupCount {
   font-size: 11px;
   color: var(--text-faint);
-  padding: 0 11px;
+  padding: 0 4px;
 }
 .groupAdd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   width: 26px;
   height: 26px;
   margin-right: 3px;

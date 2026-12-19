@@ -217,7 +217,17 @@ func (b *bridge) handleResponse(line []byte, p probe) {
 			}
 		case "session/new":
 			// 新会话在首次提问前没有文件，立即发布空历史，避免下一轮已开始时取不到快照。
-			b.setHistory(json.RawMessage(`{"events":[]}`), true)
+			var result struct {
+				Info json.RawMessage `json:"info"`
+			}
+			_ = json.Unmarshal(p.Result, &result)
+			b.mu.Lock()
+			if len(result.Info) > 0 {
+				b.info = result.Info
+			}
+			b.history, b.live, b.sessionPath = json.RawMessage(`[]`), nil, ""
+			b.broadcastSnapshotLocked()
+			b.mu.Unlock()
 			go b.refreshInfo()
 		case "session/compact":
 			go b.refresh(true)

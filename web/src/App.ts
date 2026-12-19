@@ -6,6 +6,7 @@ import { taskDialogs } from "./components/dialogs/Tasks";
 import { requestDialog } from "./components/dialogs/RequestDialog";
 import { settings, type SettingsPage } from "./components/dialogs/Settings";
 import { shell } from "./components/Shell";
+import { workspacePicker } from "./components/dialogs/WorkspacePicker";
 import { sidebar } from "./components/sidebar/Sidebar";
 import { statusBar } from "./components/status/StatusBar";
 import { sessionViews } from "./components/transcript/Views";
@@ -15,6 +16,7 @@ import { initialState, reducer, type Action } from "./state/app";
 import { busyLabel } from "./state/transcript";
 
 interface Switch {
+  cwd?: string;
   path: string;
   title?: string;
   branch?: number;
@@ -39,9 +41,10 @@ export function mountApp(host: HTMLElement) {
   const tasks = taskDialogs(ui.root, ui.notify);
   const dialog = settings({ close() { dialog.hide(); settingsOpen = false; }, update: configure, changeTheme });
   const status = statusBar();
-  const create = () => changeSession({ path: "" });
+  const create = (cwd?: string) => changeSession({ path: "", cwd });
+  const picker = workspacePicker(ui.root, create);
   const side = sidebar({
-    create, resume: (path, title) => changeSession({ path, title }),
+    create, choose: () => picker.show(side.workspaces()), resume: (path, title) => changeSession({ path, title }),
     navigate: (branch, edit) => changeSession({ path: views.path, branch, edit }),
     current(path) { views.bind(path); syncSidebar(); },
     forget: path => views.forget(path), close: () => ui.drawer(false), collapse: () => configure({ collapsed: true }),
@@ -86,6 +89,7 @@ export function mountApp(host: HTMLElement) {
     request = undefined;
     ui.main.inert = ui.side.inert = state.requests.length > 0;
     if (state.requests.length) {
+      picker.close();
       tasks.close();
       if (settingsOpen) dialog.hide();
       request = requestDialog(state.requests[0], error);
@@ -100,6 +104,7 @@ export function mountApp(host: HTMLElement) {
       prefs.showUsage && !views.empty && !pending, t.usage, t.ctxTokens, state.info?.contextWindow ?? 0, t.speed, state.info?.cost);
   }
   function syncControls() {
+    if (busy() || pending) picker.close();
     views.switching = !!pending;
     ui.main.ariaBusy = String(!!pending);
     const loading = views.empty ? selected?.title : undefined;
@@ -137,7 +142,7 @@ export function mountApp(host: HTMLElement) {
   async function requestSwitch(target: Switch): Promise<boolean> {
     try {
       const result = target.branch !== undefined ? await rpc.navigate(target.branch)
-        : target.path ? await rpc.resume(target.path) : await rpc.newSession();
+        : target.path ? await rpc.resume(target.path) : await rpc.newSession(target.cwd);
       if ((selected?.path ?? views.path) === target.path && "notice" in result && typeof result.notice === "string"
         && (!result.notice.startsWith("已恢复会话") || result.notice.includes("；"))) ui.notify(result.notice);
       return true;
@@ -157,13 +162,18 @@ export function mountApp(host: HTMLElement) {
     const prev = state, wasEmpty = views.empty;
     state = reducer(state, action);
     if (state.conn === "unauthorized") { ui.login(); return; }
+    if (prev.info && state.info && prev.info.cwd !== state.info.cwd) {
+      picker.close();
+      tasks.close();
+      if (settingsOpen) { dialog.hide(); settingsOpen = false; }
+    }
     const snapshot = action.type === "snapshot";
     const finished = action.type === "events" && action.events.some(e => e.kind === "turn.finished");
     if (snapshot) {
       const path = action.snap.sessionPath;
       const target = pending?.path === path ? pending : undefined;
       if (target) advance(path);
-      const reset = target?.branch !== undefined || (!!target && !path) || (path === views.path && state.t.entries.length < prev.t.entries.length);
+      const reset = prev.info?.cwd !== state.info?.cwd || target?.branch !== undefined || (!!target && !path) || (path === views.path && state.t.entries.length < prev.t.entries.length);
       views.snapshot(path, state.t.entries, prefs, reset, !pending);
       if (!pending && target?.edit !== undefined) box.setText(target.edit);
     } else if (prev.t.entries !== state.t.entries) views.update(state.t.entries, prefs);

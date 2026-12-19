@@ -86,7 +86,7 @@ export const rpc = {
   organizeMemory: (scope: string) => call<{ notice: string }>("memory/organize", { scope }),
   sendSubagent: (id: string, text: string) => call<object>("subagent/send", { id, text }),
   cancelSubagent: (id: string) => call<object>("subagent/cancel", { id }),
-  newSession: () => call<object>("session/new"),
+  newSession: (cwd?: string) => call<object>("session/new", cwd ? { cwd } : undefined),
   listSessions: (all = false, archived = false) => call<{ sessions: SessionInfo[] }>("session/list", { all, archived }),
   archive: (path: string) => call<object>("session/archive", { path }),
   unarchive: (path: string) => call<object>("session/unarchive", { path }),

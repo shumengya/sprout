@@ -7,7 +7,8 @@ import s from "./Sidebar.module.css";
 export type SideView = "sessions" | "tree" | "archive";
 
 interface Actions {
-  create: () => void;
+  create: (cwd: string) => void;
+  choose: () => void;
   resume: (path: string, title: string) => void;
   current: (path: string) => void;
   forget: (path: string) => void;
@@ -23,8 +24,9 @@ export function sidebar(actions: Actions) {
     if (matchMedia("(max-width: 860px)").matches) actions.close();
     else actions.collapse();
   }, s.close);
-  const create = button(s.newBtn, actions.create, icon("Plus", 18), " 新会话");
-  create.title = "开始新会话（/new）";
+  const create = button(s.newBtn, actions.choose, icon("Plus", 18), " 新会话", icon("Chevron", 14));
+  create.title = "选择工作区并开始新会话";
+  create.setAttribute("aria-haspopup", "dialog");
   const chats = button(s.tabOn, () => show("sessions"), icon("Chat"), " 会话");
   const branches = button("", () => show("tree"), icon("Branch"), " 会话树");
   const archive = button("", () => show("archive"), icon("Archive"), " 归档");
@@ -46,9 +48,9 @@ export function sidebar(actions: Actions) {
   }
   function update(cwd: string, path: string, running: boolean, snapshot: boolean, finished: boolean, switching: boolean) {
     busy = running || switching;
-    create.disabled = running;
-    list.update(cwd, path, running, finished);
+    create.disabled = busy;
+    list.update(cwd, path, running, finished, switching);
     tree.update(busy, snapshot || finished);
   }
-  return { root, update, show, refresh: list.load };
+  return { root, update, show, refresh: list.load, workspaces: list.workspaces };
 }

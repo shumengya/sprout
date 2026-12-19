@@ -11,7 +11,7 @@ interface Actions {
   workflow: (kind: WorkflowKind, args: string) => Promise<void>;
   cron: (args: string) => Promise<void>;
   busy: () => boolean;
-  create: () => Promise<boolean>;
+  create: (cwd?: string) => Promise<boolean>;
   compacting: (on: boolean) => void;
   settings: (page: SettingsPage) => void;
   sidebar: (view: SideView) => void;
@@ -24,7 +24,7 @@ export function submitter(actions: Actions) {
     switch (name) {
       case "goal": case "plan": case "loop": await actions.workflow(name, args); break;
       case "cron": await actions.cron(args); break;
-      case "new": return actions.create();
+      case "new": return actions.create(args || undefined);
       case "compact": {
         const words = args.split(/\s+/).filter(Boolean);
         const keepLast = words[0] === "-k" || words[0] === "--keep-last";

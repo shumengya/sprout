@@ -104,7 +104,7 @@ func prepareWeb(ap *app, a args) (webLaunch, func(context.Context) error, error)
 
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	srv := newConversationServer(ap, outW, history)
+	srv, closeCurrent := newConversationServer(ap, outW, history)
 	rpcDone := make(chan struct{})
 	ws, err := webui.New(ln, inW, outR, webui.Options{
 		AllowOrigins: cfg.AllowOrigins, SessionsDir: config.SessionsDir(ap.dataDir), Log: ap.log,
@@ -116,6 +116,7 @@ func prepareWeb(ap *app, a args) (webLaunch, func(context.Context) error, error)
 	ap.log.Info("webui started", "addr", ln.Addr().String(), "open", open)
 	info := webLaunch{Addr: ln.Addr().String(), URL: ws.AuthURL(), LAN: ws.LANAuthURLs(), Loopback: ws.Loopback(), Open: open}
 	return info, func(ctx context.Context) error {
+		defer closeCurrent()
 		go func() {
 			defer close(rpcDone)
 			_ = srv.Serve(context.Background(), inR, 5*time.Second)
