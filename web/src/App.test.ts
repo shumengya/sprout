@@ -161,10 +161,80 @@ it("启动提示收进工作区，调整设置不会丢失草稿或触发请求"
   expect(rpc.startTurn).toHaveBeenCalledWith({ text: draft, images: [] });
 });
 
-it("运行中禁止切换模型，仍可切换思考档位；MCP 请求优先显示", async () => {
+it("输入框的模型菜单可以按渠道商搜索和键盘切换，保留原草稿", async () => {
+  vi.mocked(rpc.models).mockResolvedValueOnce({ providers: ["test", "other"], default: "test/model", revision: "1", fastModel: "",
+    models: ["test/model", "other/org/model"].map(ref => ({ ref, provider: ref.split("/")[0], model: ref.slice(ref.indexOf("/") + 1),
+      protocol: "openai-chat", contextWindow: 100000, maxOutput: 2000, tools: true, vision: false, current: ref === "test/model" })) });
+  dispose = mountApp(host);
+  const draft = host.querySelector("textarea")!;
+  draft.value = "草稿";
+  draft.dispatchEvent(new Event("input"));
+  await click("切换模型");
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(rpc.efforts).not.toHaveBeenCalled();
+  const list = host.querySelector('[role="listbox"][aria-label="切换模型"]')!;
+  expect(list.querySelectorAll('[role="group"]')).toHaveLength(2);
+  expect(list.querySelector('[aria-selected="true"]')?.ariaLabel).toBe("test/model");
+  const search = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+  search.value = "OTHER";
+  search.dispatchEvent(new Event("input"));
+  expect(list.querySelectorAll('[role="option"]')).toHaveLength(1);
+  search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(rpc.switchModel).toHaveBeenCalledWith("other/org/model");
+  expect(list.isConnected).toBe(false);
+  expect(draft.value).toBe("草稿");
+  expect(rpc.startTurn).not.toHaveBeenCalled();
+});
+
+it("思考程度独立加载，收起后旧菜单的请求不会覆盖新选择", async () => {
+  let resolve!: (value: Awaited<ReturnType<typeof rpc.models>>) => void;
+  vi.mocked(rpc.models).mockReturnValueOnce(new Promise(r => { resolve = r; }));
+  dispose = mountApp(host);
+  await click("切换模型");
+  await click("思考程度");
+  resolve({ providers: [], models: [], default: "", revision: "1", fastModel: "" });
+  await Promise.resolve();
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(host.querySelector('[role="listbox"][aria-label="思考程度"]')?.textContent).toContain("high");
+  await click("high");
+  expect(rpc.setEffort).toHaveBeenCalledWith("high");
+  expect(host.querySelector('[aria-label="思考程度"]')?.ariaExpanded).toBe("false");
+  expect(rpc.switchModel).not.toHaveBeenCalled();
+  vi.mocked(rpc.efforts).mockResolvedValueOnce({ current: "", levels: [], unsupported: "未配置" });
+  await click("思考程度");
+  expect(host.textContent).toContain("当前模型不支持调整思考程度");
+  document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(document.activeElement?.ariaLabel).toBe("思考程度");
+  expect(host.textContent).not.toContain("当前模型不支持调整思考程度");
+});
+
+it("模型菜单点外部收起，只有点管理模型才进入完整设置", async () => {
+  dispose = mountApp(host);
+  await click("切换模型");
+  host.querySelector("textarea")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(host.querySelector('[aria-label="切换模型"]')?.ariaExpanded).toBe("false");
+  await click("切换模型");
+  await click("管理模型");
+  expect(host.querySelector("dialog")?.textContent).toContain("添加渠道商");
+});
+
+it("运行期间快捷菜单禁用模型切换，思考档位可选，MCP 请求到达时收起", async () => {
   dispose = mountApp(host);
   dispatch({ type: "events", events: [{ kind: "turn.started", prompt: "测试", images: [] }], now: [1] });
   await click("切换模型");
+  expect(host.querySelector<HTMLButtonElement>('[role="option"]')?.disabled).toBe(true);
+  await click("思考程度");
+  expect(host.querySelector<HTMLButtonElement>('[role="option"]')?.disabled).toBe(false);
+  dispatch({ type: "request", req: { jsonrpc: "2.0", method: "mcp/elicitUrl", id: "q", params: { server: "fs", message: "授权", url: "https://example.org" } } });
+  expect(host.querySelector('[aria-expanded="true"][aria-haspopup="listbox"]')).toBeNull();
+  expect(host.textContent).toContain("拒绝");
+});
+
+it("运行中禁止切换模型，仍可切换思考档位；MCP 请求优先显示", async () => {
+  dispose = mountApp(host);
+  dispatch({ type: "events", events: [{ kind: "turn.started", prompt: "测试", images: [] }], now: [1] });
+  await click("设置");
+  await click("模型");
   expect(host.querySelector<HTMLButtonElement>('dialog button[aria-pressed="true"]')?.disabled).toBe(true);
   await click("high");
   expect(rpc.setEffort).toHaveBeenCalledWith("high");
@@ -181,7 +251,8 @@ it("模型按供应商分组，筛选和搜索组合后用完整引用切换同�
     ref, provider: ref.split("/")[0], model: ref.split("/")[1], protocol: "openai-chat", contextWindow: 1000, maxOutput: 100,
     tools: true, vision: false, current: ref === "one/a",
   })) });
-  await click("切换模型");
+  await click("设置");
+  await click("模型");
   const section = host.querySelector("dialog section")!;
   expect(section.querySelectorAll("details")).toHaveLength(2);
   const provider = section.querySelector("select")!;
@@ -204,7 +275,8 @@ it("拉取模型不回传旧密钥，保留已有参数和锁定项，批量操�
     model: { contextWindow: 123, vision: true }, "group/a": { maxOutput: 4096 }, "group/b": {}, unselected: {},
   } });
   dispose = mountApp(host);
-  await click("切换模型");
+  await click("设置");
+  await click("模型");
   await click("拉取 test 的模型");
   await vi.waitFor(() => expect(host.textContent).toContain("拉取到 4 个模型"));
   expect(rpc.discoverModels).toHaveBeenCalledWith(connection);
@@ -236,7 +308,8 @@ it("拉取模型不回传旧密钥，保留已有参数和锁定项，批量操�
 
 it("可以先保存空渠道商，无需拉取模型", async () => {
   dispose = mountApp(host);
-  await click("切换模型");
+  await click("设置");
+  await click("模型");
   await click("添加渠道商");
   const dialog = host.querySelector("dialog dialog")!;
   dialog.querySelector<HTMLInputElement>('input[placeholder="例如 my-api"]')!.value = "new";
@@ -256,7 +329,8 @@ it("删除独立于切换，确认后更新引用，空渠道商仍能管理或�
   vi.mocked(rpc.models).mockResolvedValueOnce({ ...index, revision: "1", default: "other/org/a",
     models: [current, { ...current, provider: "other", ref: "other/org/a", model: "org/a", current: false }] }).mockResolvedValueOnce(index);
   dispose = mountApp(host);
-  await click("切换模型");
+  await click("设置");
+  await click("模型");
   await click("删除渠道商 test");
   await click("删除模型 test/model");
   expect(confirm).not.toHaveBeenCalled();
@@ -280,7 +354,8 @@ it("按模型搜索后删除渠道商仍提示全部模型和隐藏的快捷引�
     models: ["test/chat", "other/chat", "other/mini"].map(ref => ({ ref, provider: ref.split("/")[0], model: ref.split("/")[1],
       protocol: "openai-chat", contextWindow: 1000, maxOutput: 100, tools: true, vision: false, current: ref === "test/chat" })) });
   dispose = mountApp(host);
-  await click("切换模型");
+  await click("设置");
+  await click("模型");
   const search = host.querySelector<HTMLInputElement>('dialog input[type="search"]')!;
   search.value = "other/chat";
   search.dispatchEvent(new Event("input"));
@@ -292,7 +367,8 @@ it("按模型搜索后删除渠道商仍提示全部模型和隐藏的快捷引�
 it("新供应商拉取失败仍能手动添加，取消不会写入", async () => {
   vi.mocked(rpc.discoverModels).mockRejectedValueOnce(new Error("HTTP 404"));
   dispose = mountApp(host);
-  await click("切换模型");
+  await click("设置");
+  await click("模型");
   await click("添加渠道商");
   const dialog = host.querySelector("dialog dialog")!;
   dialog.querySelector<HTMLInputElement>('input[placeholder="例如 my-api"]')!.value = "new";

@@ -69,7 +69,7 @@ export function mountApp(host: HTMLElement) {
     submit: submitter({ ...tasks, busy, create, compacting: on => dispatch({ type: "compacting", on }), settings: openSettings,
       sidebar(view) { side.show(view); openSidebar(); }, theme: toggleTheme, notify: ui.notify }),
     cancel: () => rpc.cancel().catch(e => error(e.message)), unqueue: () => rpc.unqueue().catch(e => error(e.message)),
-    model: () => openSettings("model"),
+    manageModels: () => openSettings("model"), notify: ui.notify,
   });
   ui.side.append(side.root);
   ui.dock.append(box.root, status.root);
@@ -104,6 +104,7 @@ export function mountApp(host: HTMLElement) {
     request = undefined;
     ui.main.inert = ui.side.inert = state.requests.length > 0;
     if (state.requests.length) {
+      box.closePicker();
       picker.close();
       tasks.close();
       if (settingsOpen) dialog.hide();
@@ -176,7 +177,7 @@ export function mountApp(host: HTMLElement) {
     if (action.type === "chore" && !action.name) side.refresh();
     const prev = state, wasEmpty = views.empty;
     state = reducer(state, action);
-    if (state.conn === "unauthorized") { ui.login(); return; }
+    if (state.conn === "unauthorized") { box.closePicker(); ui.login(); return; }
     if (prev.info && state.info && prev.info.cwd !== state.info.cwd) {
       picker.close();
       tasks.close();
@@ -208,6 +209,7 @@ export function mountApp(host: HTMLElement) {
   const disconnect = connectEvents(dispatch);
   return () => {
     disconnect();
+    box.closePicker();
     document.removeEventListener("paste", paste);
     system.removeEventListener("change", apply);
     views.dispose();

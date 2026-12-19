@@ -2,6 +2,7 @@ import type { Info, QueueItem, WorkflowKind } from "../../protocol/types";
 import { el, button } from "../../lib/dom";
 import { icon } from "../icons";
 import { attachments, type Attachment, type Draft } from "./attachments";
+import { quickPicker } from "./QuickPicker";
 import { slashMatches } from "./commands";
 import s from "./Composer.module.css";
 
@@ -15,7 +16,8 @@ interface Actions {
   submit: (text: string, images: Attachment[]) => Promise<boolean>;
   cancel: () => void;
   unqueue: () => void;
-  model: () => void;
+  manageModels: () => void;
+  notify: (text: string, error?: boolean) => void;
   workflow: (kind: WorkflowKind, args: string) => void;
 }
 
@@ -39,10 +41,15 @@ export function composer(actions: Actions) {
   const stop = button(s.stop, actions.cancel, "停止");
   stop.title = "取消本轮（Esc）";
   const modelName = el("span"), effortName = el("span");
-  const model = button(s.model, actions.model, icon("Model"), modelName, icon("Chevron", 13));
+  const model = button(s.model, () => open(model), icon("Model"), modelName, icon("Chevron", 13));
   model.ariaLabel = "切换模型";
-  const effort = button(s.effort, actions.model, icon("Lightbulb"), effortName, icon("Chevron", 13));
+  const effort = button(s.effort, () => open(effort), icon("Lightbulb"), effortName, icon("Chevron", 13));
   effort.ariaLabel = effort.title = "思考程度";
+  const quick = quickPicker(root, model, effort, actions.manageModels, actions.notify);
+  function open(trigger: HTMLButtonElement) {
+    menu.hidden = true;
+    void quick.toggle(trigger);
+  }
   const suggestions = el("div", s.starters, ...starters.map(([label, shape, prompt]) => {
     const btn = button("", () => {
       setText(input.value ? `${input.value}\n${prompt}` : prompt);
@@ -112,6 +119,7 @@ export function composer(actions: Actions) {
     }));
     select(0);
   }
+  input.onfocus = () => { menu.hidden = !matches.length; };
   input.oninput = () => setText(input.value);
   input.onkeydown = e => {
     if (e.isComposing || e.keyCode === 229) return;
@@ -158,6 +166,7 @@ export function composer(actions: Actions) {
       end.disabled = changing;
       task.append(end);
     }
+    quick.update(info, busy, changing);
     running = busy;
     modifier = modifierEnter;
     switching = changing;
@@ -191,5 +200,5 @@ export function composer(actions: Actions) {
     if (input.value !== next.text) setText(next.text);
     media.render();
   }
-  return { root, setText, resize, update, useDraft, paste: media.paste };
+  return { root, setText, resize, update, useDraft, paste: media.paste, closePicker: quick.close };
 }

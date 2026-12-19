@@ -37,6 +37,7 @@
   white-space: nowrap;
 }
 .toolbar button:hover:not(:disabled), .starters button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
+.toolbar button[aria-expanded="true"] { color: var(--accent); background: var(--accent-soft); }
 .toolbar .model { min-width: 0; max-width: 52%; font-weight: 500; color: var(--text); }
 .effort { max-width: 34%; min-width: 0; }
 .model span, .effort span { overflow: hidden; text-overflow: ellipsis; }
