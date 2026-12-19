@@ -282,7 +282,7 @@ web/
 | --- | --- |
 | `turn.started` / `user.queued` | 用户消息；排队中的消息显示在输入框上方的排队条里，被取走后移进对话 |
 | `reasoning.delta` / `message.delta` / `message.completed` | 思维链（默认折叠，显示耗时与 token）与回答 |
-| `tool.requested` / `tool.finished` | 工具卡片：`name(参数摘要)`；状态行写成功或失败（失败带退出码）、行数、耗时、结果占的 token（`tokensEst`）；输出预览去掉 ANSI 控制序列，点击展开全文 |
+| `tool.requested` / `tool.finished` | 工具卡片：`name(参数摘要)`；状态行写成功或失败（失败带退出码）、行数、耗时、结果占的 token（`tokensEst`）；错误状态只显示「失败」，点击标题或状态在下方展开完整报错；输出与报错均去掉 ANSI 控制序列 |
 | `tool.finished` 的 `background` / `background.finished` | 卡片显示「后台运行中」，结束后换成结果，对话末尾补一行说明 |
 | `subagent` | 挂在对应 `agent` 卡片下：工具调用列表与用量。卡片允许发送补充消息和取消后台任务（`subagent/send`、`subagent/cancel`），主轮结束后仍保留后台状态，收到 `background.finished` 再更新原卡片 |
 | `usage` | 状态栏的 token、上下文占用；子代理的用量计入 token 总量，不计入主上下文。RPC 同时提供子模型单价快照 |

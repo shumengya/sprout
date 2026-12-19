@@ -475,6 +475,25 @@ it("思考和工具预览按偏好展示，关闭预览后仍可展开原文", a
   expect(host.textContent).not.toContain("README.md");
 });
 
+it("工具失败时整行可展开，长路径和多行错误只在详情显示，收起后不占状态栏", () => {
+  dispose = mountApp(host);
+  const path = String.raw`D:\工作区\.sprout\memory\MEMORY.md`;
+  const error = `无法访问 ${path}: GetFileAttributesEx ${path}\n\x1b[31mThe system cannot find the path specified.\x1b[0m`;
+  dispatch({ type: "events", now: [1, 2, 3], events: [
+    { kind: "turn.started", prompt: "检查记忆", images: [] },
+    { kind: "tool.requested", id: "read-1", name: "read", arguments: JSON.stringify({ path }) },
+    { kind: "tool.finished", id: "read-1", name: "read", command: path, stdout: "", stderr: "", error,
+      background: false, exitCode: 0, truncated: false, timedOut: false, cancelled: false, durationMs: 1, content: error, images: [], tokensEst: 30 },
+  ] });
+  const head = () => Array.from(host.querySelectorAll("button")).find(b => b.title === path)!;
+  expect(head().textContent).toBe(`read${path}失败`);
+  expect(host.textContent).not.toContain("GetFileAttributesEx");
+  head().querySelector("span:last-child > span")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(host.querySelector("pre")?.textContent).toBe(`无法访问 ${path}: GetFileAttributesEx ${path}\nThe system cannot find the path specified.`);
+  head().click();
+  expect(host.textContent).not.toContain("GetFileAttributesEx");
+});
+
 it("热切换先预览、等快照才允许发送，失败恢复原会话和草稿", async () => {
   const sessions = ["A", "B"].map(path => ({ path, id: path, prompt: path, cwd: info.cwd, name: "", provider: "p", model: "m",
     turns: 1, current: path === "A", updated: "2026-12-18T12:00:00Z" }));

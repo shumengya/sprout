@@ -1,5 +1,5 @@
 import { button, el } from "../../lib/dom";
-import { diffRows, grepPreview, outputLines, toolStatus, type DiffRow, type Tone } from "../../lib/format";
+import { diffRows, grepPreview, outputLines, sanitize, toolStatus, type DiffRow, type Tone } from "../../lib/format";
 import type { Entry } from "../../state/transcript";
 import { icon } from "../icons";
 import { subagent, taskControls } from "./Subagent";
@@ -26,13 +26,14 @@ export function toolCard(entry: Tool, preview: boolean, open: boolean, toggle: (
   const status = result ? toolStatus(result) : {
     tone: "faint" as const, detail: "", label: entry.status === "running" ? "运行中…" : entry.status === "background" ? "后台运行中…" : "",
   };
-  const head = button(s.toolHead, toggle, icon("Chevron", 14), el("span", s.toolName, entry.name),
-    el("span", s.toolArgs, open ? entry.command : entry.command.replaceAll("\n", " ")));
+  const badge = el("span", s.toolStatus, el("span", tones[status.tone], status.label));
+  const head = button(s.toolHeader, toggle,
+    el("span", s.toolHead, icon("Chevron", 14), el("span", s.toolName, entry.name),
+      el("span", s.toolArgs, open ? entry.command : entry.command.replaceAll("\n", " "))), badge);
   head.title = entry.command;
   head.ariaExpanded = String(open);
   head.disabled = entry.status === "running";
-  const badge = el("div", s.toolStatus, el("span", tones[status.tone], status.label));
-  const root = el("div", s.tool, el("div", s.toolHeader, head, badge));
+  const root = el("div", s.tool, head);
   if (entry.name === "agent" && entry.status !== "done") {
     const form = controls ?? taskControls(entry.id);
     form.querySelector<HTMLButtonElement>('button[type="button"]')!.hidden = entry.status !== "background";
@@ -55,6 +56,9 @@ export function toolCard(entry: Tool, preview: boolean, open: boolean, toggle: (
     shortened = shown.some((line, i) => line !== lines[i]);
     remaining = lines.length - shown.length;
     if (shown.length) root.append(el("pre", s.output, shown.join("\n")));
+  }
+  if (open && result?.error && !result.cancelled) {
+    root.append(el("pre", `${s.output} ${s.toolError}`, sanitize(result.error)));
   }
   if (remaining || shortened || status.detail) {
     const footer = el("div", s.toolFooter);

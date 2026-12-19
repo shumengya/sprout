@@ -154,7 +154,7 @@ export function toolStatus(r: ToolResult): ToolStatusText {
     text: detail ? `${label} · ${detail}` : label,
   });
   if (r.cancelled) return make("已取消", "", "warn");
-  if (r.error) return make("失败：" + r.error.split("\n")[0], "", "error");
+  if (r.error) return { label: "失败", detail: "", tone: "error", text: "失败：" + sanitize(r.error).split("\n")[0] };
   if (r.timedOut) return make("超时被终止", "耗时 " + fmtDur(r.durationMs) + tokens, "warn");
   if (r.change) {
     // 增删行数由卡片单独着色，所以不放进 detail；text 里仍带上，后台任务的提示用得到。

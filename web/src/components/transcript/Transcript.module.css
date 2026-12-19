@@ -256,6 +256,11 @@ pre:hover > .copy,
   display: flex;
   align-items: baseline;
   gap: 8px 18px;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  text-align: left;
 }
 .toolHead {
   display: flex;
@@ -263,20 +268,16 @@ pre:hover > .copy,
   flex: 1;
   min-width: 0;
   gap: 9px;
-  background: none;
-  border: none;
-  padding: 2px 0;
-  text-align: left;
   font-family: var(--font-mono);
 }
 .toolHead svg { align-self: flex-start; margin-top: 4px; color: var(--text-faint); }
-.toolHead[aria-expanded="true"] svg, .thinkHead[aria-expanded="true"] svg { transform: rotate(90deg); }
+.toolHeader[aria-expanded="true"] svg, .thinkHead[aria-expanded="true"] svg { transform: rotate(90deg); }
 .toolName {
   color: var(--text);
   flex: none;
   max-width: 45%;
 }
-.toolHead:hover:not(:disabled) .toolName { color: var(--accent); }
+.toolHeader:hover:not(:disabled) .toolName { color: var(--accent); }
 .toolArgs {
   color: var(--text-faint);
   overflow: hidden;
@@ -284,7 +285,7 @@ pre:hover > .copy,
   white-space: pre;
   min-width: 0;
 }
-.toolHead[aria-expanded="true"] .toolArgs {
+.toolHeader[aria-expanded="true"] .toolArgs {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--text-muted);
@@ -317,6 +318,11 @@ pre:hover > .copy,
   overflow-wrap: anywhere;
   max-height: 480px;
   overflow: auto;
+}
+.toolError {
+  border-left: 2px solid var(--error);
+  background: color-mix(in srgb, var(--error) 5%, var(--bg-elev));
+  color: var(--text);
 }
 .toolFooter {
   display: flex;
