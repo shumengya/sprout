@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -75,5 +76,56 @@ func TestCatalogFirstProviderEnablesChat(t *testing.T) {
 	p.BaseURL = "https://other.test/v1"
 	if _, err := c.credentials(p); err == nil {
 		t.Fatal("变化地址必须重新输入密钥")
+	}
+}
+
+func TestCatalogEmptyProviderAndDeletion(t *testing.T) {
+	a, err := buildApp(t.TempDir(), testEnv(nil, shellSet(true, true)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	c := modelCatalog{a}
+	p := rpc.ProviderChange{Name: "empty", Protocol: config.ProtocolChat, BaseURL: "https://example.test/v1", APIKey: "key", Models: map[string]config.ModelParams{}}
+	if _, err := c.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	index := c.Index()
+	if a.ag != nil || !slices.Contains(index.Providers, p.Name) {
+		t.Fatal("空渠道应可见，不能启动对话")
+	}
+	d := rpc.ModelDeletion{Kind: "model", Name: "openai-responses", Model: "gpt-5", Revision: index.Revision}
+	if _, err := c.Delete(d); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Delete(rpc.ModelDeletion{Kind: "provider", Name: p.Name, Revision: index.Revision}); err == nil {
+		t.Fatal("过期列表不能删除渠道商")
+	}
+	cfg, err := c.Provider(d.Name)
+	if err != nil || len(cfg.Models) != 0 || !slices.Contains(c.Index().Providers, d.Name) {
+		t.Fatalf("删除最后一个模型应保留无密钥渠道：%v", err)
+	}
+	if _, err := c.Delete(rpc.ModelDeletion{Kind: "provider", Name: d.Name, Revision: cfg.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(c.Index().Providers, d.Name) {
+		t.Fatal("仍然显示已删除渠道商")
+	}
+	p.APIKey, p.Revision = "", c.Index().Revision
+	p.Models["model"] = config.ModelParams{}
+	if _, err := c.Save(p); err != nil || a.ag == nil || a.sel.Ref() != "empty/model" {
+		t.Fatalf("空渠道添加模型失败：%v", err)
+	}
+	d = rpc.ModelDeletion{Kind: "provider", Name: "deepseek", Revision: c.Index().Revision, Replacement: a.sel.Ref()}
+	if _, err := c.Delete(d); err != nil || a.cfg.Default != a.sel.Ref() {
+		t.Fatalf("默认渠道删除失败：%v", err)
+	}
+	d.Name, d.Revision = p.Name, c.Index().Revision
+	if _, err := c.Delete(d); err == nil {
+		t.Fatal("不能删除当前渠道商")
+	}
+	d.Kind, d.Model = "model", a.sel.ModelName
+	if _, err := c.Delete(d); err == nil {
+		t.Fatal("不能删除当前模型")
 	}
 }

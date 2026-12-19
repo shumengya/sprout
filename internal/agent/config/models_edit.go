@@ -29,8 +29,8 @@ func SaveProvider(path, name, protocol, baseURL, key string, models map[string]M
 	if name == "" || strings.Contains(name, "/") || strings.TrimSpace(name) != name {
 		return fmt.Errorf("供应商名称不能为空、含 / 或首尾空格")
 	}
-	if len(models) == 0 {
-		return fmt.Errorf("请至少选择一个模型")
+	if models == nil {
+		return fmt.Errorf("缺少模型列表")
 	}
 	for id, m := range models {
 		if id == "" || strings.TrimSpace(id) != id || strings.ContainsAny(id, "\r\n\t") {
@@ -40,15 +40,7 @@ func SaveProvider(path, name, protocol, baseURL, key string, models map[string]M
 			return fmt.Errorf("模型参数不能为负数")
 		}
 	}
-	return editJSONC(path, "models.jsonc", nil, func(_ []byte, v *hujson.Value) ([]byte, error) {
-		var old File
-		raw, err := hujson.Standardize(v.Pack())
-		if err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal(raw, &old); err != nil {
-			return nil, err
-		}
+	return editModelsJSONC(path, func(v *hujson.Value, old File) ([]byte, error) {
 		for _, ref := range []string{old.Default, old.FastModel} {
 			if pn, id, ok := splitRef(ref); ok && pn == name {
 				if _, ok := models[id]; !ok {
@@ -56,14 +48,9 @@ func SaveProvider(path, name, protocol, baseURL, key string, models map[string]M
 				}
 			}
 		}
-		type patch struct {
-			Op    string `json:"op"`
-			Path  string `json:"path"`
-			Value any    `json:"value,omitempty"`
-		}
-		var ops []patch
-		add := func(ptr string, value any) { ops = append(ops, patch{"add", ptr, value}) }
-		remove := func(ptr string) { ops = append(ops, patch{"remove", ptr, nil}) }
+		var ops []modelPatch
+		add := func(ptr string, value any) { ops = append(ops, modelPatch{"add", ptr, value}) }
+		remove := func(ptr string) { ops = append(ops, modelPatch{"remove", ptr, nil}) }
 		prefix := "/providers/" + jsonPointerEscape(name)
 		p, exists := old.Providers[name]
 		if !exists {
@@ -119,16 +106,67 @@ func SaveProvider(path, name, protocol, baseURL, key string, models map[string]M
 		if len(ops) == 0 {
 			return v.Pack(), nil
 		}
-		b, err := json.Marshal(ops)
-		if err != nil {
-			return nil, err
-		}
-		if err := v.Patch(b); err != nil {
+		if err := applyModelPatch(v, ops); err != nil {
 			return nil, fmt.Errorf("更新模型配置失败: %w", err)
 		}
 		if !exists {
 			v.Find(prefix).Format()
 		}
 		return v.Pack(), nil
+	})
+}
+
+// RemoveModel 删除单个模型；id 为空时删除整个渠道。只有明确指定替代模型才能改动引用。
+func RemoveModel(path, name, id, replacement string) error {
+	return editModelsJSONC(path, func(v *hujson.Value, old File) ([]byte, error) {
+		ptr := "/providers/" + jsonPointerEscape(name)
+		if id != "" {
+			ptr += "/models/" + jsonPointerEscape(id)
+		}
+		if v.Find(ptr) == nil {
+			return nil, fmt.Errorf("渠道商或模型不存在，请刷新后再试")
+		}
+		ops := []modelPatch{{"remove", ptr, nil}}
+		for field, ref := range map[string]string{"default": old.Default, "fastModel": old.FastModel} {
+			pn, mn, ok := splitRef(ref)
+			if ok && pn == name && (id == "" || mn == id) {
+				if replacement == "" {
+					return nil, fmt.Errorf("请先指定 %s 的替代模型", field)
+				}
+				ops = append(ops, modelPatch{"replace", "/" + field, replacement})
+			}
+		}
+		if err := applyModelPatch(v, ops); err != nil {
+			return nil, err
+		}
+		return v.Pack(), nil
+	})
+}
+
+type modelPatch struct {
+	Op    string `json:"op"`
+	Path  string `json:"path"`
+	Value any    `json:"value,omitempty"`
+}
+
+func applyModelPatch(v *hujson.Value, ops []modelPatch) error {
+	b, err := json.Marshal(ops)
+	if err != nil {
+		return err
+	}
+	return v.Patch(b)
+}
+
+func editModelsJSONC(path string, edit func(*hujson.Value, File) ([]byte, error)) error {
+	return editJSONC(path, "models.jsonc", nil, func(_ []byte, v *hujson.Value) ([]byte, error) {
+		var old File
+		raw, err := hujson.Standardize(v.Pack())
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, &old); err != nil {
+			return nil, err
+		}
+		return edit(v, old)
 	}, func(path string) error { _, err := Load(path); return err })
 }

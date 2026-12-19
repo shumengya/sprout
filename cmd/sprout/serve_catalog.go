@@ -17,7 +17,21 @@ type modelCatalog struct{ a *app }
 
 func modelRevision(path string) string {
 	st, _ := stampOf(path)
+	return st.revision()
+}
+
+func (st fileStamp) revision() string {
 	return fmt.Sprintf("%d:%d", st.mod, st.size)
+}
+
+func (c modelCatalog) Index() rpc.ModelIndex {
+	a := c.a
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return rpc.ModelIndex{
+		Providers: slices.Sorted(maps.Keys(a.cfg.Providers)), Revision: a.modelsLoaded.revision(),
+		Default: a.cfg.Default, FastModel: a.cfg.FastModel,
+	}
 }
 
 func validModelBase(base string) bool {
@@ -118,14 +132,17 @@ func (c modelCatalog) Save(p rpc.ProviderChange) (string, error) {
 	if err := config.SaveProvider(path, p.Name, p.Protocol, p.BaseURL, strings.TrimSpace(p.APIKey), p.Models); err != nil {
 		return "", err
 	}
-	if a.ag == nil {
+	if a.ag == nil && len(p.Models) > 0 {
 		// 首次启动没有密钥时，还没有可供热切换的会话记录器。
+		st, _ := stampOf(path)
 		cfg, err := config.Load(path)
 		if err != nil {
 			return "", err
 		}
 		applyModelsDev(cfg, config.LoadModelsDev(a.dataDir), a.log)
-		a.cfg = cfg
+		a.mu.Lock()
+		a.cfg, a.modelsLoaded = cfg, st
+		a.mu.Unlock()
 		ref := a.sel.Ref()
 		if p.Name != a.sel.ProviderName {
 			ref = p.Name + "/" + slices.Sorted(maps.Keys(p.Models))[0]
@@ -139,6 +156,26 @@ func (c modelCatalog) Save(p rpc.ProviderChange) (string, error) {
 		}
 		a.remember()
 		return "已保存，当前使用 " + ref, nil
+	}
+	_, notes := a.reloadModels()
+	return strings.Join(notes, "；"), nil
+}
+
+func (c modelCatalog) Delete(d rpc.ModelDeletion) (string, error) {
+	a := c.a
+	path := config.ModelsPath(a.dataDir)
+	if d.Revision != modelRevision(path) {
+		a.reloadModels()
+		return "", fmt.Errorf("模型配置已更改，请核对列表后再删除")
+	}
+	if d.Name == a.sel.ProviderName && (d.Kind == "provider" || d.Model == a.sel.ModelName) {
+		return "", fmt.Errorf("不能删除正在使用的模型或渠道商，请先切换模型")
+	}
+	if d.Replacement != "" && d.Replacement != a.sel.Ref() {
+		return "", fmt.Errorf("当前模型已切换，请重新确认替代模型")
+	}
+	if err := config.RemoveModel(path, d.Name, d.Model, d.Replacement); err != nil {
+		return "", err
 	}
 	_, notes := a.reloadModels()
 	return strings.Join(notes, "；"), nil

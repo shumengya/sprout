@@ -179,6 +179,16 @@ export interface ProviderSettings extends ProviderConfig {
   models: Record<string, ModelParams>;
 }
 
+export interface ModelList {
+  providers: string[];
+  revision: string;
+  default: string;
+  fastModel: string;
+  models: ModelInfo[];
+}
+export type ModelDeletion = { name: string; revision: string; replacement?: string } &
+  ({ kind: "model"; model: string } | { kind: "provider" });
+
 export interface ModelInfo {
   ref: string;
   provider: string;

@@ -47,7 +47,7 @@ export function modelPicker(parent: HTMLElement, existing: string | undefined, a
   key.autocomplete = "new-password";
   key.placeholder = "填写 API Key";
   const protocol = el("select", "", ...protocols.map(([id, label]) => new Option(label, id)));
-  const fields = el("div", s.fields, el("label", "", "供应商名称", name), el("label", "", "接口协议", protocol),
+  const fields = el("div", s.fields, el("label", "", "渠道商名称", name), el("label", "", "接口协议", protocol),
     el("label", "", "API 地址", base), el("label", "", "API Key", key));
   const search = el("input"), only = el("input"), manual = el("input");
   search.type = "search";
@@ -57,7 +57,7 @@ export function modelPicker(parent: HTMLElement, existing: string | undefined, a
   const count = el("span"), list = el("div", s.list), status = el("div", s.status);
   status.role = "status";
   const models = new Map<string, ModelParams>(), selected = new Set<string>(), locked = new Map<string, string>();
-  let revision = "", saving = false;
+  let revision = "", saving = false, hadModels = false;
   let fetched = new Map<string, ModelParams>();
   const pull = button(s.action, discover, icon("Refresh", 15), "拉取模型");
   const add = button(s.action, () => { entry.hidden = false; manual.focus(); }, icon("Plus", 15), "手动添加");
@@ -69,10 +69,10 @@ export function modelPicker(parent: HTMLElement, existing: string | undefined, a
     el("div", s.summary, count, el("label", "", only, "只看已选")), list);
   const apply = button(s.primary, save, "应用");
   const close = () => { if (!saving) dialog.close(); };
-  const heading = el("h2", "", existing ? "管理供应商" : "添加供应商");
+  const heading = el("h2", "", existing ? "管理渠道商" : "添加渠道商");
   heading.id = "model-picker-title";
   const dialog = el("dialog", s.picker, el("div", s.row, heading, iconButton("关闭模型管理", icon("Close", 18), close)),
-    el("p", "", "勾选添加，取消勾选移除。点击应用后保存到 models.jsonc。"), controls, status,
+    el("p", "", "勾选添加，取消勾选移除。也可以先保存渠道商，稍后再添加模型。"), controls, status,
     el("div", s.footer, button(s.cancel, close, "取消"), apply));
   dialog.setAttribute("aria-labelledby", heading.id);
   dialog.onclose = () => dialog.remove();
@@ -96,7 +96,8 @@ export function modelPicker(parent: HTMLElement, existing: string | undefined, a
   }
   function updateCount() {
     count.textContent = `已选 ${selected.size} / 共 ${models.size}`;
-    apply.disabled = !selected.size || controls.inert;
+    apply.disabled = controls.inert || (!!existing && !revision);
+    apply.textContent = selected.size ? "应用" : "保存渠道商";
   }
   function bulk(on: boolean) {
     for (const id of matches()) {
@@ -187,7 +188,7 @@ export function modelPicker(parent: HTMLElement, existing: string | undefined, a
     });
   }
   async function save() {
-    if (!name.value.trim() || !base.value.trim()) return message("请填写供应商名称和 API 地址", true);
+    if (!name.value.trim() || !base.value.trim()) return message("请填写渠道商名称和 API 地址", true);
     if (!base.reportValidity()) return;
     for (const id of selected) {
       const m = models.get(id)!;
@@ -195,6 +196,7 @@ export function modelPicker(parent: HTMLElement, existing: string | undefined, a
         return message(`${id} 的上下文和输出上限请填正整数或留空`, true);
       }
     }
+    if (hadModels && !selected.size && !window.confirm(`移除「${existing}」下的全部模型？渠道配置和密钥将保留。`)) return;
     saving = true;
     message("正在保存…");
     await run(async () => {
@@ -210,10 +212,11 @@ export function modelPicker(parent: HTMLElement, existing: string | undefined, a
   dialog.showModal();
   render();
   if (existing) void run(async () => {
-    message("正在读取供应商…");
+    message("正在读取渠道商…");
     const provider = await rpc.modelProvider(existing);
     if (!dialog.isConnected) return;
     revision = provider.revision;
+    hadModels = Object.keys(provider.models).length > 0;
     protocol.value = provider.protocol;
     base.value = provider.baseUrl;
     key.disabled = provider.usesEnv;

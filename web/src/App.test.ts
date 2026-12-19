@@ -18,7 +18,8 @@ vi.mock("./api/rpc", () => ({ rpc: {
   workspaceRoots: vi.fn(async () => ({ roots: ["C:\\", "D:\\"], home: "C:\\Users\\smy" })),
   workspaceFolders: vi.fn(),
   newSession: vi.fn(async () => ({})),
-  models: vi.fn(async () => ({ models: [{ ref: "test/model", provider: "test", model: "model", current: true, contextWindow: 10000 }] })),
+  deleteModel: vi.fn(async () => ({ notice: "已删除" })),
+  models: vi.fn(async () => ({ providers: ["test"], default: "test/model", fastModel: "", revision: "1", models: [{ ref: "test/model", provider: "test", model: "model", current: true, contextWindow: 10000 }] })),
   modelProvider: vi.fn(), discoverModels: vi.fn(), saveModels: vi.fn(async () => ({ notice: "已保存模型" })),
   switchModel: vi.fn(async () => ({ notice: "已切换" })),
   settings: vi.fn(),
@@ -176,7 +177,7 @@ it("运行中禁止切换模型，仍可切换思考档位；MCP 请求优先显
 
 it("模型按供应商分组，筛选和搜索组合后用完整引用切换同名模型", async () => {
   dispose = mountApp(host);
-  vi.mocked(rpc.models).mockResolvedValueOnce({ models: ["one/a", "two/a", "two/b"].map(ref => ({
+  vi.mocked(rpc.models).mockResolvedValueOnce({ providers: ["one", "two"], default: "one/a", fastModel: "", revision: "1", models: ["one/a", "two/a", "two/b"].map(ref => ({
     ref, provider: ref.split("/")[0], model: ref.split("/")[1], protocol: "openai-chat", contextWindow: 1000, maxOutput: 100,
     tools: true, vision: false, current: ref === "one/a",
   })) });
@@ -189,7 +190,7 @@ it("模型按供应商分组，筛选和搜索组合后用完整引用切换同�
   const search = section.querySelector("input")!;
   search.value = "A";
   search.dispatchEvent(new Event("input"));
-  const matches = section.querySelectorAll("details button");
+  const matches = section.querySelectorAll("details button[aria-pressed]");
   expect(matches).toHaveLength(1);
   (matches[0] as HTMLButtonElement).click();
   expect(rpc.switchModel).toHaveBeenCalledWith("two/a");
@@ -233,11 +234,66 @@ it("拉取模型不回传旧密钥，保留已有参数和锁定项，批量操�
   expect(rpc.models).toHaveBeenCalledTimes(2);
 });
 
+it("可以先保存空渠道商，无需拉取模型", async () => {
+  dispose = mountApp(host);
+  await click("切换模型");
+  await click("添加渠道商");
+  const dialog = host.querySelector("dialog dialog")!;
+  dialog.querySelector<HTMLInputElement>('input[placeholder="例如 my-api"]')!.value = "new";
+  dialog.querySelector<HTMLInputElement>('input[type="url"]')!.value = "https://example.test/v1";
+  dialog.querySelector<HTMLInputElement>('input[type="password"]')!.value = "dummy";
+  await click("保存渠道商");
+  expect(rpc.saveModels).toHaveBeenCalledWith(expect.objectContaining({ name: "new", models: {} }));
+  expect(rpc.discoverModels).not.toHaveBeenCalled();
+});
+
+it("删除独立于切换，确认后更新引用，空渠道商仍能管理或删除", async () => {
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+  vi.stubGlobal("confirm", confirm);
+  const current = { ref: "test/model", provider: "test", model: "model", protocol: "openai-chat", contextWindow: 1000, maxOutput: 100,
+    tools: true, vision: false, current: true };
+  const index = { providers: ["test", "other"], default: current.ref, fastModel: "", revision: "2", models: [current] };
+  vi.mocked(rpc.models).mockResolvedValueOnce({ ...index, revision: "1", default: "other/org/a",
+    models: [current, { ...current, provider: "other", ref: "other/org/a", model: "org/a", current: false }] }).mockResolvedValueOnce(index);
+  dispose = mountApp(host);
+  await click("切换模型");
+  await click("删除渠道商 test");
+  await click("删除模型 test/model");
+  expect(confirm).not.toHaveBeenCalled();
+  await click("删除模型 other/org/a");
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("默认模型将改为当前模型「test/model」"));
+  expect(rpc.deleteModel).not.toHaveBeenCalled();
+  await click("删除模型 other/org/a");
+  expect(rpc.deleteModel).toHaveBeenCalledWith({ kind: "model", name: "other", model: "org/a", revision: "1", replacement: current.ref });
+  await vi.waitFor(() => expect(host.textContent).toContain("暂无模型"));
+  expect(host.querySelector('[aria-label="拉取 other 的模型"]')).not.toBeNull();
+  await click("删除渠道商 other");
+  expect(rpc.deleteModel).toHaveBeenLastCalledWith({ kind: "provider", name: "other", revision: "2" });
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="删除渠道商 other"]')).toBeNull());
+  expect(rpc.switchModel).not.toHaveBeenCalled();
+});
+
+it("按模型搜索后删除渠道商仍提示全部模型和隐藏的快捷引用", async () => {
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  vi.mocked(rpc.models).mockResolvedValueOnce({ providers: ["test", "other"], revision: "3", default: "test/chat", fastModel: "other/mini",
+    models: ["test/chat", "other/chat", "other/mini"].map(ref => ({ ref, provider: ref.split("/")[0], model: ref.split("/")[1],
+      protocol: "openai-chat", contextWindow: 1000, maxOutput: 100, tools: true, vision: false, current: ref === "test/chat" })) });
+  dispose = mountApp(host);
+  await click("切换模型");
+  const search = host.querySelector<HTMLInputElement>('dialog input[type="search"]')!;
+  search.value = "other/chat";
+  search.dispatchEvent(new Event("input"));
+  await click("删除渠道商 other");
+  expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/全部 2 个模型.*\n快捷模型将改为当前模型「test\/chat」/));
+  expect(rpc.deleteModel).not.toHaveBeenCalled();
+});
+
 it("新供应商拉取失败仍能手动添加，取消不会写入", async () => {
   vi.mocked(rpc.discoverModels).mockRejectedValueOnce(new Error("HTTP 404"));
   dispose = mountApp(host);
   await click("切换模型");
-  await click("添加供应商");
+  await click("添加渠道商");
   const dialog = host.querySelector("dialog dialog")!;
   dialog.querySelector<HTMLInputElement>('input[placeholder="例如 my-api"]')!.value = "new";
   dialog.querySelector<HTMLInputElement>('input[type="url"]')!.value = "https://example.test/v1";

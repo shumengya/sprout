@@ -49,10 +49,11 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `session/rename` | `{path, name}` | `{}`：`name` 为空表示清除名字 |
 | `session/delete` | `{path}` | `{}`：不能删除当前会话 |
 | `session/compact` | `{focus?, keepLast?}` | `{tokensBefore, tokensAfter, dropped, summary}`：把历史总结成摘要；`keepLast` 为 true 时保留最近一轮原文 |
-| `model/list` | 无 | `{models: [{ref, provider, model, protocol, contextWindow, maxOutput, tools, vision, current}]}`，按 `ref` 排序；`contextWindow` 是实际使用的值（已受 TUI 里 `/context` 设的全局上限约束） |
+| `model/list` | 无 | `{providers, revision, default, fastModel, models: [{ref, provider, model, protocol, contextWindow, maxOutput, tools, vision, current}]}`，`providers` 包含空渠道商的名称，模型按 `ref` 排序；`contextWindow` 是实际使用的值（已受 TUI 里 `/context` 设的全局上限约束） |
 | `model/provider` | `{name}` | `{name, protocol, baseUrl, hasKey, usesEnv, revision, models, locked}`，指定供应商的原始参数和不可移除的模型，不返回密钥 |
 | `model/discover` | `{name, protocol, baseUrl, apiKey?, revision?}` | `{models}`，异步拉取供应商模型和参数，不写配置、不切换模型 |
 | `model/save` | `{name, protocol, baseUrl, apiKey?, revision?, models}` | `{notice}`，应用该供应商的选择并重新加载模型，忙碌时拒绝 |
+| `model/delete` | `{kind, name, model?, revision, replacement?}` | `{notice}`，删除渠道商或单个模型并重新加载，忙碌时拒绝 |
 | `model/switch` | `{ref}` | `{model, effort, notice}`：切换模型，对话历史带过去 |
 | `effort/list` | 无 | `{current, levels: [{name, detail}], unsupported?}` |
 | `effort/set` | `{name}` | `{effort, notice}`：下一次请求生效 |
@@ -153,7 +154,8 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 模型与思考程度（与 TUI 的 `/model`、`/effort` 是同一套实现，切换结果会记住，下次启动沿用）：
 
 - 管理已有供应商时先 `model/provider`，拉取和保存都传回 `revision`。配置文件已变化时重新读取；新增供应商不传版本，名称不能重名。`baseUrl` 是带协议版本前缀的服务根地址，不含鉴权信息、查询串或 `/models`。留空的 `apiKey` 只在原地址使用已保存的密钥，环境变量优先。新供应商必须提供密钥。拉取不跟随重定向，超时 20 秒，失败不返回供应商响应体。
-- `models` 为模型 ID 到 `{contextWindow?, maxOutput?, tools?, vision?, maxTokensParam?}` 的对象。`model/discover` 用供应商返回的参数优先，缺的用本地 models.dev 目录补全，未知字段省略。`model/save` 接受所选模型的完整集合（至少一个）；未选择的从该供应商移除。`locked` 是模型 ID 到锁定原因的对象，当前、默认和 `fastModel` 引用的模型不能移除。已有 `effort` 等面板外字段保留。保存不改变可用的当前模型；若启动时没有密钥，保存后启用当前模型或新供应商按 ID 排序的首个模型。
+- `models` 为模型 ID 到 `{contextWindow?, maxOutput?, tools?, vision?, maxTokensParam?}` 的对象。`model/discover` 用供应商返回的参数优先，缺的用本地 models.dev 目录补全，未知字段省略。`model/save` 接受所选模型的完整集合（允许 `{}`，不可省略）；未选择的从该供应商移除。`locked` 是模型 ID 到锁定原因的对象，当前、默认和 `fastModel` 引用的模型不能通过取消勾选移除。已有 `effort` 等面板外字段保留。保存不改变可用的当前模型；若启动时没有密钥，保存非空集合后启用当前模型或新供应商按 ID 排序的首个模型。
+- `model/delete` 使用 `model/list` 返回的 `revision`，不需要渠道密钥。`kind: "model"` 必须提供该渠道下的完整 `model` ID，删除最后一个模型后保留渠道；`kind: "provider"` 不带模型 ID，移除该渠道及其全部模型。不能删除当前模型或所在渠道。若涉及 `default` 或 `fastModel`，需明确传入 `replacement`（当前模型的完整 `ref`），只更新受影响的引用。配置版本过期或替代模型已切换时拒绝删除。
 - `model/switch` 的 `ref` 是 `provider/model`，取 `model/list` 里的值。会重建 agent，所以忙碌时返回 `-32001`。
   模型不存在返回 `-32004`；其他失败（如新模型缺 API Key）返回 `-32603`，仍用原模型。切到当前模型算成功，`notice` 说明已经在用。
   对话历史原样带过去，但丢弃旧模型的思维链；会话仍写进同一个文件。新模型有同名档位就沿用，否则用它的默认档位，结果在 `effort` 里。

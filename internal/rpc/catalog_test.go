@@ -9,6 +9,12 @@ import (
 
 type testCatalog struct{ wait chan struct{} }
 
+func (c testCatalog) Index() ModelIndex {
+	return ModelIndex{Providers: []string{"empty"}, Revision: "1"}
+}
+func (c testCatalog) Delete(d ModelDeletion) (string, error) {
+	return "已删除 " + d.Name + "/" + d.Model, nil
+}
 func (c testCatalog) Provider(name string) (ProviderSettings, error) {
 	return ProviderSettings{Name: name, HasKey: true}, nil
 }
@@ -38,6 +44,21 @@ func TestCatalogRPC(t *testing.T) {
 	if got := h.request("model/save", map[string]string{"name": "p"}, 0); got["notice"] != "已保存 p" {
 		t.Fatal(got)
 	}
+	index := h.request("model/list", nil, 0)
+	if index["revision"] != "1" || index["providers"].([]any)[0] != "empty" {
+		t.Fatal(index)
+	}
+	deletion := map[string]string{"name": "p", "kind": "model", "revision": "1"}
+	h.request("model/delete", deletion, CodeInvalidParams)
+	deletion["model"] = "org/a"
+	if got := h.request("model/delete", deletion, 0); got["notice"] != "已删除 p/org/a" {
+		t.Fatal(got)
+	}
+	deletion["kind"] = "provider"
+	h.request("model/delete", deletion, CodeInvalidParams)
+	delete(deletion, "model")
+	h.request("model/delete", deletion, 0)
 	h.request("turn/start", map[string]string{"text": "慢"}, 0)
 	h.request("model/save", map[string]string{"name": "p"}, CodeBusy)
+	h.request("model/delete", deletion, CodeBusy)
 }

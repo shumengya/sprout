@@ -4,9 +4,10 @@
   gap: 8px;
 }
 .heading, .summary { justify-content: space-between; flex-wrap: wrap; }
-.heading p { margin: 0; }
+.heading { margin: 24px 0 6px; }
+.heading h3:first-child { margin: 0; }
 .group { position: relative; }
-.group summary { padding-right: 154px; overflow-wrap: anywhere; }
+.group details summary { padding-right: 252px; overflow-wrap: anywhere; }
 .actions { position: absolute; right: 0; top: 9px; gap: 2px; }
 .group .action, .heading .action, .picker .action {
   color: var(--accent);
@@ -15,7 +16,15 @@
   gap: 5px;
   white-space: nowrap;
 }
-.heading .action, .actions .action:last-child, .fields + .row > .action:last-child { background: var(--accent-soft); }
+.heading button.action, .heading button.action:hover:not(:disabled) { color: var(--accent-text); background: var(--accent); padding: 7px 12px; }
+.actions .action:nth-child(2), .fields + .row > .action:last-child { background: var(--accent-soft); }
+.modelRow { display: flex; gap: 6px; align-items: center; }
+.modelRow > button:first-child { min-width: 0; }
+.group .remove { display: grid; place-items: center; flex: none; width: 32px; height: 32px; color: var(--text-muted); }
+.actions .remove { display: flex; justify-content: center; gap: 4px; width: auto; min-width: 32px; padding: 5px 8px; font-size: 13px; white-space: nowrap; }
+.group .remove:hover:not(:disabled), .group .remove:focus-visible { color: var(--error); }
+.group .remove:disabled { opacity: .35; }
+.noModels { color: var(--text-muted); font-size: 13px; margin: 4px 0 8px 24px; }
 .picker {
   width: min(690px, 95vw);
   max-width: none;
@@ -71,8 +80,8 @@
   .parameters { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .item .row { flex-wrap: wrap; gap: 2px; }
   .item small { order: 1; width: 100%; max-width: none; padding-left: 26px; text-align: left; }
-  .group summary { padding-right: 123px; }
+  .group details summary { padding-right: 154px; }
   .group .action, .picker .action { padding-inline: 6px; }
-  .actions .action svg { display: none; }
+  .actions .action svg, .actions .remove span { display: none; }
   .picker input, .picker select { font-size: 16px; }
 }

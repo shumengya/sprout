@@ -374,7 +374,7 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 		return s.deleteSession(params)
 	case "session/compact":
 		return s.compact(id, params)
-	case "model/provider", "model/discover", "model/save":
+	case "model/provider", "model/discover", "model/save", "model/delete":
 		return s.modelCatalog(id, method, params)
 	case "model/list":
 		return s.listModels()

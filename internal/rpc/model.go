@@ -43,7 +43,14 @@ func (s *Server) listModels() (any, func(), *Error) {
 	if list == nil {
 		list = []ModelInfo{}
 	}
-	return map[string]any{"models": list}, nil, nil
+	var index ModelIndex
+	if s.Catalog != nil {
+		index = s.Catalog.Index()
+	}
+	return struct {
+		ModelIndex
+		Models []ModelInfo `json:"models"`
+	}{index, list}, nil, nil
 }
 
 // switchModel 会重建 agent，必须空闲；历史原样带到新模型。
