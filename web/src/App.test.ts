@@ -525,6 +525,29 @@ it("扩展设置按需加载，开关写回后刷新；Hooks 只读、AGENTS.md 
   expect(rpc.settings).toHaveBeenCalledTimes(3);
 });
 
+it("界面密度默认标准，紧凑即时生效并独立保留，不清空草稿或改变字号与宽度", async () => {
+  localStorage.setItem("sprout.preferences", JSON.stringify({ fontSize: 14, contentWidth: 1100 }));
+  dispose = mountApp(host);
+  const input = host.querySelector("textarea")!;
+  await click("了解项目");
+  const draft = input.value;
+  await click("设置");
+  expect(host.firstElementChild!.hasAttribute("data-compact")).toBe(false);
+  await click("紧凑");
+  expect(host.firstElementChild!.hasAttribute("data-compact")).toBe(true);
+  expect(readPreferences()).toMatchObject({ compact: true, fontSize: 14, contentWidth: 1100 });
+  await click("关闭设置");
+  expect(input.value).toBe(draft);
+  dispose();
+  dispose = mountApp(host);
+  expect(host.firstElementChild!.hasAttribute("data-compact")).toBe(true);
+  await click("设置");
+  expect(Array.from(host.querySelectorAll('dialog button[aria-pressed="true"]'), b => b.textContent)).toContain("紧凑");
+  await click("标准");
+  expect(host.firstElementChild!.hasAttribute("data-compact")).toBe(false);
+  expect(readPreferences()).toMatchObject({ compact: false, fontSize: 14, contentWidth: 1100 });
+});
+
 it("拖动内容宽度实时生效，铺满和恢复默认会保存且不丢失草稿", async () => {
   dispose = mountApp(host);
   await click("了解项目");

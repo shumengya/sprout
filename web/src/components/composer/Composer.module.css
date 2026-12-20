@@ -203,3 +203,8 @@
 .task button { background: none; border: 0; color: var(--accent); padding: 4px; border-radius: var(--radius-sm); white-space: nowrap; }
 .task button:hover:not(:disabled) { background: var(--bg-elev); }
 @media (max-width: 600px) { .task { gap: 4px; font-size: 12px; } .cmd { overflow-wrap: anywhere; max-width: 70%; } }
+
+[data-compact] .box { padding-block: 7px; }
+[data-compact] .input { min-height: 34px; }
+[data-compact] .toolbar { margin-top: 2px; }
+[data-compact] .starters { margin-top: 12px; gap: 6px; }

@@ -435,3 +435,10 @@ pre:hover > .copy,
   gap: inherit;
   flex: none;
 }
+
+[data-compact] .column { padding-block: 10px 16px; gap: 12px; line-height: 1.6; }
+[data-compact] .alert + .alert { margin-top: -5px; }
+[data-compact] .user { padding: 7px 13px; }
+[data-compact] .author { margin-bottom: 3px; }
+[data-compact] .markdown :where(p, ul, ol, blockquote, table) { margin-block: .45em; }
+[data-compact] .markdown pre { margin-block: .5em; padding-block: 9px; }

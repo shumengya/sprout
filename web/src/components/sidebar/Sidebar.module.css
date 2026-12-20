@@ -332,3 +332,13 @@
     display: flex;
   }
 }
+
+[data-compact] .top { min-height: 46px; }
+[data-compact] .newBtn { margin-block: 4px 10px; padding-block: 5px; }
+[data-compact] .tabs, [data-compact] .search { margin-bottom: 7px; }
+[data-compact] .search { padding-block: 4px; }
+[data-compact] .footer { padding-block: 5px calc(5px + env(safe-area-inset-bottom)); }
+@media (hover: hover) {
+  [data-compact] .groupToggle, [data-compact] .itemMain { padding-block: 4px; }
+  [data-compact] .footer button { padding-block: 5px; }
+}

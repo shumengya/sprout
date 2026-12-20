@@ -81,7 +81,7 @@ export function mountApp(host: HTMLElement) {
     savePreferences(prefs);
     views.update(state.t.entries, prefs);
     syncControls();
-    if (patch.contentWidth !== undefined || patch.sidebarWidth !== undefined) box.resize();
+    if (patch.contentWidth !== undefined || patch.sidebarWidth !== undefined || patch.compact !== undefined) box.resize();
   }
   function changeTheme(value: Theme) {
     theme = value;

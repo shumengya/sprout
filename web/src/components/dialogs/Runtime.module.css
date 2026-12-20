@@ -45,3 +45,10 @@
   .toolbar { flex-wrap: wrap; }
   .document .toolbar { flex-wrap: nowrap; }
 }
+
+[data-compact] .group:first-child { margin-top: 14px; }
+[data-compact] .divider { margin-block: 8px 16px; }
+[data-compact] .block { padding-bottom: 6px; }
+[data-compact] .block .line { padding-block: 10px; }
+[data-compact] .details summary { padding-bottom: 8px; }
+[data-compact] .details .tool, [data-compact] .toolbar { padding-block: 6px; }

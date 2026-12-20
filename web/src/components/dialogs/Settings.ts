@@ -149,12 +149,18 @@ export function settings(actions: Actions) {
         if (t === theme) btn.append(icon("Check"));
         choices.append(btn);
       }
-      section.append(el("h3", "", "主题"), choices, el("div", s.row, el("span", "", "对话字号"),
-        el("div", s.segment, ...[14, 16, 18].map(fontSize => {
-          const btn = button("", () => actions.update({ fontSize }), String(fontSize));
-          btn.ariaPressed = String(prefs.fontSize === fontSize);
-          return btn;
-        }))));
+      const density = el("div", s.segment, ...[false, true].map(compact => {
+        const btn = button("", () => actions.update({ compact }), compact ? "紧凑" : "标准");
+        btn.ariaPressed = String(prefs.compact === compact);
+        return btn;
+      }));
+      const sizes = el("div", s.segment, ...[14, 16, 18].map(fontSize => {
+        const btn = button("", () => actions.update({ fontSize }), String(fontSize));
+        btn.ariaPressed = String(prefs.fontSize === fontSize);
+        return btn;
+      }));
+      section.append(el("h3", "", "主题"), choices, el("div", s.row, "界面密度", density),
+        el("div", s.row, "对话字号", sizes));
       section.append(widthSetting());
       const sample = el("div", s.sample, "你好，我是 Sprout。", el("code", "", 'console.log("Hello")'));
       sample.style.fontSize = `${prefs.fontSize}px`;
@@ -172,7 +178,7 @@ export function settings(actions: Actions) {
   }
   function sync(next: Preferences, mode: Theme, nextInfo: Info | null, running: boolean) {
     // 调宽时保留正在拖动的滑块。
-    const appearance = prefs?.fontSize !== next.fontSize || theme !== mode;
+    const appearance = prefs?.compact !== next.compact || prefs?.fontSize !== next.fontSize || theme !== mode;
     const changed = info !== nextInfo || busy !== running;
     divider.sync(next.settingsWidth);
     prefs = next;

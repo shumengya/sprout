@@ -120,3 +120,17 @@
   .provider { padding-inline: 5px; }
   .search input { font-size: 14px; }
 }
+
+[data-compact] .row { padding-block: 11px; }
+[data-compact] .themes { margin-bottom: 12px; }
+[data-compact] .preview { height: clamp(68px, 9vw, 98px); }
+[data-compact] .sample { margin-block: 12px; padding: 12px 16px; line-height: 1.5; }
+[data-compact] .model { padding-block: 5px; }
+[data-compact] .modelGroup summary { padding-block: 6px; }
+@media (min-width: 681px) {
+  [data-compact] .nav, [data-compact] .content { padding-block: 24px; }
+  [data-compact] .layout h2 { margin-bottom: 18px; }
+  [data-compact] .layout h3 { margin-block: 15px 8px; }
+  [data-compact] .layout .close { top: 20px; }
+  [data-compact] .nav button { padding-block: 7px; margin-bottom: 3px; }
+}

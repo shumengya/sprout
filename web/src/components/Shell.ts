@@ -36,8 +36,9 @@ export function shell(actions: { update: (patch: Partial<Preferences>) => void; 
     side.classList.toggle(s.drawerOpen, open);
     scrim.hidden = !open;
   }
-  function layout({ collapsed, contentWidth, sidebarWidth }: Preferences, empty: boolean, title?: string) {
+  function layout({ collapsed, compact, contentWidth, sidebarWidth }: Preferences, empty: boolean, title?: string) {
     root.classList.toggle(s.collapsed, collapsed);
+    root.toggleAttribute("data-compact", compact);
     divider.sync(sidebarWidth);
     main.style.setProperty("--content-w", contentWidth === "full" ? "100%" : `${contentWidth}px`);
     loading.hidden = !title;

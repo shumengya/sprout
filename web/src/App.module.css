@@ -194,3 +194,9 @@
   .welcome svg { display: none; }
   .welcome h1 { font-size: 22px; }
 }
+
+[data-compact] .header { min-height: 46px; }
+[data-compact] .dock { padding-block: 6px calc(6px + env(safe-area-inset-bottom)); }
+[data-compact] .welcome { padding-block: 6px 16px; }
+[data-compact] .welcome svg { width: 112px; height: auto; margin-bottom: 6px; }
+[data-compact] .welcome h1 { font-size: 24px; }

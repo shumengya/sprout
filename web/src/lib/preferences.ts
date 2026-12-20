@@ -16,6 +16,7 @@ export const defaults = {
   ] as Starter[],
   sidebarWidth: "auto" as number | "auto",
   settingsWidth: "auto" as number | "auto",
+  compact: false,
   fontSize: 16,
   contentWidth: 892 as number | "full",
   modifierEnter: false,
