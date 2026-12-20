@@ -2,7 +2,29 @@
 
 版本号用日期，形如 `2026.11.12`；同一天要再发一版就加后缀，如 `2026.11.12-rc.1`。`sprout --version` 打印的就是这串，和 git 标签一致（标签写 `v2026.11.12`，日期版本号本身不带 `v`）。
 
-## 一条命令
+## 通过 GitHub Actions 发布（推荐）
+
+1. 写好 `docs/releases/<版本号>.md`，随代码提交到 `main`。先确认 CI 的 Windows、Linux、macOS、WebUI 和打包检查通过。
+2. 在要发布的提交上打注释标签并推送。以下为示例，替换成新版本号：
+
+   ```bash
+   git tag -a v2026.12.20 -m "Sprout 2026.12.20"
+   git push origin v2026.12.20
+   ```
+
+3. 在 GitHub 的 **Actions → Release** 查看进度。工作流取标签对应的源码，在 Ubuntu 上运行下方的完整打包流程，校验全部压缩包并试运行 Linux x64 版。构建任务只有读取权限；独立的发布任务把所有平台包和 `SHA256SUMS.txt` 上传到草稿，与 GitHub 返回的附件名称和摘要逐项核对后才公开。
+
+带后缀的标签（如 `v2026.12.20-rc.1`）发布为预发布版，不参与 `sprout update`；补发较早的正式版不会主动替换 Latest。普通的 `main` 推送和 PR 只执行 CI，不会发布。
+
+如需补发已推送的标签，在 **Actions → Release → Run workflow** 选择 `main`，输入完整标签；或运行：
+
+```bash
+gh workflow run release.yml --ref main -f tag=v2026.12.20
+```
+
+手动触发仍然构建指定标签，不是 `main` 的最新代码。同一标签的任务不会同时发布；重跑会替换未发布草稿中的同名附件，不会覆盖已公开版本。若标签内缺少发布说明或仍含「待补充」，需要补全后用新标签发布。
+
+## 本地打包（不上传）
 
 ```bash
 # Windows
@@ -24,7 +46,7 @@ release.cmd 2026.11.12-rc.1
 1. 构建 WebUI 前端：`pnpm --dir web install --frozen-lockfile`、`pnpm --dir web test`、`pnpm --dir web build`，产物在 `internal/webui/dist/`，随后经 `go:embed` 进程序。找不到 pnpm 时报错停下；明确不要前端时加 `-web=false`（发出的程序打开 WebUI 只有占位页）。
 2. `go build ./...`、`go vet ./...`、`go test ./...`，任何一步失败就停下，不会产出半成品。（`-check=false` 可跳过，只在你已经单独验证过时用。）
 3. 交叉编译八个目标，`CGO_ENABLED=0`、`-trimpath`、`-ldflags "-s -w -X main.version=<版本号>"`。Termux 目标用 `GOOS=android`，不能拿 `linux/arm64` 的产物代替（原因见下方「Termux 必须单独编译」）。
-4. 每个目标打一个包：Windows 用 `.zip`，其余用 `.tar.gz`；包里是顶层目录 `<包名>/`，装着可执行文件和 `README.md`。
+4. 每个目标打一个包：Windows 用 `.zip`，其余用 `.tar.gz`；包里是顶层目录 `<包名>/`，装着可执行文件、`README.md` 和 `LICENSE`。
 5. 写 `SHA256SUMS.txt` 和 `RELEASE.md`。
 
 产物在仓库根的 `release/<版本号>/`，已进 `.gitignore`，不随仓库提交。
@@ -72,7 +94,7 @@ Android 的 seccomp 策略禁止 `faccessat2` 系统调用。Go 的 `syscall.Fac
 - 只在用户会踩坑时写「注意」：升级要做什么、行为上的限制。不要把 `TODOS.md` 里的未验证清单搬过来。
 - 安装、校验、源码构建、许可证在 README 里，发布页不重复。
 
-文件不存在时工具会生成一份草稿再继续跑完，所以不会卡住；但草稿里的「待补充」必须补齐再发。看控制台有没有这行提示：
+本地打包时，文件不存在则工具会生成一份草稿再继续跑完，所以不会卡住；但草稿里的「待补充」必须补齐再发。看控制台有没有这行提示：
 
 ```text
 提示: 发布说明还不存在，已生成草稿 docs/releases/2026.11.12.md，请补充后重新运行
@@ -83,21 +105,12 @@ Android 的 seccomp 策略禁止 `faccessat2` 系统调用。Go 的 `syscall.Fac
 ## 发布前检查
 
 - [ ] `docs/releases/<版本号>.md` 已补全：没有「待补充」，会让用户踩坑的限制写进「注意」。
-- [ ] 手工跑一次新打出来的包：`sprout --version` 显示正确版本，TUI 能起、能对话。
-- [ ] 确认没把凭证打进包：压缩包里只有可执行文件和 `README.md`，数据目录不在其中。
-- [ ] 打注释标签并推送：`git tag -a v2026.11.12 -m "Sprout 2026.11.12"`，再 `git push origin main v2026.11.12`。直连 github.com 超时时，给 git 加 `-c http.proxy=<代理地址> -c https.proxy=<代理地址>`；TLS 握手偶发失败时重试一次即可。
-- [ ] 上传 Release：标签推上去之后，用下方「已知不足」里的 `gh release create` 命令把压缩包和 `SHA256SUMS.txt` 传上去，否则 `sprout update` 查不到新版本。
+- [ ] 发布前试运行候选包：`sprout --version` 显示正确版本，TUI 能起、能对话。
+- [ ] 确认压缩包里只有可执行文件、`README.md` 和 `LICENSE`，没有数据目录或凭证。
+- [ ] 标签推送后确认 Release 工作流成功，发布页包含八个平台包和 `SHA256SUMS.txt`。
 
 ## 已知不足
 
 - **macOS 包未签名、未公证**。用户首次运行需要右键 →「打开」，或执行 `xattr -d com.apple.quarantine sprout`。要彻底解决需要 Apple 开发者账号。
-- **CI 只验证能编译和打包**，不上传产物。`.github/workflows/ci.yml` 在 Windows / Linux / macOS 上跑 build / vet / test，另一个 job 在 Linux 上把八个包打一遍，确认交叉编译管线没断。
-- **`tools/release` 不负责上传**。产物在本地 `release/<版本号>/`，上传要另外执行（`gh` 需已登录且有 `repo` 权限，标签须已推送，`--verify-tag` 会校验这一点）：
-
-  ```bash
-  gh release create v2026.11.12 release/2026.11.12/sprout_2026.11.12_*.zip release/2026.11.12/sprout_2026.11.12_*.tar.gz release/2026.11.12/SHA256SUMS.txt --repo shumengya/sprout --verify-tag --title "Sprout 2026.11.12" --notes-file release/2026.11.12/RELEASE.md
-  ```
-
-  传完用 `gh release view v2026.11.12 --repo shumengya/sprout --json assets` 核对附件是否齐全。
 - **`sprout update` 依赖发布附件齐全**。它读 GitHub Releases 的最新发布（tag 与 `sprout --version` 同一串，可带 `v`），有新版本时下载本平台压缩包和 `SHA256SUMS.txt`，校验、解压、用 `--version` 试运行后替换当前程序（`--check` 只报告）。所以：tag 与产物文件名必须和 `tools/release` 生成的一致，否则本地版本永远对不上；`SHA256SUMS.txt` 必须一起上传，缺了它自动更新会直接拒绝；压缩包顶层目录里的程序名必须是 `sprout` / `sprout.exe`。
-- **Linux / macOS / Termux 只验证到能编译**：打包流程本身与平台无关，但未在真实系统上双击 / 解压运行过。
+- **跨平台运行验证有限**：工作流只试运行 Linux x64 发布包，其余目标的交叉编译通过不等于已在真机验证。

@@ -1,0 +1,129 @@
+name: Release
+run-name: 发布 Sprout ${{ inputs.tag || github.ref_name }}
+
+on:
+  push:
+    tags: ['v[0-9][0-9][0-9][0-9].*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 已推送的版本标签，例如 v2026.12.20 或 v2026.12.20-rc.1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 检查标签格式
+        run: |
+          [[ "$TAG" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(-[0-9A-Za-z][0-9A-Za-z.]*)?$ ]]
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: 检查发布说明
+        run: |
+          notes="docs/releases/$VERSION.md"
+          test -s "$notes"
+          if grep -q '待补充' "$notes"; then
+            echo "::error::$notes 仍是草稿"
+            exit 1
+          fi
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: 测试、构建 WebUI 并交叉编译所有平台
+        run: go run ./tools/release -version "$VERSION"
+
+      - name: 校验压缩包并试运行 Linux x64 版
+        run: |
+          cd "release/$VERSION"
+          sha256sum --check SHA256SUMS.txt
+          pkg="sprout_${VERSION}_linux_amd64"
+          tar -xzf "$pkg.tar.gz" -C "$RUNNER_TEMP"
+          test "$("$RUNNER_TEMP/$pkg/sprout" --version)" = "sprout $VERSION"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: release/${{ env.VERSION }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+
+      - name: 创建或继续未发布的草稿
+        run: |
+          if ! gh release view "$TAG" --json isDraft >/dev/null; then
+            gh release create "$TAG" --draft --verify-tag --title "Sprout ${TAG#v}" --notes-file RELEASE.md
+          fi
+          if [[ $(gh release view "$TAG" --json isDraft --jq .isDraft) != true ]]; then
+            echo "::error::不能覆盖已发布的 $TAG"
+            exit 1
+          fi
+
+      - name: 上传本次构建的完整附件
+        run: gh release upload "$TAG" ./*.zip ./*.tar.gz SHA256SUMS.txt --clobber
+
+      - name: 核对 GitHub 附件后发布
+        run: |
+          gh release view "$TAG" --json assets,isDraft > release.json
+          jq -e '.isDraft and all(.assets[]; .state == "uploaded" and .size > 0)' release.json
+          { cat SHA256SUMS.txt; sha256sum SHA256SUMS.txt; } | sort > expected.txt
+          jq -r '.assets[] | (.digest | ltrimstr("sha256:")) + "  " + .name' release.json | sort > uploaded.txt
+          diff -u expected.txt uploaded.txt
+
+          flags=(--prerelease=false)
+          if [[ "$TAG" == *-* ]]; then
+            flags=(--prerelease)
+          else
+            latest=$(gh release list --limit 100 --json isLatest,tagName --jq '.[] | select(.isLatest) | .tagName')
+            if [[ "$TAG" > "$latest" ]]; then
+              flags+=(--latest)
+            else
+              flags+=(--latest=false)
+            fi
+          fi
+          gh release edit "$TAG" --verify-tag --draft=false --notes-file RELEASE.md "${flags[@]}"
