@@ -1,5 +1,6 @@
 import { rpc } from "../../api/rpc";
 import { button, el } from "../../lib/dom";
+import { scopeGroups } from "./ScopeGroups";
 import base from "./Settings.module.css";
 import s from "./Runtime.module.css";
 
@@ -35,11 +36,17 @@ export function contextSettings(section: HTMLElement) {
 }
 
 export function agentSettings(section: HTMLElement) {
-  const list = el("div"), note = el("p", base.note);
+  const list = el("div"), catalog = el("div"), note = el("p", base.note);
   async function load() {
-    const { tasks } = await rpc.subagents();
+    const { tasks, types } = await rpc.subagents();
+    catalog.replaceChildren(...scopeGroups(types.map(({ name, description, scope, source, model }) => {
+      const origin = source === "内置" || source === "插件" ? source : "自定义";
+      const meta = el("div", s.meta, el("div", s.name, el("code", "", name),
+        el("span", s.origin, `${origin} · ${model || "跟随主模型"}`)), el("small", "", description));
+      return [scope, el("div", base.row, meta)];
+    }), "暂无子代理类型"));
     list.replaceChildren();
-    if (!tasks.length) list.append(el("p", s.empty, "当前没有运行中的子代理"));
+    if (!tasks.length) list.append(el("p", base.note, "当前没有运行中的子代理"));
     for (const { id, background, description } of tasks) {
       const input = el("input");
       input.placeholder = "补充任务或消息";
@@ -67,6 +74,6 @@ export function agentSettings(section: HTMLElement) {
     finally { list.inert = refresh.disabled = false; }
   }
   const refresh = button("", () => run(load), "刷新列表");
-  section.append(el("div", base.levels, refresh), note, list);
+  section.append(el("div", s.intro, "运行中的任务", el("div", base.levels, refresh)), note, list, el("hr", s.divider), catalog);
   void run(load);
 }

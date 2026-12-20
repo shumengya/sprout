@@ -31,7 +31,7 @@ sprout serve [--data-dir DIR] [-c | --resume ID] [--effort 档位]
 | `turn/start` | `{text, invokeSkill?, images?: [{path} \| {data, name?}]}` | `{turn}`：本轮编号，从 1 递增 |
 | `turn/queue` | 同 `turn/start` | 一轮进行中：`{queued}`，排进队列后队列里共有几条；空闲时等同 `turn/start`，结果是 `{turn}` |
 | `turn/unqueue` | 无 | `{removed}`：清空排队、还没交给模型的输入 |
-| `subagent/list` | 无 | `{tasks: [{id, description, background}]}`：当前会话仍可接收消息的子代理 |
+| `subagent/list` | 无 | `{tasks: [{id, description, background}], types: [{name, description, source, scope, model}]}`：`tasks` 为仍可接收消息的任务；`types` 为合并同名覆盖后的类型，包括插件。`source` 为内置、用户、项目或插件，`scope` 为全局或项目，空模型表示跟随主模型。不含角色提示词。 |
 | `subagent/send` | `{id, text}` | `{}`：将非空文本排入指定子代理，不打断当前工具 |
 | `subagent/cancel` | `{id}` | `{}`：请求取消指定后台子代理；结果仍发 `background.finished` |
 | `turn/cancel` | 无 | `{cancelled}`：有一轮在进行时为 true |

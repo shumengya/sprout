@@ -2,11 +2,33 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/shumengya/sprout/internal/agent/platform"
+	"github.com/shumengya/sprout/internal/agent/subagent"
 	"github.com/shumengya/sprout/internal/rpc"
 )
+
+func (b *rpcBackend) SubagentTypes() []rpc.SubagentType {
+	a := b.a
+	pluginScopes := make(map[string]string)
+	for _, p := range a.plugins.info {
+		for _, name := range p.Agents {
+			pluginScopes[name] = p.Source
+		}
+	}
+	defs := slices.Concat(a.subagents, a.plugins.agents)
+	out := make([]rpc.SubagentType, 0, len(defs))
+	for _, d := range defs {
+		scope := scopeLabel(d.Source == subagent.SourceProject)
+		if d.Source == subagent.SourcePlugin {
+			scope = pluginScopes[d.Name]
+		}
+		out = append(out, rpc.SubagentType{Name: d.Name, Description: d.Description, Model: d.Model, Scope: scope, Source: string(d.Source)})
+	}
+	return out
+}
 
 // 读取当前运行时，不重新扫描磁盘，也不把服务端地址、启动参数或认证配置发给浏览器。
 func (b *rpcBackend) Settings() rpc.Settings {

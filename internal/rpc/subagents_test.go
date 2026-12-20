@@ -10,6 +10,10 @@ import (
 	"github.com/shumengya/sprout/internal/agent/tool"
 )
 
+func (f *fakeBackend) SubagentTypes() []SubagentType {
+	return []SubagentType{{Name: "general", Source: "内置", Scope: "全局"}}
+}
+
 type taskBackend struct {
 	fakeBackend
 	ag *agent.Agent
@@ -63,7 +67,11 @@ func TestSubagentCommandsAndIdleDelivery(t *testing.T) {
 		}
 	}
 	h.send(`{"jsonrpc":"2.0","id":2,"method":"subagent/list"}`)
-	if list := next()["result"].(map[string]any)["tasks"].([]any); len(list) != 1 || list[0].(map[string]any)["id"] != "j" {
+	result := next()["result"].(map[string]any)
+	if types := result["types"].([]any); len(types) != 1 || types[0].(map[string]any)["name"] != "general" {
+		t.Fatal(types)
+	}
+	if list := result["tasks"].([]any); len(list) != 1 || list[0].(map[string]any)["id"] != "j" {
 		t.Fatal(list)
 	}
 	h.send(`{"jsonrpc":"2.0","id":3,"method":"subagent/send","params":{"id":"j","text":"补充"}}`)

@@ -75,6 +75,29 @@ func TestRuntimeSettings(t *testing.T) {
 	}
 }
 
+func TestSubagentTypes(t *testing.T) {
+	data, cwd := t.TempDir(), t.TempDir()
+	writeServerConfig(t, data, "http://127.0.0.1:1")
+	project := filepath.Join(cwd, ".sprout")
+	writePluginFile(t, filepath.Join(data, "agents", "review.md"), "---\ndescription: 全局审查\n---\n")
+	writePluginFile(t, filepath.Join(project, "agents", "review.md"), "---\ndescription: 项目审查\n---\n私有提示词")
+	root := filepath.Join(project, "plugins", "demo")
+	writePluginFile(t, filepath.Join(root, "plugin.jsonc"), `{"kind":"bundle","id":"demo"}`)
+	writePluginFile(t, filepath.Join(root, "agents", "guide.md"), "---\ndescription: 插件向导\n---\n")
+	e := testEnv(nil, shellSet(false, false))
+	e.cwd = cwd
+	a, err := buildApp(data, e, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	types := (&rpcBackend{a: a}).SubagentTypes()
+	if len(types) != 4 || types[0].Name != "explore" || types[0].Source != "内置" || types[1].Name != "general" || types[1].Scope != "全局" ||
+		types[2].Description != "项目审查" || types[2].Scope != "项目" || types[3].Name != "demo:guide" || types[3].Scope != "项目" {
+		t.Fatal(types)
+	}
+}
+
 func TestPluginSettingsInheritScope(t *testing.T) {
 	for _, scope := range []string{"全局", "项目"} {
 		t.Run(scope, func(t *testing.T) {

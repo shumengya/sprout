@@ -76,7 +76,10 @@ export const rpc = {
   queueTurn: (p: TurnParams) => call<{ queued?: number; turn?: number }>("turn/queue", p),
   unqueue: () => call<{ removed: number }>("turn/unqueue"),
   cancel: () => call<{ cancelled: boolean }>("turn/cancel"),
-  subagents: () => call<{ tasks: { id: string; description: string; background: boolean }[] }>("subagent/list"),
+  subagents: () => call<{
+    types: { name: string; description: string; source: string; scope: string; model: string }[];
+    tasks: { id: string; description: string; background: boolean }[];
+  }>("subagent/list"),
   context: () => call<ContextReport>("context/get"),
   setContext: (limit: string) => call<{ notice: string }>("context/set", { limit }),
   reloadSettings: (kind: ReloadKind) => call<{ notice: string }>("settings/reload", { kind }),

@@ -889,11 +889,28 @@ it("记忆按层加载，保存时保留原稿和 Windows 换行", async () => {
   expect(rpc.saveMemory).toHaveBeenCalledWith("项目", "MEMORY.md", "原文\r\n", "新内容\r\n");
 });
 
+it("无运行任务时也按作用域展示服务端加载的内置、自定义和插件子代理", async () => {
+  vi.mocked(rpc.subagents).mockResolvedValueOnce({ tasks: [], types: [
+    { name: "general", description: "通用子代理", scope: "全局", source: "内置", model: "" },
+    { name: "explore", description: "只读调查", scope: "全局", source: "内置", model: "" },
+    { name: "review", description: "审查项目", scope: "项目", source: "项目", model: "test/reviewer" },
+    { name: "demo:guide", description: "插件向导", scope: "项目", source: "插件", model: "" },
+  ] });
+  dispose = mountApp(host);
+  await click("设置");
+  await click("子代理");
+  const section = host.querySelector("dialog section")!;
+  expect(section.textContent).toContain("当前没有运行中的子代理");
+  expect(section.querySelector('[aria-label="全局"]')?.textContent).toMatch(/general内置 · 跟随主模型.*explore内置.*只读调查/);
+  expect(section.querySelector('[aria-label="项目级"]')?.textContent).toMatch(/review自定义 · test\/reviewer.*demo:guide插件/);
+  expect(section.querySelector("input")).toBeNull();
+});
+
 it("上下文按需获取，子代理只允许取消后台任务", async () => {
   vi.mocked(rpc.context).mockResolvedValue({ current: 400, estimated: 420, window: 8000, budget: 7000, limit: 8000, modelWindow: 9000,
     model: "p/m", messages: 2, toolCount: 0, parts: [{ name: "用户消息", tokens: 120 }], tools: null });
   vi.mocked(rpc.setContext).mockResolvedValue({ notice: "已设置" });
-  vi.mocked(rpc.subagents).mockResolvedValueOnce({ tasks: [{ id: "a", description: "前台任务", background: false }, { id: "b", description: "后台任务", background: true }] });
+  vi.mocked(rpc.subagents).mockResolvedValueOnce({ types: [], tasks: [{ id: "a", description: "前台任务", background: false }, { id: "b", description: "后台任务", background: true }] });
   dispose = mountApp(host);
   await click("设置");
   await click("上下文");

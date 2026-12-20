@@ -48,6 +48,7 @@ type Backend interface {
 	// Compact 把历史总结成摘要（opts.KeepLast 时保留最近一轮原文）。和 Run 一样在后台调用，可被取消。
 	Compact(ctx context.Context, opts agent.CompactOptions, sink event.Sink) error
 	ListModels() []ModelInfo
+	SubagentTypes() []SubagentType
 	Settings() Settings
 	InstructionFiles() []Instruction
 	SaveInstruction(path, before, text string) error
@@ -60,6 +61,14 @@ type Backend interface {
 	// SetEffort 切换思考档位，下一次请求生效；档位不存在或模型不支持时返回 NotFoundError。
 	// 可以在一轮进行中调用。
 	SetEffort(name string) (string, error)
+}
+
+type SubagentType struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Source      string `json:"source"`
+	Scope       string `json:"scope"`
+	Model       string `json:"model"`
 }
 
 type SessionInfo = workflow.SessionInfo
@@ -328,7 +337,7 @@ func (s *Server) call(id json.RawMessage, method string, params json.RawMessage)
 			return nil, nil, errorf(CodeUnavailable, "当前无法管理子代理")
 		}
 		if method == "subagent/list" {
-			return map[string]any{"tasks": s.Subagents.List()}, nil, nil
+			return map[string]any{"tasks": s.Subagents.List(), "types": s.b.SubagentTypes()}, nil, nil
 		}
 		var p struct {
 			ID   string `json:"id"`
