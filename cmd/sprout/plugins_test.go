@@ -34,7 +34,7 @@ func TestPluginHookProcess(t *testing.T) {
 		os.Exit(3)
 	}
 	root, _ := os.Getwd()
-	if root != os.Getenv("SPROUT_PLUGIN_ROOT") || root != os.Getenv("SPROUT_HOOK_DIR") {
+	if !sameHookDir(root, os.Getenv("SPROUT_PLUGIN_ROOT")) || !sameHookDir(root, os.Getenv("SPROUT_HOOK_DIR")) {
 		os.Exit(4)
 	}
 	if err := os.WriteFile(filepath.Join(os.Getenv("SPROUT_PLUGIN_DATA"), "last.txt"), []byte(in.Prompt), 0600); err != nil {

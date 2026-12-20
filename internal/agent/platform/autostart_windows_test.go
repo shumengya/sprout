@@ -39,6 +39,10 @@ func TestServeAutostart(t *testing.T) {
 	if err := os.WriteFile(exe, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
+	target, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
 	key := fakeRunKey{}
 	dir := `D:\数据 目录\A & B`
 	for range 2 {
@@ -51,7 +55,7 @@ func TestServeAutostart(t *testing.T) {
 	}
 	for _, line := range key {
 		args, err := windows.DecomposeCommandLine(line)
-		if err != nil || !slices.Equal(args, []string{exe, "serve", "start", "--data-dir", dir}) {
+		if err != nil || !slices.Equal(args, []string{target, "serve", "start", "--data-dir", dir}) {
 			t.Fatalf("启动参数：%q，%v", args, err)
 		}
 	}

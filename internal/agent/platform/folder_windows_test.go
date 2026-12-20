@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"os"
 	"runtime"
 	"syscall"
 	"testing"
@@ -33,7 +34,17 @@ func TestNativeFolderDialogOptions(t *testing.T) {
 		t.Fatalf("获取初始目录失败: %x", hr)
 	}
 	defer syscall.SyscallN(item.vtbl.release, uintptr(unsafe.Pointer(item)))
-	if path, err := item.path(); err != nil || !SamePath(path, dir) {
+	path, err := item.path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 系统选择器会把临时目录中的 8.3 短名展开为长名。
+	got, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.Stat(dir)
+	if err != nil || !os.SameFile(got, want) {
 		t.Fatalf("初始路径=%q, 预期=%q, err=%v", path, dir, err)
 	}
 }

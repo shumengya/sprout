@@ -11,6 +11,16 @@ import (
 	"github.com/shumengya/sprout/internal/agent/config"
 )
 
+// macOS 的临时目录可以同时通过 /var 和 /private/var 访问。
+func sameHookDir(a, b string) bool {
+	left, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	right, err := os.Stat(b)
+	return err == nil && os.SameFile(left, right)
+}
+
 func TestProjectHookProcess(t *testing.T) {
 	if os.Args[len(os.Args)-1] != "sprout-project-hook" {
 		return
@@ -23,10 +33,10 @@ func TestProjectHookProcess(t *testing.T) {
 		os.Exit(3)
 	}
 	dir, _ := os.Getwd()
-	if dir != os.Getenv("SPROUT_HOOK_DIR") || in.Cwd != os.Getenv("CLAUDE_PROJECT_DIR") {
+	if !sameHookDir(dir, os.Getenv("SPROUT_HOOK_DIR")) || !sameHookDir(in.Cwd, os.Getenv("CLAUDE_PROJECT_DIR")) {
 		os.Exit(4)
 	}
-	if dir == filepath.Join(in.Cwd, ".sprout") {
+	if sameHookDir(dir, filepath.Join(in.Cwd, ".sprout")) {
 		if in.Extra != "global-hook" {
 			os.Exit(5)
 		}
